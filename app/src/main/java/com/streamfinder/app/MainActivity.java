@@ -1,0 +1,1530 @@
+package com.streamfinder.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.PorterDuff;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import android.util.Log;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+import android.window.OnBackInvokedDispatcher;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Field of Streams: search movies and shows, compare legal streaming offers, and
+ * open the official service app or website. Sign-in and playback always happen
+ * in the official service.
+ */
+public class MainActivity extends Activity {
+    private static final String TAG = "FieldOfStreams";
+    private static final String PREFS = "streamfinder";
+    private static final String PREF_COUNTRY = "country";
+    private static final String PREF_RECENT = "recent";
+
+    private static final int TAB_SEARCH = 0;
+    private static final int TAB_SERVICES = 1;
+    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
+    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+
+    private static final String[][] REGIONS = {
+            {"US", "United States", "en"},
+            {"CA", "Canada", "en"},
+            {"GB", "United Kingdom", "en"},
+            {"AU", "Australia", "en"},
+            {"DE", "Germany", "de"},
+            {"FR", "France", "fr"},
+            {"ES", "Spain", "es"},
+            {"IT", "Italy", "it"},
+            {"BR", "Brazil", "pt"},
+            {"MX", "Mexico", "es"},
+            {"IN", "India", "en"},
+            {"JP", "Japan", "ja"}
+    };
+
+    private static final int[] POSTER_COLORS = {
+            0xFF23395B, 0xFF3A2E5C, 0xFF1F4A4A, 0xFF5A2E3D, 0xFF2F4858, 0xFF4B3F2A
+    };
+
+    // Layout
+    private LinearLayout root;
+    private FrameLayout contentHost;
+    private LinearLayout searchScreen;
+    private LinearLayout servicesScreen;
+    private FrameLayout detailHost;
+    private ScrollView searchScroll;
+    private ScrollView servicesScroll;
+    private LinearLayout servicesBody;
+    private LinearLayout resultsContainer;
+    private LinearLayout recentContainer;
+    private LinearLayout filterRow;
+    private TextView resultsSummary;
+    private TextView regionButton;
+    private TextView searchSubtitle;
+    private EditText searchInput;
+    private final List<TextView> filterChips = new ArrayList<>();
+    private LinearLayout navSearchItem;
+    private LinearLayout navServicesItem;
+    private ImageView navSearchIcon;
+    private ImageView navServicesIcon;
+    private TextView navSearchLabel;
+    private TextView navServicesLabel;
+
+    // State
+    private SharedPreferences prefs;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private ExecutorService netPool;
+    private String country = "US";
+    private String language = "en";
+    private String typeFilter = "";
+    private String currentQuery = "";
+    private int searchSeq = 0;
+    private boolean searchLoading = false;
+    private int activeTab = TAB_SEARCH;
+    private boolean showingDetail = false;
+    private boolean showingServices = false;
+    private final ImageLoader images = ImageLoader.get();
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        country = prefs.getString(PREF_COUNTRY, defaultCountry());
+        language = languageFor(country);
+        netPool = Executors.newCachedThreadPool();
+
+        setupWindow();
+
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Ui.BG);
+        buildUi();
+        setContentView(root);
+        root.setFocusableInTouchMode(true);
+        root.requestFocus();
+        applyInsets();
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                    OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::handleBack);
+        }
+
+        showTab(TAB_SEARCH);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (showingServices && !showingDetail && servicesScreen != null) {
+            renderServices();
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (netPool != null) {
+            netPool.shutdownNow();
+        }
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        handleBack();
+    }
+
+    private void handleBack() {
+        if (showingDetail) {
+            closeDetail();
+            return;
+        }
+        if (activeTab != TAB_SEARCH) {
+            showTab(TAB_SEARCH);
+            return;
+        }
+        finish();
+    }
+
+    // ---------------------------------------------------------------------
+    // Window and shared helpers
+    // ---------------------------------------------------------------------
+
+    private void setupWindow() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            getWindow().setDecorFitsSystemWindows(false);
+            getWindow().setStatusBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarColor(Color.TRANSPARENT);
+            getWindow().setNavigationBarContrastEnforced(false);
+        } else {
+            getWindow().setStatusBarColor(Ui.BG);
+            getWindow().setNavigationBarColor(Ui.BG);
+        }
+    }
+
+    private void applyInsets() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            root.setOnApplyWindowInsetsListener((view, insets) -> {
+                android.graphics.Insets bars = insets.getInsets(
+                        WindowInsets.Type.systemBars()
+                                | WindowInsets.Type.displayCutout()
+                                | WindowInsets.Type.ime());
+                view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+                return insets;
+            });
+            root.requestApplyInsets();
+        }
+    }
+
+    private static int dp(float value) {
+        return Ui.dp(value);
+    }
+
+    private TextView tv(CharSequence value, float sizeSp, int color, boolean bold) {
+        return Ui.text(this, value, sizeSp, color, bold);
+    }
+
+    private void add(LinearLayout parent, View child, int width, int height) {
+        parent.addView(child, new LinearLayout.LayoutParams(width, height));
+    }
+
+    private void add(LinearLayout parent, View child, int width, int height,
+                     int leftDp, int topDp, int rightDp, int bottomDp) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, height);
+        params.setMargins(dp(leftDp), dp(topDp), dp(rightDp), dp(bottomDp));
+        parent.addView(child, params);
+    }
+
+    private LinearLayout.LayoutParams weightedParams(float weight, int height) {
+        return new LinearLayout.LayoutParams(0, height, weight);
+    }
+
+    private void hideKeyboard() {
+        View focused = getCurrentFocus();
+        if (focused != null) {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(focused.getWindowToken(), 0);
+            }
+            focused.clearFocus();
+        }
+    }
+
+    private void openExternal(String url, String errorMessage) {
+        if (url == null || url.isEmpty()) {
+            Toast.makeText(this, errorMessage, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, errorMessage, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private TextView makeInfoButton() {
+        TextView button = tv("i", 15, Ui.MUTED, true);
+        button.setGravity(Gravity.CENTER);
+        button.setBackground(Ui.ripple(Ui.rounded(18, Ui.SURFACE_2, 1, Ui.OUTLINE), 0x33FFFFFF));
+        button.setOnClickListener(v -> showAboutDialog());
+        button.setContentDescription("About Field of Streams");
+        return button;
+    }
+
+    // ---------------------------------------------------------------------
+    // App shell
+    // ---------------------------------------------------------------------
+
+    private void buildUi() {
+        contentHost = new FrameLayout(this);
+        root.addView(contentHost, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+        searchScreen = buildSearchScreen();
+        contentHost.addView(searchScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        servicesScreen = buildServicesScreen();
+        servicesScreen.setVisibility(View.GONE);
+        contentHost.addView(servicesScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        detailHost = new FrameLayout(this);
+        detailHost.setBackgroundColor(Ui.BG);
+        detailHost.setClickable(true);
+        detailHost.setVisibility(View.GONE);
+        contentHost.addView(detailHost, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        root.addView(buildBottomNav(), new LinearLayout.LayoutParams(MATCH, dp(66)));
+    }
+
+    private LinearLayout buildBottomNav() {
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.setBackgroundColor(Ui.BG);
+        nav.setPadding(dp(12), dp(4), dp(12), dp(8));
+
+        navSearchItem = buildNavItem("Search", R.drawable.ic_search, TAB_SEARCH);
+        nav.addView(navSearchItem, new LinearLayout.LayoutParams(0, MATCH, 1f));
+
+        navServicesItem = buildNavItem("Services", R.drawable.ic_services, TAB_SERVICES);
+        LinearLayout.LayoutParams servicesParams = new LinearLayout.LayoutParams(0, MATCH, 1f);
+        servicesParams.leftMargin = dp(8);
+        nav.addView(navServicesItem, servicesParams);
+        return nav;
+    }
+
+    private LinearLayout buildNavItem(String label, int iconRes, final int tab) {
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER);
+        item.setClickable(true);
+        item.setFocusable(true);
+        item.setContentDescription(label + " tab");
+        item.setOnClickListener(v -> showTab(tab));
+
+        ImageView icon = new ImageView(this);
+        icon.setImageResource(iconRes);
+        item.addView(icon, new LinearLayout.LayoutParams(dp(23), dp(23)));
+        TextView text = tv(label, 11, Ui.MUTED, true);
+        add(item, text, WRAP, WRAP, 0, 3, 0, 0);
+
+        if (tab == TAB_SEARCH) {
+            navSearchItem = item;
+            navSearchIcon = icon;
+            navSearchLabel = text;
+        } else {
+            navServicesItem = item;
+            navServicesIcon = icon;
+            navServicesLabel = text;
+        }
+        return item;
+    }
+
+    private void showTab(int tab) {
+        activeTab = tab;
+        closeDetail();
+        showingServices = tab == TAB_SERVICES;
+        searchScreen.setVisibility(showingServices ? View.GONE : View.VISIBLE);
+        servicesScreen.setVisibility(showingServices ? View.VISIBLE : View.GONE);
+        updateNav();
+        hideKeyboard();
+        if (showingServices) {
+            renderServices();
+            if (servicesScroll != null) {
+                servicesScroll.post(() -> servicesScroll.scrollTo(0, 0));
+            }
+        }
+    }
+
+    private void updateNav() {
+        styleNavItem(navSearchItem, navSearchIcon, navSearchLabel, activeTab == TAB_SEARCH);
+        styleNavItem(navServicesItem, navServicesIcon, navServicesLabel, activeTab == TAB_SERVICES);
+    }
+
+    private void styleNavItem(LinearLayout item, ImageView icon, TextView label, boolean selected) {
+        int color = selected ? Ui.ACCENT : Ui.MUTED;
+        if (icon != null) {
+            icon.setColorFilter(color);
+        }
+        if (label != null) {
+            label.setTextColor(color);
+        }
+        if (item != null) {
+            item.setBackground(Ui.ripple(
+                    Ui.rounded(16, selected ? Ui.SURFACE_2 : Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Search screen
+    // ---------------------------------------------------------------------
+
+    private LinearLayout buildSearchScreen() {
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(Ui.BG);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(10), dp(14), dp(6));
+
+        SpannableString brand = new SpannableString("Field of Streams");
+        brand.setSpan(new ForegroundColorSpan(Ui.ACCENT), 9, 16, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        TextView brandView = tv(brand, 23, Ui.TEXT, true);
+        brandView.setLetterSpacing(-0.02f);
+        header.addView(brandView, new LinearLayout.LayoutParams(WRAP, WRAP));
+
+        View spacer = new View(this);
+        header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        regionButton = tv("", 12, Ui.TEXT, true);
+        regionButton.setGravity(Gravity.CENTER);
+        regionButton.setPadding(dp(11), 0, dp(11), 0);
+        regionButton.setMinHeight(dp(36));
+        regionButton.setBackground(Ui.ripple(Ui.rounded(18, Ui.SURFACE_2, 1, Ui.OUTLINE), 0x33FFFFFF));
+        regionButton.setOnClickListener(v -> showRegionDialog());
+        header.addView(regionButton, new LinearLayout.LayoutParams(WRAP, dp(36)));
+
+        TextView info = makeInfoButton();
+        LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(dp(36), dp(36));
+        infoParams.leftMargin = dp(8);
+        header.addView(info, infoParams);
+        screen.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        searchScroll = new ScrollView(this);
+        searchScroll.setFillViewport(true);
+        searchScroll.setVerticalScrollBarEnabled(false);
+        searchScroll.setClipToPadding(false);
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(20), dp(8), dp(20), dp(28));
+        searchScroll.addView(body, new FrameLayout.LayoutParams(MATCH, WRAP));
+
+        body.addView(tv("Find it. Then watch it.", 23, Ui.TEXT, true),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        searchSubtitle = tv("", 14, Ui.MUTED, false);
+        searchSubtitle.setLineSpacing(0, 1.15f);
+        add(body, searchSubtitle, MATCH, WRAP, 0, 6, 0, 0);
+
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        searchInput = new EditText(this);
+        searchInput.setHint("Search movies and shows");
+        searchInput.setHintTextColor(Ui.DIM);
+        searchInput.setTextColor(Ui.TEXT);
+        searchInput.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        searchInput.setSingleLine(true);
+        searchInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        searchInput.setSelectAllOnFocus(false);
+        searchInput.setBackground(Ui.rounded(15, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        searchInput.setPadding(dp(14), 0, dp(10), 0);
+        searchInput.setContentDescription("Search movies and shows");
+        searchInput.setOnEditorActionListener((view, actionId, event) -> {
+            boolean enter = event != null
+                    && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == KeyEvent.ACTION_DOWN;
+            if (actionId == EditorInfo.IME_ACTION_SEARCH
+                    || actionId == EditorInfo.IME_ACTION_DONE
+                    || enter) {
+                startSearchFromInput();
+                return true;
+            }
+            return false;
+        });
+        searchRow.addView(searchInput, new LinearLayout.LayoutParams(0, dp(52), 1f));
+
+        TextView searchButton = tv("Search", 14, Ui.ON_ACCENT, true);
+        searchButton.setGravity(Gravity.CENTER);
+        searchButton.setMinWidth(dp(86));
+        searchButton.setPadding(dp(16), 0, dp(16), 0);
+        searchButton.setBackground(Ui.ripple(Ui.rounded(15, Ui.ACCENT, 0, 0), 0x33000000));
+        searchButton.setOnClickListener(v -> startSearchFromInput());
+        LinearLayout.LayoutParams searchButtonParams = new LinearLayout.LayoutParams(WRAP, dp(52));
+        searchButtonParams.leftMargin = dp(8);
+        searchRow.addView(searchButton, searchButtonParams);
+        add(body, searchRow, MATCH, WRAP, 0, 16, 0, 0);
+
+        filterRow = new LinearLayout(this);
+        filterRow.setOrientation(LinearLayout.HORIZONTAL);
+        addFilterChip(filterRow, "All", "");
+        addFilterChip(filterRow, "Movies", "MOVIE");
+        addFilterChip(filterRow, "TV shows", "SHOW");
+        add(body, filterRow, MATCH, WRAP, 0, 12, 0, 0);
+
+        recentContainer = new LinearLayout(this);
+        recentContainer.setOrientation(LinearLayout.VERTICAL);
+        recentContainer.setVisibility(View.GONE);
+        add(body, recentContainer, MATCH, WRAP, 0, 14, 0, 0);
+
+        resultsSummary = tv("", 13, Ui.MUTED, false);
+        resultsSummary.setVisibility(View.GONE);
+        add(body, resultsSummary, MATCH, WRAP, 0, 18, 0, 0);
+
+        resultsContainer = new LinearLayout(this);
+        resultsContainer.setOrientation(LinearLayout.VERTICAL);
+        add(body, resultsContainer, MATCH, WRAP, 0, 10, 0, 0);
+
+        TextView footer = tv("Availability data from JustWatch. Field of Streams is not affiliated with any streaming service.",
+                11, Ui.DIM, false);
+        footer.setGravity(Gravity.CENTER);
+        footer.setLineSpacing(0, 1.18f);
+        add(body, footer, MATCH, WRAP, 0, 26, 0, 0);
+
+        screen.addView(searchScroll, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+        refreshRegionTexts();
+        updateFilterStyles();
+        updateRecentChips();
+        renderDiscover();
+        return screen;
+    }
+
+    private void addFilterChip(LinearLayout parent, String label, final String type) {
+        TextView chip = tv(label, 13, Ui.MUTED, true);
+        chip.setTag(type);
+        chip.setGravity(Gravity.CENTER);
+        chip.setPadding(dp(15), dp(8), dp(15), dp(8));
+        chip.setOnClickListener(v -> onFilterClicked((String) v.getTag()));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, WRAP);
+        params.rightMargin = dp(8);
+        parent.addView(chip, params);
+        filterChips.add(chip);
+    }
+
+    private void updateFilterStyles() {
+        for (TextView chip : filterChips) {
+            Object tag = chip.getTag();
+            boolean selected = typeFilter.equals(tag == null ? "" : tag.toString());
+            chip.setTextColor(selected ? Ui.ON_ACCENT : Ui.MUTED);
+            chip.setBackground(selected
+                    ? Ui.rounded(18, Ui.ACCENT, 0, 0)
+                    : Ui.ripple(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        }
+    }
+
+    private void onFilterClicked(String type) {
+        typeFilter = type;
+        updateFilterStyles();
+        if (searchLoading) {
+            searchSeq++;
+            searchLoading = false;
+        }
+        String query = normalizedInput();
+        if (query.isEmpty()) {
+            currentQuery = "";
+            renderDiscover();
+            hideKeyboard();
+            return;
+        }
+        performSearch(query, false);
+    }
+
+    private String normalizedInput() {
+        String query = searchInput.getText().toString().replace('\n', ' ').replace('\r', ' ').trim();
+        if (query.length() > 100) {
+            query = query.substring(0, 100).trim();
+        }
+        return query;
+    }
+
+    private void startSearchFromInput() {
+        String query = normalizedInput();
+        if (query.isEmpty()) {
+            Toast.makeText(this, "Type a movie or show name.", Toast.LENGTH_SHORT).show();
+            searchInput.requestFocus();
+            return;
+        }
+        searchInput.setText(query);
+        searchInput.setSelection(query.length());
+        performSearch(query, true);
+    }
+
+    private void performSearch(final String query, final boolean remember) {
+        currentQuery = query;
+        final int sequence = ++searchSeq;
+        searchLoading = true;
+        hideKeyboard();
+        searchInput.clearFocus();
+
+        resultsSummary.setVisibility(View.VISIBLE);
+        resultsSummary.setText("Searching for \u201C" + query + "\u201D\u2026");
+        resultsContainer.removeAllViews();
+        showLoading();
+
+        final String usedCountry = country;
+        final String usedLanguage = language;
+        final String usedType = typeFilter;
+
+        netPool.execute(() -> {
+            List<JustWatchClient.Title> result = null;
+            Exception error = null;
+            try {
+                result = JustWatchClient.search(query, usedCountry, usedLanguage, usedType);
+            } catch (Exception e) {
+                error = e;
+                Log.w(TAG, "Search failed", e);
+            }
+            final List<JustWatchClient.Title> found = result;
+            final Exception failure = error;
+            main.post(() -> {
+                if (sequence != searchSeq) {
+                    return;
+                }
+                onSearchFinished(query, found, failure, remember, usedCountry);
+            });
+        });
+    }
+
+    private void showLoading() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setGravity(Gravity.CENTER_VERTICAL);
+        box.setPadding(0, dp(22), 0, dp(22));
+
+        ProgressBar progress = new ProgressBar(this);
+        progress.setIndeterminate(true);
+        if (progress.getIndeterminateDrawable() != null) {
+            progress.getIndeterminateDrawable().setColorFilter(Ui.ACCENT, PorterDuff.Mode.SRC_IN);
+        }
+        box.addView(progress, new LinearLayout.LayoutParams(dp(24), dp(24)));
+
+        TextView text = tv("Looking up availability\u2026", 13, Ui.MUTED, false);
+        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+        textParams.leftMargin = dp(12);
+        box.addView(text, textParams);
+        resultsContainer.addView(box, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    private void onSearchFinished(String query, List<JustWatchClient.Title> results, Exception error,
+                                  boolean remember, String usedCountry) {
+        searchLoading = false;
+        if (error != null || results == null) {
+            resultsSummary.setVisibility(View.VISIBLE);
+            resultsSummary.setText("Search failed");
+            renderError();
+            return;
+        }
+
+        if (remember && !results.isEmpty()) {
+            addRecent(query);
+            updateRecentChips();
+        }
+
+        String where = regionPhraseFor(usedCountry);
+        resultsSummary.setVisibility(View.VISIBLE);
+        if (results.isEmpty()) {
+            resultsSummary.setText("No results for \u201C" + query + "\u201D in " + where);
+        } else {
+            String count = results.size() + (results.size() == 1 ? " result" : " results");
+            resultsSummary.setText(count + " for \u201C" + query + "\u201D in " + where);
+        }
+        renderResults(results, usedCountry);
+    }
+
+    private void renderError() {
+        resultsContainer.removeAllViews();
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+        card.addView(tv("Couldn't load results", 16, Ui.TEXT, true),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
+        TextView body = tv("Check your internet connection and try again. The availability service may be busy.",
+                13, Ui.MUTED, false);
+        body.setLineSpacing(0, 1.15f);
+        add(card, body, MATCH, WRAP, 0, 6, 0, 0);
+
+        TextView retry = tv("Try again", 13, Ui.ON_ACCENT, true);
+        retry.setGravity(Gravity.CENTER);
+        retry.setBackground(Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000));
+        retry.setOnClickListener(v -> {
+            if (!currentQuery.isEmpty()) {
+                performSearch(currentQuery, false);
+            }
+        });
+        add(card, retry, WRAP, dp(40), 0, 14, 0, 0);
+        resultsContainer.addView(card, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    private void renderResults(List<JustWatchClient.Title> results, String usedCountry) {
+        resultsContainer.removeAllViews();
+        if (results.isEmpty()) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE));
+            card.setPadding(dp(16), dp(16), dp(16), dp(16));
+            card.addView(tv("No matches", 16, Ui.TEXT, true),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            TextView body = tv("Check the spelling, try a shorter title, or choose All instead of Movies or TV shows. "
+                            + "Streaming availability also differs by region.",
+                    13, Ui.MUTED, false);
+            body.setLineSpacing(0, 1.15f);
+            add(card, body, MATCH, WRAP, 0, 6, 0, 0);
+            resultsContainer.addView(card, new LinearLayout.LayoutParams(MATCH, WRAP));
+            return;
+        }
+
+        for (JustWatchClient.Title title : results) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, WRAP);
+            params.bottomMargin = dp(12);
+            resultsContainer.addView(buildResultCard(title, usedCountry), params);
+        }
+    }
+
+    private LinearLayout buildResultCard(final JustWatchClient.Title title, String usedCountry) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setBackground(Ui.ripple(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        card.setPadding(dp(12), dp(12), dp(12), dp(12));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> openDetail(title));
+
+        FrameLayout posterBox = new FrameLayout(this);
+        int posterColor = POSTER_COLORS[(title.title.hashCode() & 0x7fffffff) % POSTER_COLORS.length];
+        posterBox.setBackground(Ui.rounded(12, posterColor, 0, 0));
+        posterBox.setClipToOutline(true);
+
+        TextView placeholder = tv(initials(title.title), 23, 0x99FFFFFF, true);
+        placeholder.setGravity(Gravity.CENTER);
+        placeholder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        posterBox.addView(placeholder, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        ImageView poster = new ImageView(this);
+        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        poster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        posterBox.addView(poster, new FrameLayout.LayoutParams(MATCH, MATCH));
+        card.addView(posterBox, new LinearLayout.LayoutParams(dp(86), dp(127)));
+        images.load(title.posterUrl, poster);
+
+        LinearLayout right = new LinearLayout(this);
+        right.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams rightParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        rightParams.leftMargin = dp(14);
+        card.addView(right, rightParams);
+
+        TextView titleView = tv(title.title, 16, Ui.TEXT, true);
+        titleView.setMaxLines(2);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
+        right.addView(titleView, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView meta = tv(metaLine(title), 12, Ui.MUTED, false);
+        add(right, meta, MATCH, WRAP, 0, 4, 0, 0);
+
+        if (!title.overview.isEmpty()) {
+            TextView overview = tv(title.overview, 12.5f, Ui.MUTED, false);
+            overview.setMaxLines(2);
+            overview.setEllipsize(TextUtils.TruncateAt.END);
+            overview.setLineSpacing(0, 1.12f);
+            add(right, overview, MATCH, WRAP, 0, 6, 0, 0);
+        }
+
+        LinearLayout badges = new LinearLayout(this);
+        badges.setOrientation(LinearLayout.HORIZONTAL);
+        badges.setGravity(Gravity.CENTER_VERTICAL);
+
+        Set<String> uniqueTech = new LinkedHashSet<>();
+        for (JustWatchClient.Offer offer : title.offers) {
+            uniqueTech.add(offer.tech);
+        }
+        int totalServices = uniqueTech.size();
+
+        if (title.offers.isEmpty()) {
+            TextView none = tv("Not streaming in " + usedCountry, 10, Ui.MUTED, true);
+            none.setSingleLine(true);
+            none.setEllipsize(TextUtils.TruncateAt.END);
+            none.setPadding(dp(8), dp(4), dp(8), dp(4));
+            none.setBackground(Ui.rounded(7, Ui.SURFACE_2, 0, 0));
+            badges.addView(none, new LinearLayout.LayoutParams(WRAP, WRAP));
+        } else {
+            List<JustWatchClient.Offer> summary = new ArrayList<>();
+            Set<String> seen = new HashSet<>();
+            for (JustWatchClient.Offer offer : title.offers) {
+                if (seen.add(offer.tech)) {
+                    summary.add(offer);
+                    if (summary.size() == 2) {
+                        break;
+                    }
+                }
+            }
+            for (JustWatchClient.Offer offer : summary) {
+                int color = categoryColor(offer.rank);
+                TextView badge = tv(offer.service, 10, color, true);
+                badge.setSingleLine(true);
+                badge.setEllipsize(TextUtils.TruncateAt.END);
+                badge.setMaxWidth(dp(88));
+                badge.setPadding(dp(8), dp(4), dp(8), dp(4));
+                badge.setBackground(Ui.rounded(7, Ui.withAlpha(color, 0.16f), 0, 0));
+                LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+                badgeParams.rightMargin = dp(5);
+                badges.addView(badge, badgeParams);
+            }
+            if (totalServices > summary.size()) {
+                TextView more = tv("+" + (totalServices - summary.size()), 10, Ui.DIM, true);
+                badges.addView(more, new LinearLayout.LayoutParams(WRAP, WRAP));
+            }
+        }
+        add(right, badges, MATCH, WRAP, 0, 9, 0, 0);
+
+        return card;
+    }
+
+    private String metaLine(JustWatchClient.Title title) {
+        StringBuilder builder = new StringBuilder();
+        if (title.year > 0) {
+            builder.append(title.year).append(" \u00B7 ");
+        }
+        builder.append(title.isShow() ? "TV show" : "Movie");
+        if (!title.isShow() && title.runtime > 0) {
+            builder.append(" \u00B7 ").append(formatRuntime(title.runtime));
+        }
+        return builder.toString();
+    }
+
+    private static String formatRuntime(int minutes) {
+        if (minutes < 60) {
+            return minutes + "m";
+        }
+        int hours = minutes / 60;
+        int rest = minutes % 60;
+        return rest == 0 ? hours + "h" : hours + "h " + rest + "m";
+    }
+
+    private static String initials(String title) {
+        String[] words = title.trim().split("\\s+");
+        StringBuilder builder = new StringBuilder();
+        for (String word : words) {
+            String cleaned = word.replaceAll("[^\\p{L}\\p{N}]", "");
+            if (cleaned.isEmpty()) {
+                continue;
+            }
+            builder.append(Character.toUpperCase(cleaned.charAt(0)));
+            if (builder.length() == 2) {
+                break;
+            }
+        }
+        if (builder.length() == 0) {
+            return "?";
+        }
+        if (builder.length() == 1 && words.length > 0) {
+            String first = words[0].replaceAll("[^\\p{L}\\p{N}]", "");
+            if (first.length() >= 2) {
+                builder.append(Character.toUpperCase(first.charAt(1)));
+            }
+        }
+        return builder.toString();
+    }
+
+    private void renderDiscover() {
+        resultsSummary.setVisibility(View.GONE);
+        resultsContainer.removeAllViews();
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.rounded(20, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+        TextView eyebrow = tv("HOW IT WORKS", 11, Ui.ACCENT, true);
+        eyebrow.setLetterSpacing(0.12f);
+        card.addView(eyebrow, new LinearLayout.LayoutParams(MATCH, WRAP));
+        addStep(card, "1", "Search a title", "Type the name of a movie or show.");
+        addStep(card, "2", "Compare options", "See which services have it, and the price.");
+        addStep(card, "3", "Sign in and watch", "Open the official app or site and sign in there.");
+        resultsContainer.addView(card, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView tryLabel = tv("TRY A SEARCH", 11, Ui.DIM, true);
+        tryLabel.setLetterSpacing(0.12f);
+        add(resultsContainer, tryLabel, MATCH, WRAP, 2, 20, 0, 0);
+
+        HorizontalScrollView scroller = new HorizontalScrollView(this);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(8), 0, 0);
+
+        String[] suggestions = {"The Matrix", "Severance", "Dune", "The Bear", "Sinners", "Andor"};
+        for (final String suggestion : suggestions) {
+            TextView chip = tv(suggestion, 13, Ui.TEXT, false);
+            chip.setSingleLine(true);
+            chip.setPadding(dp(14), dp(9), dp(14), dp(9));
+            chip.setBackground(Ui.ripple(Ui.rounded(19, Ui.SURFACE_2, 1, Ui.OUTLINE), 0x22FFFFFF));
+            chip.setOnClickListener(v -> {
+                searchInput.setText(suggestion);
+                searchInput.setSelection(suggestion.length());
+                startSearchFromInput();
+            });
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+            chipParams.rightMargin = dp(8);
+            row.addView(chip, chipParams);
+        }
+        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
+        resultsContainer.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    private void addStep(LinearLayout parent, String number, String title, String body) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView badge = tv(number, 12, Ui.ON_ACCENT, true);
+        badge.setGravity(Gravity.CENTER);
+        badge.setBackground(Ui.rounded(13, Ui.ACCENT, 0, 0));
+        row.addView(badge, new LinearLayout.LayoutParams(dp(26), dp(26)));
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        columnParams.leftMargin = dp(12);
+        row.addView(column, columnParams);
+
+        column.addView(tv(title, 14, Ui.TEXT, true), new LinearLayout.LayoutParams(MATCH, WRAP));
+        TextView bodyView = tv(body, 12.5f, Ui.MUTED, false);
+        bodyView.setLineSpacing(0, 1.12f);
+        add(column, bodyView, MATCH, WRAP, 0, 3, 0, 0);
+        add(parent, row, MATCH, WRAP, 0, 14, 0, 0);
+    }
+
+    // ---------------------------------------------------------------------
+    // Recent searches
+    // ---------------------------------------------------------------------
+
+    private List<String> getRecent() {
+        List<String> recent = new ArrayList<>();
+        String raw = prefs.getString(PREF_RECENT, "");
+        if (raw.isEmpty()) {
+            return recent;
+        }
+        for (String item : raw.split("\n")) {
+            String value = item.trim();
+            if (!value.isEmpty()) {
+                recent.add(value);
+            }
+        }
+        return recent;
+    }
+
+    private void addRecent(String query) {
+        List<String> recent = getRecent();
+        for (int i = recent.size() - 1; i >= 0; i--) {
+            if (recent.get(i).equalsIgnoreCase(query)) {
+                recent.remove(i);
+            }
+        }
+        recent.add(0, query);
+        while (recent.size() > 6) {
+            recent.remove(recent.size() - 1);
+        }
+        prefs.edit().putString(PREF_RECENT, TextUtils.join("\n", recent)).apply();
+    }
+
+    private void updateRecentChips() {
+        if (recentContainer == null) {
+            return;
+        }
+        recentContainer.removeAllViews();
+        List<String> recent = getRecent();
+        if (recent.isEmpty()) {
+            recentContainer.setVisibility(View.GONE);
+            return;
+        }
+        recentContainer.setVisibility(View.VISIBLE);
+
+        TextView label = tv("RECENT SEARCHES", 11, Ui.DIM, true);
+        label.setLetterSpacing(0.12f);
+        recentContainer.addView(label, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        HorizontalScrollView scroller = new HorizontalScrollView(this);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(8), 0, 0);
+
+        for (String item : recent) {
+            final String query = item;
+            TextView chip = tv(query, 13, Ui.TEXT, false);
+            chip.setSingleLine(true);
+            chip.setEllipsize(TextUtils.TruncateAt.END);
+            chip.setMaxWidth(dp(190));
+            chip.setPadding(dp(13), dp(8), dp(13), dp(8));
+            chip.setBackground(Ui.ripple(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+            chip.setOnClickListener(v -> {
+                searchInput.setText(query);
+                searchInput.setSelection(query.length());
+                startSearchFromInput();
+            });
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+            chipParams.rightMargin = dp(8);
+            row.addView(chip, chipParams);
+        }
+        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
+        recentContainer.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    // ---------------------------------------------------------------------
+    // Title details
+    // ---------------------------------------------------------------------
+
+    private void openDetail(final JustWatchClient.Title title) {
+        showingDetail = true;
+        hideKeyboard();
+        detailHost.removeAllViews();
+
+        LinearLayout wrapper = new LinearLayout(this);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.setBackgroundColor(Ui.BG);
+
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(12), dp(6), dp(18), dp(4));
+
+        TextView back = tv("\u2190  Back", 14, Ui.ACCENT, true);
+        back.setGravity(Gravity.CENTER);
+        back.setPadding(dp(8), 0, dp(12), 0);
+        back.setBackground(Ui.ripple(Ui.rounded(14, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+        back.setContentDescription("Back to results");
+        back.setOnClickListener(v -> closeDetail());
+        topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(44)));
+
+        View spacer = new View(this);
+        topBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        TextView topLabel = tv("TITLE DETAILS", 10, Ui.DIM, true);
+        topLabel.setLetterSpacing(0.12f);
+        topBar.addView(topLabel, new LinearLayout.LayoutParams(WRAP, WRAP));
+        wrapper.addView(topBar, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(content, new FrameLayout.LayoutParams(MATCH, WRAP));
+        wrapper.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+        if (!title.backdropUrl.isEmpty()) {
+            FrameLayout hero = new FrameLayout(this);
+            hero.setBackgroundColor(Ui.SURFACE);
+            ImageView backdrop = new ImageView(this);
+            backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            backdrop.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            hero.addView(backdrop, new FrameLayout.LayoutParams(MATCH, MATCH));
+            images.load(title.backdropUrl, backdrop);
+
+            View fade = new View(this);
+            fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0x000B1220, 0xFF0B1220}));
+            FrameLayout.LayoutParams fadeParams = new FrameLayout.LayoutParams(MATCH, dp(110));
+            fadeParams.gravity = Gravity.BOTTOM;
+            hero.addView(fade, fadeParams);
+            content.addView(hero, new LinearLayout.LayoutParams(MATCH, dp(200)));
+        }
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(20), dp(title.backdropUrl.isEmpty() ? 6 : 6), dp(20), dp(28));
+        content.addView(body, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView type = tv(title.isShow() ? "TV SHOW" : "MOVIE", 11, Ui.ACCENT, true);
+        type.setLetterSpacing(0.14f);
+        body.addView(type, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView titleView = tv(title.title, 25, Ui.TEXT, true);
+        titleView.setLetterSpacing(-0.01f);
+        add(body, titleView, MATCH, WRAP, 0, 4, 0, 0);
+
+        TextView meta = tv(metaLine(title), 13, Ui.MUTED, false);
+        add(body, meta, MATCH, WRAP, 0, 6, 0, 0);
+
+        if (!title.overview.isEmpty()) {
+            TextView overview = tv(title.overview, 14.5f, Ui.MUTED, false);
+            overview.setLineSpacing(0, 1.2f);
+            add(body, overview, MATCH, WRAP, 0, 12, 0, 0);
+        }
+
+        View divider = new View(this);
+        divider.setBackgroundColor(Ui.OUTLINE);
+        add(body, divider, MATCH, dp(1), 0, 20, 0, 0);
+
+        add(body, tv("Where to watch", 19, Ui.TEXT, true), MATCH, WRAP, 0, 20, 0, 0);
+        TextView explain = tv("Streaming options in " + regionPhrase()
+                        + ". Buttons open the official app or website.",
+                12.5f, Ui.MUTED, false);
+        explain.setLineSpacing(0, 1.15f);
+        add(body, explain, MATCH, WRAP, 0, 4, 0, 0);
+
+        if (title.offers.isEmpty()) {
+            LinearLayout notice = new LinearLayout(this);
+            notice.setOrientation(LinearLayout.VERTICAL);
+            notice.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+            notice.setPadding(dp(16), dp(16), dp(16), dp(16));
+            notice.addView(tv("Not streaming in " + regionPhrase() + " right now", 14.5f, Ui.TEXT, true),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            TextView note = tv("Availability changes often. Open JustWatch to check for updates.",
+                    12.5f, Ui.MUTED, false);
+            note.setLineSpacing(0, 1.15f);
+            add(notice, note, MATCH, WRAP, 0, 5, 0, 0);
+
+            TextView openJw = tv("Open JustWatch", 13, Ui.ON_ACCENT, true);
+            openJw.setGravity(Gravity.CENTER);
+            openJw.setBackground(Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000));
+            openJw.setOnClickListener(v -> openExternal(title.justWatchUrl, "Could not open JustWatch."));
+            add(notice, openJw, MATCH, dp(42), 0, 12, 0, 0);
+            add(body, notice, MATCH, WRAP, 0, 14, 0, 0);
+        } else {
+            int[] ranks = {
+                    JustWatchClient.CAT_FREE, JustWatchClient.CAT_SUB,
+                    JustWatchClient.CAT_RENT, JustWatchClient.CAT_BUY
+            };
+            for (int rank : ranks) {
+                List<JustWatchClient.Offer> group = new ArrayList<>();
+                for (JustWatchClient.Offer offer : title.offers) {
+                    if (offer.rank == rank) {
+                        group.add(offer);
+                    }
+                }
+                if (group.isEmpty()) {
+                    continue;
+                }
+
+                int color = categoryColor(rank);
+                LinearLayout sectionHeader = new LinearLayout(this);
+                sectionHeader.setOrientation(LinearLayout.HORIZONTAL);
+                sectionHeader.setGravity(Gravity.CENTER_VERTICAL);
+
+                View dot = new View(this);
+                GradientDrawable dotBackground = new GradientDrawable();
+                dotBackground.setShape(GradientDrawable.OVAL);
+                dotBackground.setColor(color);
+                dot.setBackground(dotBackground);
+                LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(8), dp(8));
+                dotParams.rightMargin = dp(7);
+                sectionHeader.addView(dot, dotParams);
+                sectionHeader.addView(tv(sectionTitle(rank), 13, color, true),
+                        new LinearLayout.LayoutParams(WRAP, WRAP));
+                add(body, sectionHeader, MATCH, WRAP, 0, 16, 0, 0);
+
+                for (JustWatchClient.Offer offer : group) {
+                    add(body, buildOfferRow(offer), MATCH, WRAP, 0, 8, 0, 0);
+                }
+            }
+
+            TextView more = tv("More options on JustWatch", 13, Ui.ACCENT, true);
+            more.setGravity(Gravity.CENTER);
+            more.setBackground(Ui.ripple(Ui.rounded(14, Color.TRANSPARENT, 1, Ui.OUTLINE), 0x22FFFFFF));
+            more.setOnClickListener(v -> openExternal(title.justWatchUrl, "Could not open JustWatch."));
+            add(body, more, MATCH, dp(46), 0, 20, 0, 0);
+        }
+
+        TextView footnote = tv("Availability data from JustWatch. Some links may be affiliate links.",
+                11, Ui.DIM, false);
+        footnote.setGravity(Gravity.CENTER);
+        footnote.setLineSpacing(0, 1.18f);
+        add(body, footnote, MATCH, WRAP, 0, 12, 0, 0);
+
+        detailHost.addView(wrapper, new FrameLayout.LayoutParams(MATCH, MATCH));
+        detailHost.setVisibility(View.VISIBLE);
+        detailHost.bringToFront();
+        // Hide the screen underneath from drawing and from screen readers.
+        searchScreen.setVisibility(View.INVISIBLE);
+        servicesScreen.setVisibility(View.INVISIBLE);
+    }
+
+    private void closeDetail() {
+        if (detailHost == null) {
+            return;
+        }
+        detailHost.setVisibility(View.GONE);
+        detailHost.removeAllViews();
+        showingDetail = false;
+        if (searchScreen != null && servicesScreen != null) {
+            searchScreen.setVisibility(activeTab == TAB_SEARCH ? View.VISIBLE : View.GONE);
+            servicesScreen.setVisibility(activeTab == TAB_SERVICES ? View.VISIBLE : View.GONE);
+        }
+    }
+
+    private LinearLayout buildOfferRow(final JustWatchClient.Offer offer) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(10), dp(10), dp(10));
+        row.setBackground(Ui.ripple(Ui.rounded(15, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setOnClickListener(v -> openOffer(offer));
+
+        FrameLayout iconBox = new FrameLayout(this);
+        int color = ServiceCatalog.colorFor(offer.tech, offer.service);
+        iconBox.setBackground(Ui.rounded(11, color, 0, 0));
+        iconBox.setClipToOutline(true);
+
+        String monogram = ServiceCatalog.monogramFor(offer.tech, offer.service);
+        TextView mono = tv(monogram, monogram.length() > 2 ? 9f : 11f, Ui.contrastText(color), true);
+        mono.setGravity(Gravity.CENTER);
+        mono.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        iconBox.addView(mono, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        ImageView icon = new ImageView(this);
+        icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        iconBox.addView(icon, new FrameLayout.LayoutParams(MATCH, MATCH));
+        row.addView(iconBox, new LinearLayout.LayoutParams(dp(42), dp(42)));
+        if (!offer.iconUrl.isEmpty()) {
+            images.load(offer.iconUrl, icon);
+        }
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        columnParams.leftMargin = dp(11);
+        row.addView(column, columnParams);
+
+        TextView name = tv(offer.service, 14, Ui.TEXT, true);
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView note = tv(offer.note, 12, Ui.MUTED, false);
+        add(column, note, MATCH, WRAP, 0, 2, 0, 0);
+
+        TextView open = tv("Open", 12.5f, Ui.ON_ACCENT, true);
+        open.setGravity(Gravity.CENTER);
+        open.setPadding(dp(15), 0, dp(15), 0);
+        open.setBackground(Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000));
+        open.setOnClickListener(v -> openOffer(offer));
+        LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(WRAP, dp(38));
+        openParams.leftMargin = dp(8);
+        row.addView(open, openParams);
+        return row;
+    }
+
+    private void openOffer(JustWatchClient.Offer offer) {
+        if (offer.url.isEmpty()) {
+            return;
+        }
+        Toast.makeText(this, "Opening " + offer.service + ". Sign in there to watch.", Toast.LENGTH_SHORT).show();
+        openExternal(offer.url, "Could not open " + offer.service + ".");
+    }
+
+    private int categoryColor(int rank) {
+        switch (rank) {
+            case JustWatchClient.CAT_FREE:
+                return Ui.GREEN;
+            case JustWatchClient.CAT_SUB:
+                return Ui.BLUE;
+            case JustWatchClient.CAT_RENT:
+                return Ui.ACCENT;
+            case JustWatchClient.CAT_BUY:
+            default:
+                return Ui.PURPLE;
+        }
+    }
+
+    private String sectionTitle(int rank) {
+        switch (rank) {
+            case JustWatchClient.CAT_FREE:
+                return "Free";
+            case JustWatchClient.CAT_SUB:
+                return "Subscription";
+            case JustWatchClient.CAT_RENT:
+                return "Rent";
+            case JustWatchClient.CAT_BUY:
+            default:
+                return "Buy";
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Services screen
+    // ---------------------------------------------------------------------
+
+    private LinearLayout buildServicesScreen() {
+        LinearLayout screen = new LinearLayout(this);
+        screen.setOrientation(LinearLayout.VERTICAL);
+        screen.setBackgroundColor(Ui.BG);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(10), dp(14), dp(6));
+        header.addView(tv("Streaming services", 25, Ui.TEXT, true),
+                new LinearLayout.LayoutParams(0, WRAP, 1f));
+        header.addView(makeInfoButton(), new LinearLayout.LayoutParams(dp(36), dp(36)));
+        screen.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        servicesScroll = new ScrollView(this);
+        servicesScroll.setFillViewport(true);
+        servicesScroll.setVerticalScrollBarEnabled(false);
+        servicesScroll.setClipToPadding(false);
+
+        servicesBody = new LinearLayout(this);
+        servicesBody.setOrientation(LinearLayout.VERTICAL);
+        servicesBody.setPadding(dp(20), dp(8), dp(20), dp(28));
+        servicesScroll.addView(servicesBody, new FrameLayout.LayoutParams(MATCH, WRAP));
+        screen.addView(servicesScroll, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        return screen;
+    }
+
+    private void renderServices() {
+        if (servicesBody == null) {
+            return;
+        }
+        servicesBody.removeAllViews();
+
+        TextView intro = tv("Open a service to sign in or start watching. Install it first if it is not on your phone.",
+                14, Ui.MUTED, false);
+        intro.setLineSpacing(0, 1.15f);
+        servicesBody.addView(intro, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        LinearLayout banner = new LinearLayout(this);
+        banner.setOrientation(LinearLayout.VERTICAL);
+        banner.setBackground(Ui.rounded(14, Ui.withAlpha(Ui.ACCENT, 0.10f), 1,
+                Ui.withAlpha(Ui.ACCENT, 0.38f)));
+        banner.setPadding(dp(14), dp(12), dp(14), dp(12));
+        TextView bannerText = tv("Sign in inside the official app or on its website. "
+                        + "Field of Streams never sees or stores your passwords.",
+                12.5f, 0xFFFFD896, false);
+        bannerText.setLineSpacing(0, 1.15f);
+        banner.addView(bannerText, new LinearLayout.LayoutParams(MATCH, WRAP));
+        add(servicesBody, banner, MATCH, WRAP, 0, 12, 0, 0);
+
+        int installedCount = 0;
+        for (ServiceCatalog.Service service : ServiceCatalog.SERVICES) {
+            if (isServiceInstalled(service.pkg)) {
+                installedCount++;
+            }
+        }
+        TextView count = tv(installedCount + " of " + ServiceCatalog.SERVICES.size()
+                + " installed on this phone", 11.5f, Ui.DIM, false);
+        count.setLetterSpacing(0.02f);
+        add(servicesBody, count, MATCH, WRAP, 2, 16, 0, 2);
+
+        for (ServiceCatalog.Service service : ServiceCatalog.SERVICES) {
+            boolean installed = isServiceInstalled(service.pkg);
+            add(servicesBody, buildServiceCard(service, installed), MATCH, WRAP, 0, 8, 0, 0);
+        }
+
+        TextView footer = tv("Service names and logos are trademarks of their owners.", 11, Ui.DIM, false);
+        footer.setGravity(Gravity.CENTER);
+        add(servicesBody, footer, MATCH, WRAP, 0, 18, 0, 0);
+    }
+
+    private boolean isServiceInstalled(String pkg) {
+        try {
+            return getPackageManager().getLaunchIntentForPackage(pkg) != null;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private LinearLayout buildServiceCard(final ServiceCatalog.Service service, boolean installed) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setPadding(dp(13), dp(12), dp(13), dp(12));
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView tile = tv(service.monogram, service.monogram.length() > 2 ? 9.5f : 12,
+                service.monogramColor, true);
+        tile.setGravity(Gravity.CENTER);
+        tile.setLetterSpacing(-0.02f);
+        tile.setBackground(Ui.rounded(12, service.color, 0, 0));
+        top.addView(tile, new LinearLayout.LayoutParams(dp(42), dp(42)));
+
+        LinearLayout names = new LinearLayout(this);
+        names.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams namesParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        namesParams.leftMargin = dp(11);
+        top.addView(names, namesParams);
+
+        names.addView(tv(service.name, 15, Ui.TEXT, true), new LinearLayout.LayoutParams(MATCH, WRAP));
+        TextView status = tv(installed ? "Installed" : "Not installed", 11,
+                installed ? Ui.GREEN : Ui.DIM, true);
+        add(names, status, MATCH, WRAP, 0, 2, 0, 0);
+        card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView tagline = tv(service.tagline, 12.5f, Ui.MUTED, false);
+        add(card, tagline, MATCH, WRAP, 0, 8, 0, 0);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView primary = tv(installed ? "Open app" : "Install", 12.5f, Ui.ON_ACCENT, true);
+        primary.setGravity(Gravity.CENTER);
+        primary.setBackground(Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000));
+        primary.setOnClickListener(v -> openServicePrimary(service));
+        actions.addView(primary, new LinearLayout.LayoutParams(0, dp(40), 1f));
+
+        TextView web = tv("Website", 12.5f, Ui.TEXT, true);
+        web.setGravity(Gravity.CENTER);
+        web.setBackground(Ui.ripple(Ui.rounded(12, Color.TRANSPARENT, 1, Ui.OUTLINE), 0x22FFFFFF));
+        web.setOnClickListener(v -> openExternal(service.webUrl,
+                "Could not open the website for " + service.name + "."));
+        LinearLayout.LayoutParams webParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        webParams.leftMargin = dp(8);
+        actions.addView(web, webParams);
+        add(card, actions, MATCH, WRAP, 0, 10, 0, 0);
+        return card;
+    }
+
+    private void openServicePrimary(ServiceCatalog.Service service) {
+        Intent launch = null;
+        try {
+            launch = getPackageManager().getLaunchIntentForPackage(service.pkg);
+        } catch (Exception ignored) {
+            // Treated as not installed below.
+        }
+        if (launch != null) {
+            try {
+                startActivity(launch);
+                return;
+            } catch (Exception ignored) {
+                // Fall through to the store page.
+            }
+        }
+        openExternal(service.playUrl, "Could not open Google Play.");
+    }
+
+    // ---------------------------------------------------------------------
+    // Region and about dialogs
+    // ---------------------------------------------------------------------
+
+    private void showRegionDialog() {
+        String[] labels = new String[REGIONS.length];
+        int current = 0;
+        for (int i = 0; i < REGIONS.length; i++) {
+            labels[i] = REGIONS[i][1] + "  (" + REGIONS[i][0] + ")";
+            if (REGIONS[i][0].equals(country)) {
+                current = i;
+            }
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Availability region")
+                .setSingleChoiceItems(labels, current, (dialog, which) -> {
+                    dialog.dismiss();
+                    setRegion(REGIONS[which][0], REGIONS[which][2]);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void setRegion(String code, String newLanguage) {
+        if (code.equals(country)) {
+            return;
+        }
+        country = code;
+        language = newLanguage;
+        prefs.edit().putString(PREF_COUNTRY, country).apply();
+        refreshRegionTexts();
+
+        if (searchLoading) {
+            searchSeq++;
+            searchLoading = false;
+        }
+        String query = normalizedInput();
+        if (query.isEmpty()) {
+            currentQuery = "";
+            renderDiscover();
+            updateFilterStyles();
+            return;
+        }
+        performSearch(query, false);
+    }
+
+    private void showAboutDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("About Field of Streams")
+                .setMessage("Field of Streams finds movies and shows and shows you where to watch them in your region.\n\n"
+                        + "\u2022 Watching happens in the official service app or website. Sign in there.\n"
+                        + "\u2022 Field of Streams does not play DRM-protected video, does not collect passwords, "
+                        + "and is not affiliated with any streaming service.\n"
+                        + "\u2022 Availability data comes from JustWatch. Some links may be affiliate links.\n"
+                        + "\u2022 Availability and prices can change.")
+                .setPositiveButton("Close", null)
+                .show();
+    }
+
+    private void refreshRegionTexts() {
+        if (regionButton != null) {
+            regionButton.setText(country + "  \u25BE");
+            regionButton.setContentDescription("Change availability region. Current region: " + regionName());
+        }
+        if (searchSubtitle != null) {
+            searchSubtitle.setText("Search movies and shows. See where to stream, rent, or buy in "
+                    + regionPhrase() + ".");
+        }
+    }
+
+    private static String defaultCountry() {
+        String deviceCountry = Locale.getDefault().getCountry().toUpperCase(Locale.US);
+        for (String[] region : REGIONS) {
+            if (region[0].equals(deviceCountry)) {
+                return deviceCountry;
+            }
+        }
+        return "US";
+    }
+
+    private static String languageFor(String code) {
+        for (String[] region : REGIONS) {
+            if (region[0].equals(code)) {
+                return region[2];
+            }
+        }
+        return "en";
+    }
+
+    private String regionName() {
+        return regionNameFor(country);
+    }
+
+    private String regionPhrase() {
+        return regionPhraseFor(country);
+    }
+
+    /** Adds "the" where a sentence needs it, for example "in the United States". */
+    private static String regionPhraseFor(String code) {
+        if ("US".equals(code)) {
+            return "the United States";
+        }
+        if ("GB".equals(code)) {
+            return "the United Kingdom";
+        }
+        return regionNameFor(code);
+    }
+
+    private static String regionNameFor(String code) {
+        for (String[] region : REGIONS) {
+            if (region[0].equals(code)) {
+                return region[1];
+            }
+        }
+        return code;
+    }
+}

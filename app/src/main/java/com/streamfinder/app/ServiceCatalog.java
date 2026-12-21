@@ -1,0 +1,161 @@
+package com.streamfinder.app;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+
+/** Links to the official streaming apps and websites. No credentials are handled here. */
+public final class ServiceCatalog {
+    private ServiceCatalog() {}
+
+    public static final class Service {
+        public final String name;
+        public final String tagline;
+        public final String pkg;
+        public final String webUrl;
+        public final String playUrl;
+        public final int color;
+        public final String monogram;
+        public final int monogramColor;
+
+        Service(String name, String tagline, String pkg, String webUrl, int color, String monogram, int monogramColor) {
+            this.name = name;
+            this.tagline = tagline;
+            this.pkg = pkg;
+            this.webUrl = webUrl;
+            this.playUrl = "https://play.google.com/store/apps/details?id=" + pkg;
+            this.color = color;
+            this.monogram = monogram;
+            this.monogramColor = monogramColor;
+        }
+    }
+
+    public static final List<Service> SERVICES = Collections.unmodifiableList(new ArrayList<>(Arrays.asList(
+            new Service("Netflix", "Series, films, and originals",
+                    "com.netflix.mediaclient", "https://www.netflix.com", 0xFFE50914, "N", 0xFFFFFFFF),
+            new Service("Disney+", "Disney, Pixar, Marvel, and Star Wars",
+                    "com.disney.disneyplus", "https://www.disneyplus.com", 0xFF1B3B8B, "D+", 0xFFFFFFFF),
+            new Service("ESPN", "Live sports and ESPN+",
+                    "com.espn.score_center", "https://www.espn.com", 0xFFD71920, "ES", 0xFFFFFFFF),
+            new Service("Peacock", "Live TV, films, and originals",
+                    "com.peacocktv.peacockandroid", "https://www.peacocktv.com", 0xFF6C4CF1, "P", 0xFFFFFFFF),
+            new Service("Apple TV", "Apple TV+ and the Apple TV Store",
+                    "com.apple.atve.androidtv.appletv", "https://tv.apple.com", 0xFF3A3A3C, "tv", 0xFFFFFFFF),
+            new Service("Hulu", "Series, films, and live TV",
+                    "com.hulu.plus", "https://www.hulu.com", 0xFF1CE783, "H", 0xFF06140D),
+            new Service("HBO Max", "HBO, Warner Bros., DC, and more",
+                    "com.wbd.stream", "https://www.hbomax.com", 0xFF6B2BE0, "HB", 0xFFFFFFFF),
+            new Service("Prime Video", "Films, series, and channels",
+                    "com.amazon.avod.thirdpartyclient", "https://www.primevideo.com", 0xFF00A8E1, "PV", 0xFF04121A),
+            new Service("Paramount+", "Paramount films, series, and live TV",
+                    "com.cbs.app", "https://www.paramountplus.com", 0xFF0064FF, "P+", 0xFFFFFFFF),
+            new Service("Plex", "Free films, shows, and your own media",
+                    "com.plexapp.android", "https://app.plex.tv", 0xFFE5A00D, "P", 0xFF1B1402),
+            new Service("FOX One", "Fox news, sports, and entertainment",
+                    "com.fox.foxone", "https://www.fox.com/foxone/", 0xFF16233F, "FOX", 0xFFFFFFFF),
+            new Service("TNT", "Live sports and TNT series",
+                    "com.turner.tnt.android.networkapp", "https://www.tntdrama.com", 0xFFE11B22, "TNT", 0xFFFFFFFF),
+            new Service("YouTube", "Free videos and films",
+                    "com.google.android.youtube", "https://www.youtube.com", 0xFFFF0000, "YT", 0xFFFFFFFF),
+            new Service("YouTube TV", "Live TV and cloud DVR",
+                    "com.google.android.youtube.tvunplugged", "https://tv.youtube.com", 0xFFFF0000, "YTV", 0xFFFFFFFF),
+            new Service("Tubi", "Free films and TV with ads",
+                    "com.tubitv", "https://tubitv.com", 0xFFFA382F, "T", 0xFFFFFFFF),
+            new Service("Pluto TV", "Free live TV and on-demand",
+                    "tv.pluto.android", "https://pluto.tv", 0xFFFFEA00, "PL", 0xFF1A1600),
+            new Service("Crunchyroll", "Anime series and films",
+                    "com.crunchyroll.crunchyroid", "https://www.crunchyroll.com", 0xFFF47521, "CR", 0xFF1A0D03),
+            new Service("Fubo", "Live sports and TV",
+                    "com.fubo.firetv.screen", "https://www.fubo.tv", 0xFF00A65A, "F", 0xFFFFFFFF),
+            new Service("Starz", "Starz originals and films",
+                    "com.bydeluxe.d3.android.program.starz", "https://www.starz.com", 0xFF171717, "S", 0xFFE1B85A),
+            new Service("Fandango at Home", "Rent or buy films and shows",
+                    "air.com.vudu.air.DownloaderTablet", "https://athome.fandango.com", 0xFFFF6A00, "FH", 0xFF1B0C02),
+            new Service("Discovery+", "Reality, documentaries, and more",
+                    "com.discovery.dplay", "https://www.discoveryplus.com", 0xFF0073FF, "D+", 0xFFFFFFFF)
+    )));
+
+    private static final int[] FALLBACK_COLORS = {
+            0xFF2D4A63, 0xFF5A3A6B, 0xFF2F5D50, 0xFF6B3F2A, 0xFF3A4E7A, 0xFF5B4B2A
+    };
+
+    /** Color for a provider returned by JustWatch, matched by its name or technical id. */
+    public static int colorFor(String tech, String name) {
+        String key = ((tech == null ? "" : tech) + " " + (name == null ? "" : name)).toLowerCase(Locale.US);
+        if (key.contains("netflix")) return 0xFFE50914;
+        if (key.contains("disney")) return 0xFF1B3B8B;
+        if (key.contains("espn")) return 0xFFD71920;
+        if (key.contains("peacock")) return 0xFF6C4CF1;
+        if (key.contains("hulu")) return 0xFF1CE783;
+        if (key.contains("apple") || key.contains("itunes")) return 0xFF3A3A3C;
+        if (key.contains("hbo") || key.contains("max")) return 0xFF6B2BE0;
+        if (key.contains("amazon") || key.contains("prime")) return 0xFF00A8E1;
+        if (key.contains("paramount") || key.contains("cbs")) return 0xFF0064FF;
+        if (key.contains("plex")) return 0xFFE5A00D;
+        if (key.contains("fox")) return 0xFF16233F;
+        if (key.contains("tnt") || key.contains("turner")) return 0xFFE11B22;
+        if (key.contains("youtube")) return 0xFFFF0000;
+        if (key.contains("tubi")) return 0xFFFA382F;
+        if (key.contains("pluto")) return 0xFFFFEA00;
+        if (key.contains("crunchy")) return 0xFFF47521;
+        if (key.contains("fubo")) return 0xFF00A65A;
+        if (key.contains("starz")) return 0xFF171717;
+        if (key.contains("vudu") || key.contains("fandango")) return 0xFFFF6A00;
+        if (key.contains("discovery")) return 0xFF0073FF;
+        if (key.contains("spectrum")) return 0xFF0B5FFF;
+        if (key.contains("sling")) return 0xFFFF6F00;
+        if (key.contains("criterion")) return 0xFF1A1A1A;
+        return FALLBACK_COLORS[(key.hashCode() & 0x7fffffff) % FALLBACK_COLORS.length];
+    }
+
+    /** A short monogram shown when a provider logo is missing or still loading. */
+    public static String monogramFor(String tech, String name) {
+        String key = ((tech == null ? "" : tech) + " " + (name == null ? "" : name)).toLowerCase(Locale.US);
+        if (key.contains("netflix")) return "N";
+        if (key.contains("disney")) return "D+";
+        if (key.contains("espn")) return "ES";
+        if (key.contains("peacock")) return "P";
+        if (key.contains("hulu")) return "H";
+        if (key.contains("apple") || key.contains("itunes")) return "tv";
+        if (key.contains("hbo") || key.contains("max")) return "HB";
+        if (key.contains("amazon") || key.contains("prime")) return "PV";
+        if (key.contains("paramount") || key.contains("cbs")) return "P+";
+        if (key.contains("plex")) return "P";
+        if (key.contains("fox")) return "FOX";
+        if (key.contains("tnt") || key.contains("turner")) return "TNT";
+        if (key.contains("youtube")) return "YT";
+        if (key.contains("tubi")) return "T";
+        if (key.contains("pluto")) return "PL";
+        if (key.contains("crunchy")) return "CR";
+        if (key.contains("fubo")) return "F";
+        if (key.contains("starz")) return "S";
+        if (key.contains("vudu") || key.contains("fandango")) return "FH";
+        if (key.contains("discovery")) return "D+";
+        if (key.contains("spectrum")) return "SP";
+
+        String[] words = (name == null ? "" : name).trim().split("\\s+");
+        StringBuilder letters = new StringBuilder();
+        for (String word : words) {
+            String cleaned = word.replaceAll("[^A-Za-z0-9]", "");
+            if (cleaned.isEmpty()) {
+                continue;
+            }
+            letters.append(Character.toUpperCase(cleaned.charAt(0)));
+            if (letters.length() == 2) {
+                break;
+            }
+        }
+        if (letters.length() == 0) {
+            return "?";
+        }
+        if (letters.length() == 1 && words.length > 0) {
+            String cleaned = words[0].replaceAll("[^A-Za-z0-9]", "").toUpperCase(Locale.US);
+            if (cleaned.length() >= 2) {
+                return cleaned.substring(0, 2);
+            }
+        }
+        return letters.toString();
+    }
+}
