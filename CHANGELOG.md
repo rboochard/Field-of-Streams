@@ -2,6 +2,17 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.7.0 — 2026-12-21
+
+### Added
+- A **×** button on each recent search on the Search tab. Tap it to remove that search from the list.
+
+### Changed
+- The Favorites team picker now uses the Sports League menu. Tap **League** to open the grouped league list, then pick a league. The horizontal league buttons are gone.
+- The League menu is shared by Sports and Favorites.
+- Version 1.7.0 (versionCode 10). APK output is `dist/FieldOfStreams-1.7.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.7.0.
+
 ## 1.6.1 — 2026-12-21
 
 ### Added

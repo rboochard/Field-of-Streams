@@ -5,10 +5,7 @@ import android.content.Intent;
 import android.graphics.PorterDuff;
 import android.net.Uri;
 import android.os.Handler;
-import android.text.SpannableStringBuilder;
-import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -69,18 +66,6 @@ final class SportsPane {
     private boolean teamLoading = false;
     private String teamError = "";
     private int teamSeq = 0;
-
-    private static final class Choice {
-        final String label;
-        final boolean selected;
-        final Runnable action;
-
-        Choice(String label, boolean selected, Runnable action) {
-            this.label = label;
-            this.selected = selected;
-            this.action = action;
-        }
-    }
 
     SportsPane(Activity activity, ExecutorService pool, Handler main) {
         this.activity = activity;
@@ -469,13 +454,13 @@ final class SportsPane {
         buttons.setOrientation(LinearLayout.HORIZONTAL);
 
         String leagueValue = selectedLeague.isEmpty() ? "All leagues" : selectedLeague;
-        TextView leagueButton = menuButton("League", leagueValue, openMenu == MENU_LEAGUE);
+        TextView leagueButton = SportsMenu.button(activity, "League", leagueValue, openMenu == MENU_LEAGUE);
         leagueButton.setContentDescription("League menu. Current choice: " + leagueValue);
         leagueButton.setOnClickListener(v -> toggleMenu(MENU_LEAGUE));
         buttons.addView(leagueButton, new LinearLayout.LayoutParams(0, dp(54), 1f));
 
         String teamValue = selectedTeamId.isEmpty() ? "All teams" : selectedTeamName;
-        TextView teamButton = menuButton("Team", teamValue, openMenu == MENU_TEAM);
+        TextView teamButton = SportsMenu.button(activity, "Team", teamValue, openMenu == MENU_TEAM);
         teamButton.setContentDescription("Team menu. Current choice: " + teamValue);
         teamButton.setOnClickListener(v -> toggleMenu(MENU_TEAM));
         LinearLayout.LayoutParams teamParams = new LinearLayout.LayoutParams(0, dp(54), 1f);
@@ -491,24 +476,6 @@ final class SportsPane {
         return box;
     }
 
-    /** Two-line classic button: small caption and caret above the current choice. */
-    private TextView menuButton(String caption, String value, boolean open) {
-        SpannableStringBuilder label = new SpannableStringBuilder();
-        label.append(caption).append(open ? "  \u25B4\n" : "  \u25BE\n");
-        label.setSpan(new RelativeSizeSpan(0.78f), 0, label.length(),
-                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        label.append(value);
-        TextView button = Ui.button(activity, label, 12,
-                open ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-        button.setSingleLine(false);
-        button.setMaxLines(2);
-        button.setEllipsize(TextUtils.TruncateAt.END);
-        button.setMinHeight(dp(54));
-        button.setPadding(dp(8), dp(4), dp(8), dp(4));
-        button.setLineSpacing(0, 1.05f);
-        return button;
-    }
-
     private LinearLayout.LayoutParams panelParams() {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, WRAP);
         params.topMargin = dp(8);
@@ -516,67 +483,32 @@ final class SportsPane {
     }
 
     private View buildLeaguePanel() {
-        LinearLayout panel = panelBox();
-        panel.addView(sectionLabel("CHOOSE A LEAGUE"), new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        TextView all = Ui.button(activity, "All leagues", 12,
-                selectedLeague.isEmpty() ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-        all.setContentDescription("All leagues" + (selectedLeague.isEmpty() ? ", selected" : ""));
-        all.setOnClickListener(v -> chooseLeague(""));
-        LinearLayout.LayoutParams allParams = new LinearLayout.LayoutParams(MATCH, dp(42));
-        allParams.topMargin = dp(8);
-        panel.addView(all, allParams);
-
-        List<Choice> national = new ArrayList<>();
-        List<Choice> soccer = new ArrayList<>();
-        for (final SportsClient.League league : SportsClient.LEAGUES) {
-            Choice choice = new Choice(league.label, selectedLeague.equals(league.label),
-                    () -> chooseLeague(league.label));
-            if (league.path.startsWith("soccer/")) {
-                soccer.add(choice);
-            } else {
-                national.add(choice);
-            }
-        }
-        addGroupLabel(panel, "TEAMS AND GAMES");
-        addGrid(panel, national);
-        addGroupLabel(panel, "SOCCER LEAGUES");
-        addGrid(panel, soccer);
+        LinearLayout panel = SportsMenu.panel(activity);
+        panel.addView(SportsMenu.sectionLabel(activity, "CHOOSE A LEAGUE"),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
+        SportsMenu.addLeagueChoices(activity, panel, selectedLeague, true, this::chooseLeague);
         return panel;
     }
 
     private View buildTeamPanel() {
-        LinearLayout panel = panelBox();
+        LinearLayout panel = SportsMenu.panel(activity);
         if (selectedLeague.isEmpty()) {
-            panel.addView(sectionLabel("CHOOSE A LEAGUE FIRST"), new LinearLayout.LayoutParams(MATCH, WRAP));
+            panel.addView(SportsMenu.sectionLabel(activity, "CHOOSE A LEAGUE FIRST"),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
             TextView note = tv("Pick a league. Then pick a team from that league.",
                     12.5f, Ui.MUTED, false);
             note.setLineSpacing(0, 1.15f);
             add(panel, note, MATCH, WRAP, 0, 4, 0, 0);
-
-            List<Choice> national = new ArrayList<>();
-            List<Choice> soccer = new ArrayList<>();
-            for (final SportsClient.League league : SportsClient.LEAGUES) {
-                Choice choice = new Choice(league.label, false, () -> {
-                    selectedLeague = league.label;
-                    selectedTeamId = "";
-                    selectedTeamName = "";
-                    SportsClient.League found = leagueForLabel(league.label);
-                    if (found != null) {
-                        loadTeams(found);
-                    }
-                    render(true);
-                });
-                if (league.path.startsWith("soccer/")) {
-                    soccer.add(choice);
-                } else {
-                    national.add(choice);
+            SportsMenu.addLeagueChoices(activity, panel, "", false, label -> {
+                selectedLeague = label;
+                selectedTeamId = "";
+                selectedTeamName = "";
+                SportsClient.League found = leagueForLabel(label);
+                if (found != null) {
+                    loadTeams(found);
                 }
-            }
-            addGroupLabel(panel, "TEAMS AND GAMES");
-            addGrid(panel, national);
-            addGroupLabel(panel, "SOCCER LEAGUES");
-            addGrid(panel, soccer);
+                render(true);
+            });
             return panel;
         }
 
@@ -584,7 +516,7 @@ final class SportsPane {
         LinearLayout top = new LinearLayout(activity);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label = sectionLabel("TEAMS  \u00B7  " + selectedLeague);
+        TextView label = SportsMenu.sectionLabel(activity, "TEAMS  \u00B7  " + selectedLeague);
         top.addView(label, new LinearLayout.LayoutParams(0, WRAP, 1f));
         TextView change = Ui.button(activity, "Change league", 10.5f, Ui.BTN_SECONDARY);
         change.setOnClickListener(v -> {
@@ -649,63 +581,6 @@ final class SportsPane {
             panel.addView(button, params);
         }
         return panel;
-    }
-
-    private LinearLayout panelBox() {
-        LinearLayout panel = new LinearLayout(activity);
-        panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(Ui.rounded(10, Ui.SURFACE, 1, Ui.OUTLINE));
-        panel.setPadding(dp(10), dp(10), dp(10), dp(10));
-        return panel;
-    }
-
-    private TextView sectionLabel(String text) {
-        TextView view = tv(text, 10.5f, Ui.ACCENT, true);
-        view.setLetterSpacing(0.12f);
-        view.setSingleLine(true);
-        view.setEllipsize(TextUtils.TruncateAt.END);
-        return view;
-    }
-
-    private void addGroupLabel(LinearLayout panel, String text) {
-        TextView label = tv(text, 10, Ui.DIM, true);
-        label.setLetterSpacing(0.12f);
-        add(panel, label, MATCH, WRAP, 0, 14, 0, 0);
-    }
-
-    private void addGrid(LinearLayout panel, List<Choice> choices) {
-        final int columns = 2;
-        LinearLayout row = null;
-        for (int i = 0; i < choices.size(); i++) {
-            int column = i % columns;
-            if (column == 0) {
-                row = new LinearLayout(activity);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(MATCH, WRAP);
-                rowParams.topMargin = dp(6);
-                panel.addView(row, rowParams);
-            }
-            final Choice choice = choices.get(i);
-            TextView button = Ui.button(activity, choice.label, 11, choice.selected
-                    ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-            button.setPadding(dp(6), 0, dp(6), 0);
-            button.setContentDescription(choice.label + (choice.selected ? ", selected" : ""));
-            button.setOnClickListener(v -> choice.action.run());
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(40), 1f);
-            if (column != 0) {
-                params.leftMargin = dp(6);
-            }
-            row.addView(button, params);
-        }
-        if (row != null) {
-            int remainder = choices.size() % columns;
-            for (int i = remainder; i != 0 && i < columns; i++) {
-                View spacer = new View(activity);
-                LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(0, 1, 1f);
-                spacerParams.leftMargin = dp(6);
-                row.addView(spacer, spacerParams);
-            }
-        }
     }
 
     // ---------------------------------------------------------------------

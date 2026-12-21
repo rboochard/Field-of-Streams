@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.6.1.apk](dist/FieldOfStreams-1.6.1.apk).
+1. Download [FieldOfStreams-1.7.0.apk](dist/FieldOfStreams-1.7.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -42,7 +42,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Filter chips at the top: **Upcoming games** (default), **Teams**, and **Movies & shows**.
 - Upcoming games for your teams come from ESPN schedules, with dates, times, TV listings, and "Open" buttons for the matching service apps. Soccer teams use league fixtures from the current and next month.
 - The Teams view has a **My teams** and **Add teams** filter. My teams shows only your selected teams. Add teams opens the team picker.
-- The team picker has a name search and league filters, including all soccer leagues. The selected filter stays in view.
+- The team picker has a name search and the same League menu as Sports, with all leagues, including soccer.
 - Favorite movies and shows show where they can be watched in your region, with service badges. Tap one to see all offers.
 - Add movies and shows from the Movies & shows view, or tap "Add to favorites" on any title details. Picks stay on the phone.
 
@@ -68,7 +68,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.6.1.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.7.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

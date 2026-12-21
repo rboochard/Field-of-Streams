@@ -107,6 +107,7 @@ final class FavoritesPane {
     private String teamsError = "";
     private boolean pickerOpen = false;
     private String pickerLeague = "";
+    private boolean pickerLeagueMenuOpen = false;
     private String pickerFilter = "";
     private boolean teamsChangedInPicker = false;
 
@@ -1134,18 +1135,27 @@ final class FavoritesPane {
         filterRow.addView(find, findParams);
         add(parent, filterRow, MATCH, WRAP, 0, 12, 0, 0);
 
-        final HorizontalScrollView scroller = new HorizontalScrollView(activity);
-        scroller.setHorizontalScrollBarEnabled(false);
-        scroller.setClipToPadding(false);
-        LinearLayout chips = new LinearLayout(activity);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
-        chips.setPadding(0, dp(12), 0, dp(2));
-        addLeagueChip(scroller, chips, "All", "");
-        for (SportsClient.League league : SportsClient.LEAGUES) {
-            addLeagueChip(scroller, chips, league.label, league.label);
+        String leagueValue = pickerLeague.isEmpty() ? "All leagues" : pickerLeague;
+        TextView leagueButton = SportsMenu.button(activity, "League", leagueValue,
+                pickerLeagueMenuOpen);
+        leagueButton.setContentDescription("League menu. Current choice: " + leagueValue);
+        leagueButton.setOnClickListener(v -> {
+            pickerLeagueMenuOpen = !pickerLeagueMenuOpen;
+            render(true);
+        });
+        add(parent, leagueButton, MATCH, dp(54), 0, 12, 0, 0);
+
+        if (pickerLeagueMenuOpen) {
+            LinearLayout panel = SportsMenu.panel(activity);
+            panel.addView(SportsMenu.sectionLabel(activity, "CHOOSE A LEAGUE"),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            SportsMenu.addLeagueChoices(activity, panel, pickerLeague, true, label -> {
+                pickerLeague = label;
+                pickerLeagueMenuOpen = false;
+                render(true);
+            });
+            add(parent, panel, MATCH, WRAP, 0, 8, 0, 0);
         }
-        scroller.addView(chips, new FrameLayout.LayoutParams(WRAP, WRAP));
-        parent.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         if (teamsLoading && allTeams == null) {
             add(parent, tv("Loading teams\u2026", 13, Ui.MUTED, false), MATCH, WRAP, 0, 12, 0, 0);
@@ -1191,17 +1201,6 @@ final class FavoritesPane {
         for (SportsClient.Team team : shown) {
             add(parent, buildPickerTeamRow(team), MATCH, WRAP, 0, 7, 0, 0);
         }
-    }
-
-    private void addLeagueChip(final HorizontalScrollView scroller, LinearLayout row,
-                               String label, final String value) {
-        final boolean selected = pickerLeague.equals(value);
-        addSelectableChip(scroller, row, label, selected, () -> {
-            if (!pickerLeague.equals(value)) {
-                pickerLeague = value;
-                render(true);
-            }
-        });
     }
 
     private LinearLayout buildPickerTeamRow(final SportsClient.Team team) {
@@ -1262,6 +1261,7 @@ final class FavoritesPane {
         favView = VIEW_TEAMS;
         pickerOpen = true;
         pickerLeague = "";
+        pickerLeagueMenuOpen = false;
         pickerFilter = "";
         teamsChangedInPicker = false;
         render();

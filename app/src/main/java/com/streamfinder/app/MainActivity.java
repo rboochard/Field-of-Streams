@@ -1177,6 +1177,17 @@ public class MainActivity extends Activity {
         return recent;
     }
 
+    private void removeRecent(String query) {
+        List<String> recent = getRecent();
+        for (int i = recent.size() - 1; i >= 0; i--) {
+            if (recent.get(i).equalsIgnoreCase(query)) {
+                recent.remove(i);
+            }
+        }
+        prefs.edit().putString(PREF_RECENT, TextUtils.join("\n", recent)).apply();
+        updateRecentChips();
+    }
+
     private void addRecent(String query) {
         List<String> recent = getRecent();
         for (int i = recent.size() - 1; i >= 0; i--) {
@@ -1216,16 +1227,30 @@ public class MainActivity extends Activity {
 
         for (String item : recent) {
             final String query = item;
+            LinearLayout entry = new LinearLayout(this);
+            entry.setOrientation(LinearLayout.HORIZONTAL);
+
             TextView chip = Ui.button(this, query, 12, Ui.BTN_SECONDARY);
-            chip.setMaxWidth(dp(200));
+            chip.setMaxWidth(dp(190));
             chip.setOnClickListener(v -> {
                 searchInput.setText(query);
                 searchInput.setSelection(query.length());
                 startSearchFromInput();
             });
-            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(WRAP, WRAP);
-            chipParams.rightMargin = dp(8);
-            row.addView(chip, chipParams);
+            entry.addView(chip, new LinearLayout.LayoutParams(WRAP, dp(40)));
+
+            TextView remove = Ui.button(this, "\u00D7", 15, Ui.BTN_SECONDARY);
+            remove.setLetterSpacing(0);
+            remove.setPadding(dp(4), 0, dp(4), 0);
+            remove.setContentDescription("Remove recent search " + query);
+            remove.setOnClickListener(v -> removeRecent(query));
+            LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(dp(40), dp(40));
+            removeParams.leftMargin = dp(4);
+            entry.addView(remove, removeParams);
+
+            LinearLayout.LayoutParams entryParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+            entryParams.rightMargin = dp(8);
+            row.addView(entry, entryParams);
         }
         scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
         recentContainer.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
