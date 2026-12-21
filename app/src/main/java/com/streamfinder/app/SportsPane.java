@@ -228,22 +228,23 @@ final class SportsPane {
     }
 
     private void addLeagueFilters(Set<String> leagues) {
-        HorizontalScrollView scroller = new HorizontalScrollView(activity);
+        final HorizontalScrollView scroller = new HorizontalScrollView(activity);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.setClipToPadding(false);
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(14), 0, dp(2));
 
-        addLeagueChip(row, "All", "");
+        addLeagueChip(scroller, row, "All", "");
         for (String league : leagues) {
-            addLeagueChip(row, league, league);
+            addLeagueChip(scroller, row, league, league);
         }
         scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
         content.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
 
-    private void addLeagueChip(LinearLayout row, String label, final String value) {
+    private void addLeagueChip(final HorizontalScrollView scroller, LinearLayout row,
+                               String label, final String value) {
         final boolean selected = selectedLeague.equals(value);
         TextView chip = tv(label, 13, selected ? Ui.ON_ACCENT : Ui.MUTED, true);
         chip.setSingleLine(true);
@@ -252,12 +253,16 @@ final class SportsPane {
         chip.setBackground(selected
                 ? Ui.rounded(18, Ui.ACCENT, 0, 0)
                 : Ui.ripple(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        chip.setContentDescription(label + (selected ? ", selected" : ""));
         chip.setOnClickListener(v -> {
             if (!selectedLeague.equals(value)) {
                 selectedLeague = value;
                 render(true);
             }
         });
+        if (selected) {
+            chip.post(() -> scroller.scrollTo(Math.max(0, chip.getLeft() - dp(16)), 0));
+        }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, WRAP);
         params.rightMargin = dp(8);
         row.addView(chip, params);

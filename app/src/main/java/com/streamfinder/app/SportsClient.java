@@ -13,10 +13,12 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.time.Instant;
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Date;
@@ -57,8 +59,28 @@ public final class SportsClient {
             new League("College Football", "football/college-football"),
             new League("College Basketball", "basketball/mens-college-basketball"),
             new League("Premier League", "soccer/eng.1"),
+            new League("LaLiga", "soccer/esp.1"),
+            new League("Serie A", "soccer/ita.1"),
+            new League("Bundesliga", "soccer/ger.1"),
+            new League("Ligue 1", "soccer/fra.1"),
             new League("Champions League", "soccer/uefa.champions"),
-            new League("MLS", "soccer/usa.1")
+            new League("Europa League", "soccer/uefa.europa"),
+            new League("Conference League", "soccer/uefa.europa.conf"),
+            new League("MLS", "soccer/usa.1"),
+            new League("Liga MX", "soccer/mex.1"),
+            new League("Primeira Liga", "soccer/por.1"),
+            new League("Eredivisie", "soccer/ned.1"),
+            new League("Scottish Premiership", "soccer/sco.1"),
+            new League("EFL Championship", "soccer/eng.2"),
+            new League("Super Lig", "soccer/tur.1"),
+            new League("Belgian Pro League", "soccer/bel.1"),
+            new League("Austrian Bundesliga", "soccer/aut.1"),
+            new League("Swiss Super League", "soccer/sui.1"),
+            new League("Brazil Serie A", "soccer/bra.1"),
+            new League("Argentina Liga", "soccer/arg.1"),
+            new League("Saudi Pro League", "soccer/ksa.1"),
+            new League("NWSL", "soccer/usa.nwsl"),
+            new League("Women's Super League", "soccer/eng.w.1")
     ));
 
     public static final class Team {
@@ -106,7 +128,7 @@ public final class SportsClient {
 
     /** Returns events for all leagues. Fails only when every league request fails. */
     public static List<Event> fetchAll() throws IOException {
-        ExecutorService pool = Executors.newFixedThreadPool(Math.min(6, LEAGUES.size()));
+        ExecutorService pool = Executors.newFixedThreadPool(Math.min(8, LEAGUES.size()));
         List<Future<List<Event>>> futures = new ArrayList<>();
         try {
             for (final League league : LEAGUES) {
@@ -131,6 +153,9 @@ public final class SportsClient {
     }
 
     private static List<Event> fetchLeague(League league) throws IOException {
+        if (league.path.startsWith("soccer/")) {
+            return fetchSoccerLeagueWindow(league);
+        }
         String url = "https://site.api.espn.com/apis/site/v2/sports/" + league.path + "/scoreboard";
         String text = fetchText(url);
         try {
@@ -164,9 +189,112 @@ public final class SportsClient {
         }
     }
 
+    private static String monthParam(YearMonth month) {
+        return String.format(Locale.US, "%04d%02d", month.getYear(), month.getMonthValue());
+    }
+
+    /** Soccer scoreboards only show today by default, so read the current month for the next 8 days. */
+    private static List<Event> fetchSoccerLeagueWindow(League league) throws IOException {
+        long now = System.currentTimeMillis();
+        long windowEnd = now + WINDOW_FUTURE_MS;
+        YearMonth current = YearMonth.now();
+        List<YearMonth> months = new ArrayList<>();
+        months.add(current);
+        if (current.lengthOfMonth() - java.time.LocalDate.now().getDayOfMonth() < 8) {
+            months.add(current.plusMonths(1));
+        }
+        List<Event> events = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        int failures = 0;
+        for (YearMonth month : months) {
+            String url = "https://site.api.espn.com/apis/site/v2/sports/" + league.path
+                    + "/scoreboard?dates=" + monthParam(month);
+            try {
+                JSONObject root = new JSONObject(fetchText(url));
+                JSONArray rawEvents = root.optJSONArray("events");
+                if (rawEvents == null) {
+                    continue;
+                }
+                for (int i = 0; i < rawEvents.length(); i++) {
+                    JSONObject raw = rawEvents.optJSONObject(i);
+                    if (raw == null) {
+                        continue;
+                    }
+                    Event event = parseEvent(raw, league);
+                    if (event == null || !seen.add(event.id)) {
+                        continue;
+                    }
+                    if (!"in".equals(event.state)
+                            && (event.startMillis < now - WINDOW_PAST_MS
+                            || event.startMillis > windowEnd)) {
+                        continue;
+                    }
+                    events.add(event);
+                }
+            } catch (Exception e) {
+                failures++;
+            }
+        }
+        if (events.isEmpty() && failures == months.size()) {
+            throw new IOException("Could not load soccer schedule.");
+        }
+        sortEvents(events);
+        while (events.size() > 16) {
+            events.remove(events.size() - 1);
+        }
+        return events;
+    }
+
+    /** Upcoming fixtures for one soccer league over the next two months. */
+    public static List<Event> fetchLeagueUpcoming(League league) throws IOException {
+        if (league == null) {
+            return new ArrayList<>();
+        }
+        long now = System.currentTimeMillis();
+        long windowEnd = now + 60L * 24 * 60 * 60 * 1000;
+        YearMonth start = YearMonth.now();
+        List<Event> events = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        int failures = 0;
+        for (int offset = 0; offset <= 1; offset++) {
+            YearMonth month = start.plusMonths(offset);
+            String url = "https://site.api.espn.com/apis/site/v2/sports/" + league.path
+                    + "/scoreboard?dates=" + monthParam(month);
+            try {
+                JSONObject root = new JSONObject(fetchText(url));
+                JSONArray rawEvents = root.optJSONArray("events");
+                if (rawEvents == null) {
+                    continue;
+                }
+                for (int i = 0; i < rawEvents.length(); i++) {
+                    JSONObject raw = rawEvents.optJSONObject(i);
+                    if (raw == null) {
+                        continue;
+                    }
+                    Event event = parseEvent(raw, league);
+                    if (event == null || event.isFinal() || !seen.add(event.id)) {
+                        continue;
+                    }
+                    if (!event.isLive() && (event.startMillis < now - 3L * 60 * 60 * 1000
+                            || event.startMillis > windowEnd)) {
+                        continue;
+                    }
+                    events.add(event);
+                }
+            } catch (Exception e) {
+                failures++;
+            }
+        }
+        if (events.isEmpty() && failures == 2) {
+            throw new IOException("Could not load soccer schedule.");
+        }
+        sortEvents(events);
+        return events;
+    }
+
     /** Returns the teams for every league. Fails only when every league request fails. */
     public static List<Team> fetchAllTeams() throws IOException {
-        ExecutorService pool = Executors.newFixedThreadPool(Math.min(6, LEAGUES.size()));
+        ExecutorService pool = Executors.newFixedThreadPool(Math.min(8, LEAGUES.size()));
         List<Future<List<Team>>> futures = new ArrayList<>();
         try {
             for (final League league : LEAGUES) {
@@ -257,6 +385,16 @@ public final class SportsClient {
     public static List<Event> fetchTeamSchedule(League league, String teamId) throws IOException {
         if (league == null || teamId == null || teamId.isEmpty()) {
             return new ArrayList<>();
+        }
+        if (league.path.startsWith("soccer/")) {
+            List<Event> upcoming = fetchLeagueUpcoming(league);
+            List<Event> mine = new ArrayList<>();
+            for (Event event : upcoming) {
+                if (teamId.equals(event.homeId) || teamId.equals(event.awayId)) {
+                    mine.add(event);
+                }
+            }
+            return mine;
         }
         String url = "https://site.api.espn.com/apis/site/v2/sports/" + league.path
                 + "/teams/" + teamId + "/schedule";

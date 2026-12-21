@@ -2,6 +2,21 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.5.0 — 2026-12-21
+
+### Added
+- 20 more soccer leagues on the Sports tab and in the team picker: LaLiga, Serie A, Bundesliga, Ligue 1, Europa League, Conference League, Liga MX, Primeira Liga, Eredivisie, Scottish Premiership, EFL Championship, Super Lig, Belgian Pro League, Austrian Bundesliga, Swiss Super League, Brazil Serie A, Argentina Liga, Saudi Pro League, NWSL, and Women's Super League.
+- Soccer fixtures for the next 8 days on the Sports tab. Soccer team fixtures for the next two months on Favorites.
+- Favorites filter chips: **Upcoming games** (default), **Teams**, and **Movies & shows**.
+- The default Favorites view shows only upcoming games for your teams.
+- The Teams view has a **My teams** and **Add teams** filter. My teams shows only your selected teams.
+
+### Changed
+- Filter chip rows scroll the selected option into view. This covers Sports league filters, Favorites filters, team picker league filters, and Plex library filters.
+- Selected chips show their state to screen readers.
+- Version 1.5.0 (versionCode 6). APK output is `dist/FieldOfStreams-1.5.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.5.0.
+
 ## 1.4.0 — 2026-12-21
 
 ### Added

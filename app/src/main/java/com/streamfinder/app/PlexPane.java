@@ -1533,7 +1533,7 @@ final class PlexPane {
         if (libraries == null || libraries.isEmpty()) {
             return;
         }
-        HorizontalScrollView scroller = new HorizontalScrollView(activity);
+        final HorizontalScrollView scroller = new HorizontalScrollView(activity);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.setClipToPadding(false);
         LinearLayout row = new LinearLayout(activity);
@@ -1541,7 +1541,7 @@ final class PlexPane {
         row.setPadding(0, dp(12), 0, dp(2));
 
         for (final PlexClient.Library library : libraries) {
-            boolean selected = library.key.equals(selectedLibraryKey) && !searchActive;
+            final boolean selected = library.key.equals(selectedLibraryKey) && !searchActive;
             TextView chip = tv(library.title, 13, selected ? Ui.ON_ACCENT : Ui.MUTED, true);
             chip.setSingleLine(true);
             chip.setGravity(Gravity.CENTER);
@@ -1549,6 +1549,7 @@ final class PlexPane {
             chip.setBackground(selected
                     ? Ui.rounded(18, Ui.ACCENT, 0, 0)
                     : Ui.ripple(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+            chip.setContentDescription(library.title + (selected ? ", selected" : ""));
             chip.setOnClickListener(v -> {
                 if (!library.key.equals(selectedLibraryKey) || searchActive || currentShow != null) {
                     selectedLibraryKey = library.key;
@@ -1559,6 +1560,9 @@ final class PlexPane {
                     loadLibraryItems(library.key, true);
                 }
             });
+            if (selected) {
+                chip.post(() -> scroller.scrollTo(Math.max(0, chip.getLeft() - dp(16)), 0));
+            }
             LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(WRAP, WRAP);
             chipParams.rightMargin = dp(8);
             row.addView(chip, chipParams);
