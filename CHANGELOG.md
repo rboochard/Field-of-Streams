@@ -1,0 +1,54 @@
+# Changelog
+
+What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
+
+## 1.3.0 — 2026-12-21
+
+### Added
+- My services filter. On the Services tab, each service has an **Add to my plan** button that changes to **✓ In my plan**. Search results and title details then show offers from those services only.
+- A note above search results: "Showing only your services: …".
+- A "Not on your services" badge on search result cards with no matching offer.
+- A "Not on your services" notice on title details with no matching offer, with a **Show all services** button.
+- The app saves your service picks on the phone. They stay after you close and reopen the app. With no services marked, all services show.
+
+### Changed
+- Version 1.3.0 (versionCode 4). APK output is `dist/FieldOfStreams-1.3.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.3.0 and the services filter.
+- The filter applies to Search and title details only. Sports is not filtered.
+
+## 1.2.0 — 2026-12-21
+
+This version was not tagged or released on its own. Its changes shipped in 1.3.0.
+
+### Added
+- Three new tabs: Sports, Plex, and an in-app player.
+- Sports tab. Shows live games and upcoming matchups from ESPN across NFL, NBA, NHL, MLB, College Football, College Basketball, Premier League, Champions League, and MLS. Shows team records, scores, status, and US broadcasters. Watch buttons open the matching official service app or website.
+- Plex tab. Sign in with Plex on plex.tv using a PIN. Field of Streams never sees your Plex password.
+- Manual Plex setup with a server URL and token, for a local server that plex.tv discovery does not find. Manual setup stays on that address and works at home only.
+- Plex libraries. Lists Movies and TV Shows in a poster grid, with search across your server. TV shows open to show their episodes.
+- Full-screen player inside the app for Plex videos. Plays direct-play video with play, pause, replay, and seek controls. If the phone cannot decode a file, the player shows an error with an **Open in Plex** button.
+- Plex reconnect. With Plex sign-in, if the saved server address fails, the app looks up your server again and tries each available connection, then saves the one that works.
+- Local-only message. If your Plex server only works at home, the app says: "This Plex server is local only. Connect this phone to your home Wi-Fi, then try again." Your saved server stays in place.
+
+### Changed
+- Plex connection prefers a local address first, then remote, then relay.
+- The Plex token stays on the phone and is not put in web addresses or logs.
+- The app allows plain HTTP traffic so it can reach local Plex servers on a home network.
+
+## 1.1.0 — 2026-12-21
+
+### Added
+- First public release.
+- Search movies and TV shows and compare Free, Subscription, Rent, and Buy offers.
+- Switch the availability region (for example, US or GB).
+- Open offers in the official service apps and websites. Lists 21 services, including Netflix, Disney+, Hulu, HBO Max, Prime Video, Apple TV, Peacock, ESPN, Plex, FOX One, and TNT.
+- New launcher icon: a corn field at twilight with five glowing TV screens.
+- Signed APK for sideloading. Not on Google Play.
+
+### Changed
+- Renamed the app to Field of Streams.
+
+## Notes
+
+- Availability data comes from JustWatch. Sports data comes from ESPN. Plex library data comes from your own Plex server.
+- Paid streaming services play in their official app or site. Field of Streams does not store streaming passwords and does not play DRM-protected video. Videos from your Plex server play inside the app.
