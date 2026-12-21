@@ -1460,11 +1460,9 @@ final class PlexPane {
         label.setEllipsize(TextUtils.TruncateAt.END);
         bottom.addView(label, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
-        TextView out = tv("Sign out", 11.5f, Ui.DIM, true);
-        out.setPadding(dp(8), dp(5), dp(8), dp(5));
-        out.setBackground(Ui.ripple(Ui.rounded(10, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+        TextView out = Ui.button(activity, "Sign out", 10, Ui.BTN_SECONDARY);
         out.setOnClickListener(v -> signOut());
-        bottom.addView(out, new LinearLayout.LayoutParams(WRAP, WRAP));
+        bottom.addView(out, new LinearLayout.LayoutParams(WRAP, dp(32)));
         add(card, bottom, MATCH, WRAP, 0, 6, 0, 0);
         add(parent, card, MATCH, WRAP, 0, 10, 0, 0);
     }
@@ -1542,13 +1540,8 @@ final class PlexPane {
 
         for (final PlexClient.Library library : libraries) {
             final boolean selected = library.key.equals(selectedLibraryKey) && !searchActive;
-            TextView chip = tv(library.title, 13, selected ? Ui.ON_ACCENT : Ui.MUTED, true);
-            chip.setSingleLine(true);
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(dp(15), dp(8), dp(15), dp(8));
-            chip.setBackground(selected
-                    ? Ui.rounded(18, Ui.ACCENT, 0, 0)
-                    : Ui.ripple(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+            TextView chip = Ui.button(activity, library.title, 12,
+                    selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
             chip.setContentDescription(library.title + (selected ? ", selected" : ""));
             chip.setOnClickListener(v -> {
                 if (!library.key.equals(selectedLibraryKey) || searchActive || currentShow != null) {
@@ -1893,10 +1886,7 @@ final class PlexPane {
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setPadding(dp(12), dp(6), dp(18), dp(4));
 
-        TextView back = tv("\u2190  Back", 14, Ui.ACCENT, true);
-        back.setGravity(Gravity.CENTER);
-        back.setPadding(dp(8), 0, dp(12), 0);
-        back.setBackground(Ui.ripple(Ui.rounded(14, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+        TextView back = Ui.button(activity, "\u2190  Back", 12, Ui.BTN_SECONDARY);
         back.setOnClickListener(v -> closeOverlay());
         topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(44)));
 
@@ -2180,15 +2170,7 @@ final class PlexPane {
     }
 
     private TextView pillButton(String label, boolean primary) {
-        TextView button = tv(label, 12.5f, primary ? Ui.ON_ACCENT : Ui.TEXT, true);
-        button.setGravity(Gravity.CENTER);
-        button.setSingleLine(true);
-        button.setEllipsize(TextUtils.TruncateAt.END);
-        button.setPadding(dp(14), 0, dp(14), 0);
-        button.setBackground(primary
-                ? Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000)
-                : Ui.ripple(Ui.rounded(12, Color.TRANSPARENT, 1, Ui.OUTLINE), 0x22FFFFFF));
-        return button;
+        return Ui.button(activity, label, 12, primary ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
     }
 
     private void hideKeyboard(View view) {

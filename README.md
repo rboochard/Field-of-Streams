@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icon/field-of-streams-icon-preview.png" alt="Field of Streams icon: a corn field at twilight with five glowing TV screens" width="180">
+  <img src="icon/field-of-streams-icon-preview.png" alt="Field of Streams icon: a corn field with five screens for movies, cooking, sports, music, and space, above a banner reading FIELD OF STREAMS" width="180">
 </p>
 
 # Field of Streams
@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.5.0.apk](dist/FieldOfStreams-1.5.0.apk).
+1. Download [FieldOfStreams-1.6.1.apk](dist/FieldOfStreams-1.6.1.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -32,7 +32,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 
 - Shows live games and upcoming matchups from ESPN.
 - Covers NFL, NBA, NHL, MLB, College Football, and College Basketball.
-- Covers soccer: Premier League, LaLiga, Serie A, Bundesliga, Ligue 1, Champions League, Europa League, Conference League, MLS, Liga MX, Primeira Liga, Eredivisie, Scottish Premiership, EFL Championship, Super Lig, Belgian Pro League, Austrian Bundesliga, Swiss Super League, Brazil Serie A, Argentina Liga, Saudi Pro League, NWSL, and Women's Super League. Soccer leagues show fixtures for the next 8 days.
+- Covers soccer: Premier League, LaLiga, Serie A, Bundesliga, Ligue 1, Champions League, Europa League, Conference League, MLS, Liga MX, Primeira Liga, Eredivisie, Scottish Premiership, EFL Championship, Super Lig, Belgian Pro League, Austrian Bundesliga, Swiss Super League, Brazil Serie A, Argentina Liga, Saudi Pro League, NWSL, Women's Super League, FIFA World Cup, and FIFA Women's World Cup. Soccer leagues show fixtures for the next 8 days.
 - Shows team records, scores, status, and US broadcasters.
 - Filter chips keep the selected option in view when you pick one.
 - Watch buttons open the matching official service app or website.
@@ -68,7 +68,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.5.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.6.1.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 
@@ -76,10 +76,8 @@ The script compiles resources, Java, and dex files, then aligns and signs the AP
 
 The icon and its source are in `icon/`:
 
-- `field-of-streams-icon-1024.png` — master art
-- `field-of-streams-icon.svg` — vector source
+- `field-of-streams-icon-1024.png` — master art with transparent corners
 - `field-of-streams-icon-preview.png` — round launcher preview
-- `build-icon.mjs` — generates the SVG
 - `make-icons.ps1` — generates the Android launcher resources
 
 ## Project layout

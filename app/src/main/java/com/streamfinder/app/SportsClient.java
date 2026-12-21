@@ -80,7 +80,9 @@ public final class SportsClient {
             new League("Argentina Liga", "soccer/arg.1"),
             new League("Saudi Pro League", "soccer/ksa.1"),
             new League("NWSL", "soccer/usa.nwsl"),
-            new League("Women's Super League", "soccer/eng.w.1")
+            new League("Women's Super League", "soccer/eng.w.1"),
+            new League("FIFA World Cup", "soccer/fifa.world"),
+            new League("FIFA Women's World Cup", "soccer/fifa.wwc")
     ));
 
     public static final class Team {
@@ -318,7 +320,8 @@ public final class SportsClient {
         }
     }
 
-    private static List<Team> fetchTeams(League league) throws IOException {
+    /** Returns the teams for one league. */
+    public static List<Team> fetchTeams(League league) throws IOException {
         String url = "https://site.api.espn.com/apis/site/v2/sports/" + league.path + "/teams";
         String text = fetchText(url);
         try {

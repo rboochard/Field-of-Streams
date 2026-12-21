@@ -72,6 +72,16 @@ public final class JustWatchClient {
         public String webUrl = "";
         public String iconUrl = "";
         public int rank = CAT_BUY;
+
+        /** True when the offer needs a one-time payment (rent or buy). */
+        public boolean isPaid() {
+            return rank == CAT_RENT || rank == CAT_BUY;
+        }
+
+        /** Badge label. A $ marks rent and buy offers; subscription and free offers have none. */
+        public String badgeLabel() {
+            return isPaid() ? "$ " + service : service;
+        }
     }
 
     public static final class Title {

@@ -293,9 +293,9 @@ public class MainActivity extends Activity {
     }
 
     private TextView makeInfoButton() {
-        TextView button = tv("i", 15, Ui.MUTED, true);
-        button.setGravity(Gravity.CENTER);
-        button.setBackground(Ui.ripple(Ui.rounded(18, Ui.SURFACE_2, 1, Ui.OUTLINE), 0x33FFFFFF));
+        TextView button = Ui.button(this, "i", 14, Ui.BTN_SECONDARY);
+        button.setLetterSpacing(0);
+        button.setPadding(0, 0, 0, 0);
         button.setOnClickListener(v -> showAboutDialog());
         button.setContentDescription("About Field of Streams");
         return button;
@@ -431,7 +431,8 @@ public class MainActivity extends Activity {
         }
         if (item != null) {
             item.setBackground(Ui.ripple(
-                    Ui.rounded(16, selected ? Ui.SURFACE_2 : Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+                    Ui.rounded(5, selected ? Ui.SURFACE_2 : Color.TRANSPARENT,
+                            selected ? 1 : 0, Ui.OUTLINE), 0x22FFFFFF));
         }
     }
 
@@ -458,13 +459,9 @@ public class MainActivity extends Activity {
         View spacer = new View(this);
         header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
-        regionButton = tv("", 12, Ui.TEXT, true);
-        regionButton.setGravity(Gravity.CENTER);
-        regionButton.setPadding(dp(11), 0, dp(11), 0);
-        regionButton.setMinHeight(dp(36));
-        regionButton.setBackground(Ui.ripple(Ui.rounded(18, Ui.SURFACE_2, 1, Ui.OUTLINE), 0x33FFFFFF));
+        regionButton = Ui.button(this, "", 12, Ui.BTN_SECONDARY);
         regionButton.setOnClickListener(v -> showRegionDialog());
-        header.addView(regionButton, new LinearLayout.LayoutParams(WRAP, dp(36)));
+        header.addView(regionButton, new LinearLayout.LayoutParams(WRAP, dp(38)));
 
         TextView info = makeInfoButton();
         LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(dp(36), dp(36));
@@ -519,11 +516,8 @@ public class MainActivity extends Activity {
         });
         searchRow.addView(searchInput, new LinearLayout.LayoutParams(0, dp(52), 1f));
 
-        TextView searchButton = tv("Search", 14, Ui.ON_ACCENT, true);
-        searchButton.setGravity(Gravity.CENTER);
+        TextView searchButton = Ui.button(this, "Search", 14, Ui.BTN_PRIMARY);
         searchButton.setMinWidth(dp(86));
-        searchButton.setPadding(dp(16), 0, dp(16), 0);
-        searchButton.setBackground(Ui.ripple(Ui.rounded(15, Ui.ACCENT, 0, 0), 0x33000000));
         searchButton.setOnClickListener(v -> startSearchFromInput());
         LinearLayout.LayoutParams searchButtonParams = new LinearLayout.LayoutParams(WRAP, dp(52));
         searchButtonParams.leftMargin = dp(8);
@@ -581,10 +575,8 @@ public class MainActivity extends Activity {
         for (TextView chip : filterChips) {
             Object tag = chip.getTag();
             boolean selected = typeFilter.equals(tag == null ? "" : tag.toString());
-            chip.setTextColor(selected ? Ui.ON_ACCENT : Ui.MUTED);
-            chip.setBackground(selected
-                    ? Ui.rounded(18, Ui.ACCENT, 0, 0)
-                    : Ui.ripple(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+            Ui.styleButton(chip, selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+            chip.setContentDescription(chip.getText() + (selected ? ", selected" : ""));
         }
     }
 
@@ -752,9 +744,7 @@ public class MainActivity extends Activity {
         body.setLineSpacing(0, 1.15f);
         add(card, body, MATCH, WRAP, 0, 6, 0, 0);
 
-        TextView retry = tv("Try again", 13, Ui.ON_ACCENT, true);
-        retry.setGravity(Gravity.CENTER);
-        retry.setBackground(Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000));
+        TextView retry = Ui.button(this, "Try again", 13, Ui.BTN_PRIMARY);
         retry.setOnClickListener(v -> {
             if (!currentQuery.isEmpty()) {
                 performSearch(currentQuery, false);
@@ -909,12 +899,9 @@ public class MainActivity extends Activity {
         add(column, tv(plexItemMeta(item), 11.5f, Ui.MUTED, false),
                 MATCH, WRAP, 0, 3, 0, 0);
 
-        TextView open = tv(item.isShow() ? "Episodes" : "Open", 12, Ui.ON_ACCENT, true);
-        open.setGravity(Gravity.CENTER);
-        open.setPadding(dp(12), 0, dp(12), 0);
-        open.setBackground(Ui.ripple(Ui.rounded(11, Ui.ACCENT, 0, 0), 0x33000000));
+        TextView open = Ui.button(this, item.isShow() ? "Episodes" : "Open", 11.5f, Ui.BTN_PRIMARY);
         open.setOnClickListener(v -> openPlexSearchResult(item));
-        LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(WRAP, dp(36));
+        LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(WRAP, dp(38));
         openParams.leftMargin = dp(8);
         row.addView(open, openParams);
         return row;
@@ -1035,10 +1022,10 @@ public class MainActivity extends Activity {
             }
             for (JustWatchClient.Offer offer : summary) {
                 int color = categoryColor(offer.rank);
-                TextView badge = tv(offer.service, 10, color, true);
+                TextView badge = tv(offer.badgeLabel(), 10, color, true);
                 badge.setSingleLine(true);
                 badge.setEllipsize(TextUtils.TruncateAt.END);
-                badge.setMaxWidth(dp(88));
+                badge.setMaxWidth(dp(96));
                 badge.setPadding(dp(8), dp(4), dp(8), dp(4));
                 badge.setBackground(Ui.rounded(7, Ui.withAlpha(color, 0.16f), 0, 0));
                 LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(WRAP, WRAP);
@@ -1135,10 +1122,7 @@ public class MainActivity extends Activity {
 
         String[] suggestions = {"The Matrix", "Severance", "Dune", "The Bear", "Sinners", "Andor"};
         for (final String suggestion : suggestions) {
-            TextView chip = tv(suggestion, 13, Ui.TEXT, false);
-            chip.setSingleLine(true);
-            chip.setPadding(dp(14), dp(9), dp(14), dp(9));
-            chip.setBackground(Ui.ripple(Ui.rounded(19, Ui.SURFACE_2, 1, Ui.OUTLINE), 0x22FFFFFF));
+            TextView chip = Ui.button(this, suggestion, 12, Ui.BTN_SECONDARY);
             chip.setOnClickListener(v -> {
                 searchInput.setText(suggestion);
                 searchInput.setSelection(suggestion.length());
@@ -1232,12 +1216,8 @@ public class MainActivity extends Activity {
 
         for (String item : recent) {
             final String query = item;
-            TextView chip = tv(query, 13, Ui.TEXT, false);
-            chip.setSingleLine(true);
-            chip.setEllipsize(TextUtils.TruncateAt.END);
-            chip.setMaxWidth(dp(190));
-            chip.setPadding(dp(13), dp(8), dp(13), dp(8));
-            chip.setBackground(Ui.ripple(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+            TextView chip = Ui.button(this, query, 12, Ui.BTN_SECONDARY);
+            chip.setMaxWidth(dp(200));
             chip.setOnClickListener(v -> {
                 searchInput.setText(query);
                 searchInput.setSelection(query.length());
@@ -1332,10 +1312,7 @@ public class MainActivity extends Activity {
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setPadding(dp(12), dp(6), dp(18), dp(4));
 
-        TextView back = tv("\u2190  Back", 14, Ui.ACCENT, true);
-        back.setGravity(Gravity.CENTER);
-        back.setPadding(dp(8), 0, dp(12), 0);
-        back.setBackground(Ui.ripple(Ui.rounded(14, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+        TextView back = Ui.button(this, "\u2190  Back", 12, Ui.BTN_SECONDARY);
         back.setContentDescription("Back to results");
         back.setOnClickListener(v -> closeDetail());
         topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(44)));
@@ -1391,13 +1368,9 @@ public class MainActivity extends Activity {
         add(body, meta, MATCH, WRAP, 0, 6, 0, 0);
 
         final boolean favorite = Favorites.isTitleFavorite(prefs, title);
-        TextView favoriteButton = tv(favorite ? "\u2605 In favorites" : "\u2606 Add to favorites",
-                12.5f, favorite ? Ui.ON_ACCENT : Ui.TEXT, true);
-        favoriteButton.setGravity(Gravity.CENTER);
-        favoriteButton.setPadding(dp(14), 0, dp(14), 0);
-        favoriteButton.setBackground(favorite
-                ? Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000)
-                : Ui.ripple(Ui.rounded(12, Color.TRANSPARENT, 1, Ui.OUTLINE), 0x22FFFFFF));
+        TextView favoriteButton = Ui.button(this,
+                favorite ? "\u2605 In favorites" : "\u2606 Add to favorites",
+                12, favorite ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
         favoriteButton.setContentDescription(favorite
                 ? "Remove from favorites" : "Add to favorites");
         favoriteButton.setOnClickListener(v -> {
@@ -1441,9 +1414,7 @@ public class MainActivity extends Activity {
             note.setLineSpacing(0, 1.15f);
             add(notice, note, MATCH, WRAP, 0, 5, 0, 0);
 
-            TextView openJw = tv("Open JustWatch", 13, Ui.ON_ACCENT, true);
-            openJw.setGravity(Gravity.CENTER);
-            openJw.setBackground(Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000));
+            TextView openJw = Ui.button(this, "Open JustWatch", 12.5f, Ui.BTN_PRIMARY);
             openJw.setOnClickListener(v -> openExternal(title.justWatchUrl, "Could not open JustWatch."));
             add(notice, openJw, MATCH, dp(42), 0, 12, 0, 0);
             add(body, notice, MATCH, WRAP, 0, 14, 0, 0);
@@ -1460,9 +1431,7 @@ public class MainActivity extends Activity {
             note.setLineSpacing(0, 1.15f);
             add(notice, note, MATCH, WRAP, 0, 5, 0, 0);
 
-            TextView showAll = tv("Show all services", 13, Ui.ON_ACCENT, true);
-            showAll.setGravity(Gravity.CENTER);
-            showAll.setBackground(Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000));
+            TextView showAll = Ui.button(this, "Show all services", 12.5f, Ui.BTN_PRIMARY);
             showAll.setOnClickListener(v -> {
                 myServices.clear();
                 saveMyServices();
@@ -1508,9 +1477,7 @@ public class MainActivity extends Activity {
                 }
             }
 
-            TextView more = tv("More options on JustWatch", 13, Ui.ACCENT, true);
-            more.setGravity(Gravity.CENTER);
-            more.setBackground(Ui.ripple(Ui.rounded(14, Color.TRANSPARENT, 1, Ui.OUTLINE), 0x22FFFFFF));
+            TextView more = Ui.button(this, "More options on JustWatch", 12.5f, Ui.BTN_SECONDARY);
             more.setOnClickListener(v -> openExternal(title.justWatchUrl, "Could not open JustWatch."));
             add(body, more, MATCH, dp(46), 0, 20, 0, 0);
         }
@@ -1593,10 +1560,7 @@ public class MainActivity extends Activity {
         TextView note = tv(offer.note, 12, Ui.MUTED, false);
         add(column, note, MATCH, WRAP, 0, 2, 0, 0);
 
-        TextView open = tv("Open", 12.5f, Ui.ON_ACCENT, true);
-        open.setGravity(Gravity.CENTER);
-        open.setPadding(dp(15), 0, dp(15), 0);
-        open.setBackground(Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000));
+        TextView open = Ui.button(this, "Open", 12, Ui.BTN_PRIMARY);
         open.setOnClickListener(v -> openOffer(offer));
         LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(WRAP, dp(38));
         openParams.leftMargin = dp(8);
@@ -1755,18 +1719,13 @@ public class MainActivity extends Activity {
 
         final String key = ServiceCatalog.keyFor(null, service.name);
         final boolean mine = myServices.contains(key);
-        TextView plan = tv(mine ? "\u2713 In my plan" : "Add to my plan", 11.5f,
-                mine ? Ui.ON_ACCENT : Ui.MUTED, true);
-        plan.setGravity(Gravity.CENTER);
-        plan.setPadding(dp(11), 0, dp(11), 0);
-        plan.setBackground(mine
-                ? Ui.ripple(Ui.rounded(13, Ui.ACCENT, 0, 0), 0x33000000)
-                : Ui.ripple(Ui.rounded(13, Color.TRANSPARENT, 1, Ui.OUTLINE), 0x22FFFFFF));
+        TextView plan = Ui.button(this, mine ? "\u2713 In my plan" : "Add to my plan", 10.5f,
+                mine ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
         plan.setOnClickListener(v -> toggleMyService(key));
         plan.setContentDescription(mine
                 ? "Remove " + service.name + " from my services"
                 : "Add " + service.name + " to my services");
-        LinearLayout.LayoutParams planParams = new LinearLayout.LayoutParams(WRAP, dp(36));
+        LinearLayout.LayoutParams planParams = new LinearLayout.LayoutParams(WRAP, dp(34));
         planParams.leftMargin = dp(8);
         top.addView(plan, planParams);
         card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -1777,18 +1736,14 @@ public class MainActivity extends Activity {
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
 
-        TextView primary = tv(installed ? "Open app" : "Install", 12.5f, Ui.ON_ACCENT, true);
-        primary.setGravity(Gravity.CENTER);
-        primary.setBackground(Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000));
+        TextView primary = Ui.button(this, installed ? "Open app" : "Install", 12, Ui.BTN_PRIMARY);
         primary.setOnClickListener(v -> openServicePrimary(service));
-        actions.addView(primary, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        actions.addView(primary, new LinearLayout.LayoutParams(0, dp(42), 1f));
 
-        TextView web = tv("Website", 12.5f, Ui.TEXT, true);
-        web.setGravity(Gravity.CENTER);
-        web.setBackground(Ui.ripple(Ui.rounded(12, Color.TRANSPARENT, 1, Ui.OUTLINE), 0x22FFFFFF));
+        TextView web = Ui.button(this, "Website", 12, Ui.BTN_SECONDARY);
         web.setOnClickListener(v -> openExternal(service.webUrl,
                 "Could not open the website for " + service.name + "."));
-        LinearLayout.LayoutParams webParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        LinearLayout.LayoutParams webParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
         webParams.leftMargin = dp(8);
         actions.addView(web, webParams);
         add(card, actions, MATCH, WRAP, 0, 10, 0, 0);

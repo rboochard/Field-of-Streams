@@ -2,6 +2,31 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.6.1 — 2026-12-21
+
+### Added
+- FIFA World Cup and FIFA Women's World Cup teams. Both leagues are in the Sports League and Team menus and in the Favorites team picker. The men's league lists 48 teams. The women's league lists the teams ESPN has for the 2027 tournament.
+
+### Changed
+- Version 1.6.1 (versionCode 9). APK output is `dist/FieldOfStreams-1.6.1.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.6.1 and the World Cup leagues.
+
+## 1.6.0 — 2026-12-21
+
+### Added
+- A **$** mark on rent and buy badges in search results and Favorites. A badge with no **$** is free or included with a subscription.
+- Sports tab menus. The top of the Sports tab now has two buttons: **League** and **Team**. Tap either button to open its menu. Tap it again to close the menu.
+- League menu. Lists all leagues in two groups: **Teams and games** (NFL, NBA, NHL, MLB, and college) and **Soccer leagues**. Pick **All leagues** or one league.
+- Team menu. Pick a league first, then pick **All teams** or one team from that league. The tab then shows that team's next games for up to two months.
+- **Show all games** button on the empty message when a league or team filter is on.
+
+### Changed
+- New classic button style across the app. Buttons now have a raised two-tone face, a clear border, square corners, and capital letters. Selected buttons are amber. Other buttons are dark blue. This covers search, filters, menus, watch buttons, service buttons, Plex buttons, player buttons, and back buttons.
+- New app icon: a corn field with five screens for movies, cooking, sports, music, and space, plus a banner that reads FIELD OF STREAMS.
+- The GitHub repository is named `Field-of-Streams` to use the capital letters of the app name. GitHub does not allow spaces in repository names.
+- Version 1.6.0 (versionCode 8). APK output is `dist/FieldOfStreams-1.6.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.6.0, the new icon, and the Sports menus.
+
 ## 1.5.0 — 2026-12-21
 
 ### Added

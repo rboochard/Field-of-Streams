@@ -292,10 +292,7 @@ public class PlayerActivity extends Activity {
         topBar.setBackgroundColor(0x99000000);
         topBar.setPadding(dp(10), dp(8), dp(16), dp(8));
 
-        TextView back = uiText("\u2190  Back", 14, Ui.TEXT, true);
-        back.setGravity(Gravity.CENTER);
-        back.setPadding(dp(10), 0, dp(10), 0);
-        back.setBackground(Ui.ripple(Ui.rounded(14, 0x22FFFFFF, 0, 0), 0x33FFFFFF));
+        TextView back = Ui.button(this, "\u2190  Back", 12, Ui.BTN_SECONDARY);
         back.setContentDescription("Back");
         back.setOnClickListener(v -> finish());
         topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(42)));
@@ -397,15 +394,11 @@ public class PlayerActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
-        TextView openPlex = uiText("Open in Plex", 13, Ui.ON_ACCENT, true);
-        openPlex.setGravity(Gravity.CENTER);
-        openPlex.setBackground(Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000));
+        TextView openPlex = Ui.button(this, "Open in Plex", 12.5f, Ui.BTN_PRIMARY);
         openPlex.setOnClickListener(v -> openInPlex());
         actions.addView(openPlex, new LinearLayout.LayoutParams(0, dp(44), 1f));
 
-        TextView close = uiText("Back", 13, Ui.TEXT, true);
-        close.setGravity(Gravity.CENTER);
-        close.setBackground(Ui.ripple(Ui.rounded(12, Color.TRANSPARENT, 1, Ui.OUTLINE), 0x22FFFFFF));
+        TextView close = Ui.button(this, "Back", 12.5f, Ui.BTN_SECONDARY);
         close.setOnClickListener(v -> finish());
         LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
         closeParams.leftMargin = dp(10);

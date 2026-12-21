@@ -132,12 +132,9 @@ final class FavoritesPane {
         header.addView(tv("Favorites", 25, Ui.TEXT, true),
                 new LinearLayout.LayoutParams(0, WRAP, 1f));
 
-        TextView refresh = tv("Refresh", 12, Ui.ACCENT, true);
-        refresh.setGravity(Gravity.CENTER);
-        refresh.setPadding(dp(13), 0, dp(13), 0);
-        refresh.setBackground(Ui.ripple(Ui.rounded(16, Ui.SURFACE_2, 1, Ui.OUTLINE), 0x33FFFFFF));
+        TextView refresh = Ui.button(activity, "Refresh", 12, Ui.BTN_SECONDARY);
         refresh.setOnClickListener(v -> refreshAll());
-        header.addView(refresh, new LinearLayout.LayoutParams(WRAP, dp(36)));
+        header.addView(refresh, new LinearLayout.LayoutParams(WRAP, dp(38)));
         root.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         scroll = new ScrollView(activity);
@@ -757,11 +754,9 @@ final class FavoritesPane {
             column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
             add(column, tv(team.leagueLabel, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 2, 0, 0);
 
-            TextView remove = tv("Remove", 11.5f, Ui.DIM, true);
-            remove.setPadding(dp(8), dp(6), dp(8), dp(6));
-            remove.setBackground(Ui.ripple(Ui.rounded(10, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+            TextView remove = Ui.button(activity, "Remove", 10, Ui.BTN_SECONDARY);
             remove.setOnClickListener(v -> removeTeam(team));
-            rowView.addView(remove, new LinearLayout.LayoutParams(WRAP, WRAP));
+            rowView.addView(remove, new LinearLayout.LayoutParams(WRAP, dp(34)));
             card.addView(rowView, new LinearLayout.LayoutParams(MATCH, WRAP));
         }
         TextView add = pillButton("Add teams", true);
@@ -772,13 +767,8 @@ final class FavoritesPane {
 
     private TextView addSelectableChip(final HorizontalScrollView scroller, LinearLayout row,
                                        String label, boolean selected, final Runnable onClick) {
-        TextView chip = tv(label, 13, selected ? Ui.ON_ACCENT : Ui.MUTED, true);
-        chip.setSingleLine(true);
-        chip.setGravity(Gravity.CENTER);
-        chip.setPadding(dp(15), dp(8), dp(15), dp(8));
-        chip.setBackground(selected
-                ? Ui.rounded(18, Ui.ACCENT, 0, 0)
-                : Ui.ripple(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        TextView chip = Ui.button(activity, label, 12,
+                selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
         chip.setContentDescription(label + (selected ? ", selected" : ""));
         chip.setOnClickListener(v -> onClick.run());
         if (selected) {
@@ -829,10 +819,7 @@ final class FavoritesPane {
         });
         searchRow.addView(input, new LinearLayout.LayoutParams(0, dp(48), 1f));
 
-        TextView searchButton = tv("Search", 13.5f, Ui.ON_ACCENT, true);
-        searchButton.setGravity(Gravity.CENTER);
-        searchButton.setPadding(dp(14), 0, dp(14), 0);
-        searchButton.setBackground(Ui.ripple(Ui.rounded(14, Ui.ACCENT, 0, 0), 0x33000000));
+        TextView searchButton = Ui.button(activity, "Search", 12.5f, Ui.BTN_PRIMARY);
         searchButton.setOnClickListener(v -> {
             addSearchQuery = input.getText().toString().trim();
             hideKeyboard(input);
@@ -939,15 +926,10 @@ final class FavoritesPane {
             for (int i = 0; i < count; i++) {
                 final ServiceCatalog.Service service = event.watchServices.get(i);
                 boolean primary = i == 0;
-                TextView button = tv("Open " + service.name, 12.5f, primary ? Ui.ON_ACCENT : Ui.TEXT, true);
-                button.setGravity(Gravity.CENTER);
-                button.setSingleLine(true);
-                button.setEllipsize(TextUtils.TruncateAt.END);
-                button.setBackground(primary
-                        ? Ui.ripple(Ui.rounded(11, Ui.ACCENT, 0, 0), 0x33000000)
-                        : Ui.ripple(Ui.rounded(11, Ui.SURFACE_2, 1, Ui.OUTLINE), 0x22FFFFFF));
+                TextView button = Ui.button(activity, "Open " + service.name, 11.5f,
+                        primary ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
                 button.setOnClickListener(v -> openService(service));
-                LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(0, dp(38), 1f);
+                LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
                 if (i > 0) {
                     buttonParams.leftMargin = dp(8);
                 }
@@ -991,14 +973,10 @@ final class FavoritesPane {
         add(column, tv(metaText(title), 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
 
         final boolean favorite = Favorites.isTitleFavorite(prefs, title);
-        TextView toggle = tv(favorite ? "\u2713 Added" : "Add", 12, favorite ? Ui.ON_ACCENT : Ui.TEXT, true);
-        toggle.setGravity(Gravity.CENTER);
-        toggle.setPadding(dp(11), 0, dp(11), 0);
-        toggle.setBackground(favorite
-                ? Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000)
-                : Ui.ripple(Ui.rounded(12, Ui.SURFACE_2, 1, Ui.OUTLINE), 0x22FFFFFF));
+        TextView toggle = Ui.button(activity, favorite ? "\u2713 Added" : "Add", 11,
+                favorite ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
         toggle.setOnClickListener(v -> toggleFavoriteTitle(title));
-        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(WRAP, dp(36));
         toggleParams.leftMargin = dp(8);
         row.addView(toggle, toggleParams);
         return row;
@@ -1033,11 +1011,9 @@ final class FavoritesPane {
 
         addAvailability(column, fav);
 
-        TextView remove = tv("Remove", 11.5f, Ui.DIM, true);
-        remove.setPadding(dp(6), dp(6), dp(6), dp(6));
-        remove.setBackground(Ui.ripple(Ui.rounded(10, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+        TextView remove = Ui.button(activity, "Remove", 10, Ui.BTN_SECONDARY);
         remove.setOnClickListener(v -> removeFavoriteTitle(fav));
-        add(column, remove, WRAP, WRAP, 0, 6, 0, 0);
+        add(column, remove, WRAP, dp(34), 0, 6, 0, 0);
         return card;
     }
 
@@ -1084,10 +1060,10 @@ final class FavoritesPane {
         for (int i = 0; i < shown; i++) {
             JustWatchClient.Offer offer = summary.get(i);
             int color = categoryColor(offer.rank);
-            TextView badge = tv(offer.service, 10, color, true);
+            TextView badge = tv(offer.badgeLabel(), 10, color, true);
             badge.setSingleLine(true);
             badge.setEllipsize(TextUtils.TruncateAt.END);
-            badge.setMaxWidth(dp(96));
+            badge.setMaxWidth(dp(108));
             badge.setPadding(dp(8), dp(4), dp(8), dp(4));
             badge.setBackground(Ui.rounded(7, Ui.withAlpha(color, 0.16f), 0, 0));
             LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(WRAP, WRAP);
@@ -1105,10 +1081,7 @@ final class FavoritesPane {
         LinearLayout top = new LinearLayout(activity);
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = tv("\u2190  Back", 14, Ui.ACCENT, true);
-        back.setGravity(Gravity.CENTER);
-        back.setPadding(dp(8), 0, dp(12), 0);
-        back.setBackground(Ui.ripple(Ui.rounded(14, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+        TextView back = Ui.button(activity, "\u2190  Back", 12, Ui.BTN_SECONDARY);
         back.setOnClickListener(v -> closePicker());
         top.addView(back, new LinearLayout.LayoutParams(WRAP, dp(44)));
         parent.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -1150,10 +1123,7 @@ final class FavoritesPane {
             return false;
         });
         filterRow.addView(input, new LinearLayout.LayoutParams(0, dp(46), 1f));
-        TextView find = tv("Find", 13, Ui.ON_ACCENT, true);
-        find.setGravity(Gravity.CENTER);
-        find.setPadding(dp(14), 0, dp(14), 0);
-        find.setBackground(Ui.ripple(Ui.rounded(14, Ui.ACCENT, 0, 0), 0x33000000));
+        TextView find = Ui.button(activity, "Find", 12, Ui.BTN_PRIMARY);
         find.setOnClickListener(v -> {
             pickerFilter = input.getText().toString().trim();
             hideKeyboard(input);
@@ -1269,12 +1239,8 @@ final class FavoritesPane {
         add(column, tv(team.leagueLabel, 11, Ui.MUTED, false), MATCH, WRAP, 0, 2, 0, 0);
 
         final boolean favorite = Favorites.isTeamFavorite(prefs, team);
-        TextView toggle = tv(favorite ? "\u2713 Added" : "Add", 12, favorite ? Ui.ON_ACCENT : Ui.TEXT, true);
-        toggle.setGravity(Gravity.CENTER);
-        toggle.setPadding(dp(11), 0, dp(11), 0);
-        toggle.setBackground(favorite
-                ? Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000)
-                : Ui.ripple(Ui.rounded(12, Ui.SURFACE_2, 1, Ui.OUTLINE), 0x22FFFFFF));
+        TextView toggle = Ui.button(activity, favorite ? "\u2713 Added" : "Add", 11,
+                favorite ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
         toggle.setOnClickListener(v -> {
             Favorites.toggleTeam(prefs, team);
             teamsChangedInPicker = true;
@@ -1508,15 +1474,7 @@ final class FavoritesPane {
     }
 
     private TextView pillButton(String label, boolean primary) {
-        TextView button = tv(label, 12.5f, primary ? Ui.ON_ACCENT : Ui.TEXT, true);
-        button.setGravity(Gravity.CENTER);
-        button.setSingleLine(true);
-        button.setEllipsize(TextUtils.TruncateAt.END);
-        button.setPadding(dp(14), 0, dp(14), 0);
-        button.setBackground(primary
-                ? Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000)
-                : Ui.ripple(Ui.rounded(12, Ui.SURFACE_2, 1, Ui.OUTLINE), 0x22FFFFFF));
-        return button;
+        return Ui.button(activity, label, 12, primary ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
     }
 
     private void hideKeyboard(View view) {
