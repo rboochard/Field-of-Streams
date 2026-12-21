@@ -56,9 +56,12 @@ public class MainActivity extends Activity {
     private static final String PREFS = "streamfinder";
     private static final String PREF_COUNTRY = "country";
     private static final String PREF_RECENT = "recent";
+    private static final String PREF_SERVICES = "my_services";
 
     private static final int TAB_SEARCH = 0;
-    private static final int TAB_SERVICES = 1;
+    private static final int TAB_SPORTS = 1;
+    private static final int TAB_PLEX = 2;
+    private static final int TAB_SERVICES = 3;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -86,6 +89,10 @@ public class MainActivity extends Activity {
     private FrameLayout contentHost;
     private LinearLayout searchScreen;
     private LinearLayout servicesScreen;
+    private View sportsScreen;
+    private View plexScreen;
+    private SportsPane sportsPane;
+    private PlexPane plexPane;
     private FrameLayout detailHost;
     private ScrollView searchScroll;
     private ScrollView servicesScroll;
@@ -98,12 +105,9 @@ public class MainActivity extends Activity {
     private TextView searchSubtitle;
     private EditText searchInput;
     private final List<TextView> filterChips = new ArrayList<>();
-    private LinearLayout navSearchItem;
-    private LinearLayout navServicesItem;
-    private ImageView navSearchIcon;
-    private ImageView navServicesIcon;
-    private TextView navSearchLabel;
-    private TextView navServicesLabel;
+    private final List<LinearLayout> navItems = new ArrayList<>();
+    private final List<ImageView> navIcons = new ArrayList<>();
+    private final List<TextView> navLabels = new ArrayList<>();
 
     // State
     private SharedPreferences prefs;
@@ -112,12 +116,14 @@ public class MainActivity extends Activity {
     private String country = "US";
     private String language = "en";
     private String typeFilter = "";
+    private final Set<String> myServices = new LinkedHashSet<>();
+    private List<JustWatchClient.Title> lastResults;
+    private String lastCountry = "";
     private String currentQuery = "";
     private int searchSeq = 0;
     private boolean searchLoading = false;
     private int activeTab = TAB_SEARCH;
     private boolean showingDetail = false;
-    private boolean showingServices = false;
     private final ImageLoader images = ImageLoader.get();
 
     @Override
@@ -126,6 +132,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         country = prefs.getString(PREF_COUNTRY, defaultCountry());
         language = languageFor(country);
+        loadMyServices();
         netPool = Executors.newCachedThreadPool();
 
         setupWindow();
@@ -150,13 +157,23 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (showingServices && !showingDetail && servicesScreen != null) {
+        if (showingDetail) {
+            return;
+        }
+        if (activeTab == TAB_SERVICES && servicesScreen != null) {
             renderServices();
+        } else if (activeTab == TAB_SPORTS && sportsPane != null) {
+            sportsPane.onShown();
+        } else if (activeTab == TAB_PLEX && plexPane != null) {
+            plexPane.onResume();
         }
     }
 
     @Override
     protected void onDestroy() {
+        if (plexPane != null) {
+            plexPane.shutdown();
+        }
         if (netPool != null) {
             netPool.shutdownNow();
         }
@@ -171,6 +188,9 @@ public class MainActivity extends Activity {
     private void handleBack() {
         if (showingDetail) {
             closeDetail();
+            return;
+        }
+        if (activeTab == TAB_PLEX && plexPane != null && plexPane.handleBack()) {
             return;
         }
         if (activeTab != TAB_SEARCH) {
@@ -275,8 +295,19 @@ public class MainActivity extends Activity {
         contentHost = new FrameLayout(this);
         root.addView(contentHost, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
+        sportsPane = new SportsPane(this, netPool, main);
+        plexPane = new PlexPane(this, prefs, netPool, main);
+
         searchScreen = buildSearchScreen();
         contentHost.addView(searchScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        sportsScreen = sportsPane.getView();
+        sportsScreen.setVisibility(View.GONE);
+        contentHost.addView(sportsScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        plexScreen = plexPane.getView();
+        plexScreen.setVisibility(View.GONE);
+        contentHost.addView(plexScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         servicesScreen = buildServicesScreen();
         servicesScreen.setVisibility(View.GONE);
@@ -298,13 +329,16 @@ public class MainActivity extends Activity {
         nav.setBackgroundColor(Ui.BG);
         nav.setPadding(dp(12), dp(4), dp(12), dp(8));
 
-        navSearchItem = buildNavItem("Search", R.drawable.ic_search, TAB_SEARCH);
-        nav.addView(navSearchItem, new LinearLayout.LayoutParams(0, MATCH, 1f));
-
-        navServicesItem = buildNavItem("Services", R.drawable.ic_services, TAB_SERVICES);
-        LinearLayout.LayoutParams servicesParams = new LinearLayout.LayoutParams(0, MATCH, 1f);
-        servicesParams.leftMargin = dp(8);
-        nav.addView(navServicesItem, servicesParams);
+        String[] labels = {"Search", "Sports", "Plex", "Services"};
+        int[] icons = {R.drawable.ic_search, R.drawable.ic_sports, R.drawable.ic_plex, R.drawable.ic_services};
+        for (int tab = 0; tab < labels.length; tab++) {
+            LinearLayout item = buildNavItem(labels[tab], icons[tab], tab);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, MATCH, 1f);
+            if (tab > 0) {
+                params.leftMargin = dp(3);
+            }
+            nav.addView(item, params);
+        }
         return nav;
     }
 
@@ -323,37 +357,39 @@ public class MainActivity extends Activity {
         TextView text = tv(label, 11, Ui.MUTED, true);
         add(item, text, WRAP, WRAP, 0, 3, 0, 0);
 
-        if (tab == TAB_SEARCH) {
-            navSearchItem = item;
-            navSearchIcon = icon;
-            navSearchLabel = text;
-        } else {
-            navServicesItem = item;
-            navServicesIcon = icon;
-            navServicesLabel = text;
-        }
+        navItems.add(item);
+        navIcons.add(icon);
+        navLabels.add(text);
         return item;
     }
 
     private void showTab(int tab) {
         activeTab = tab;
         closeDetail();
-        showingServices = tab == TAB_SERVICES;
-        searchScreen.setVisibility(showingServices ? View.GONE : View.VISIBLE);
-        servicesScreen.setVisibility(showingServices ? View.VISIBLE : View.GONE);
+        searchScreen.setVisibility(tab == TAB_SEARCH ? View.VISIBLE : View.GONE);
+        sportsScreen.setVisibility(tab == TAB_SPORTS ? View.VISIBLE : View.GONE);
+        plexScreen.setVisibility(tab == TAB_PLEX ? View.VISIBLE : View.GONE);
+        servicesScreen.setVisibility(tab == TAB_SERVICES ? View.VISIBLE : View.GONE);
         updateNav();
         hideKeyboard();
-        if (showingServices) {
+        if (tab == TAB_SERVICES) {
             renderServices();
             if (servicesScroll != null) {
                 servicesScroll.post(() -> servicesScroll.scrollTo(0, 0));
             }
+        } else if (tab == TAB_SEARCH && lastResults != null) {
+            renderResults(lastResults, lastCountry);
+        } else if (tab == TAB_SPORTS && sportsPane != null) {
+            sportsPane.onShown();
+        } else if (tab == TAB_PLEX && plexPane != null) {
+            plexPane.onShown();
         }
     }
 
     private void updateNav() {
-        styleNavItem(navSearchItem, navSearchIcon, navSearchLabel, activeTab == TAB_SEARCH);
-        styleNavItem(navServicesItem, navServicesIcon, navServicesLabel, activeTab == TAB_SERVICES);
+        for (int tab = 0; tab < navItems.size(); tab++) {
+            styleNavItem(navItems.get(tab), navIcons.get(tab), navLabels.get(tab), activeTab == tab);
+        }
     }
 
     private void styleNavItem(LinearLayout item, ImageView icon, TextView label, boolean selected) {
@@ -639,10 +675,13 @@ public class MainActivity extends Activity {
             String count = results.size() + (results.size() == 1 ? " result" : " results");
             resultsSummary.setText(count + " for \u201C" + query + "\u201D in " + where);
         }
+        lastResults = results;
+        lastCountry = usedCountry;
         renderResults(results, usedCountry);
     }
 
     private void renderError() {
+        lastResults = null;
         resultsContainer.removeAllViews();
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -670,6 +709,13 @@ public class MainActivity extends Activity {
 
     private void renderResults(List<JustWatchClient.Title> results, String usedCountry) {
         resultsContainer.removeAllViews();
+        if (!myServices.isEmpty()) {
+            TextView note = tv("Showing only your services: " + myServicesNames()
+                            + ". Change this on the Services tab.",
+                    12, Ui.MUTED, false);
+            note.setLineSpacing(0, 1.15f);
+            add(resultsContainer, note, MATCH, WRAP, 0, 0, 0, 8);
+        }
         if (results.isEmpty()) {
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
@@ -746,13 +792,17 @@ public class MainActivity extends Activity {
         badges.setGravity(Gravity.CENTER_VERTICAL);
 
         Set<String> uniqueTech = new LinkedHashSet<>();
-        for (JustWatchClient.Offer offer : title.offers) {
+        List<JustWatchClient.Offer> offers = visibleOffers(title);
+        for (JustWatchClient.Offer offer : offers) {
             uniqueTech.add(offer.tech);
         }
         int totalServices = uniqueTech.size();
 
-        if (title.offers.isEmpty()) {
-            TextView none = tv("Not streaming in " + usedCountry, 10, Ui.MUTED, true);
+        if (offers.isEmpty()) {
+            String label = title.offers.isEmpty()
+                    ? "Not streaming in " + usedCountry
+                    : "Not on your services";
+            TextView none = tv(label, 10, Ui.MUTED, true);
             none.setSingleLine(true);
             none.setEllipsize(TextUtils.TruncateAt.END);
             none.setPadding(dp(8), dp(4), dp(8), dp(4));
@@ -761,7 +811,7 @@ public class MainActivity extends Activity {
         } else {
             List<JustWatchClient.Offer> summary = new ArrayList<>();
             Set<String> seen = new HashSet<>();
-            for (JustWatchClient.Offer offer : title.offers) {
+            for (JustWatchClient.Offer offer : offers) {
                 if (seen.add(offer.tech)) {
                     summary.add(offer);
                     if (summary.size() == 2) {
@@ -838,6 +888,7 @@ public class MainActivity extends Activity {
     }
 
     private void renderDiscover() {
+        lastResults = null;
         resultsSummary.setVisibility(View.GONE);
         resultsContainer.removeAllViews();
 
@@ -851,7 +902,7 @@ public class MainActivity extends Activity {
         card.addView(eyebrow, new LinearLayout.LayoutParams(MATCH, WRAP));
         addStep(card, "1", "Search a title", "Type the name of a movie or show.");
         addStep(card, "2", "Compare options", "See which services have it, and the price.");
-        addStep(card, "3", "Sign in and watch", "Open the official app or site and sign in there.");
+        addStep(card, "3", "Watch where it fits", "Plex items play in this app. Other services open in their official app or site.");
         resultsContainer.addView(card, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         TextView tryLabel = tv("TRY A SEARCH", 11, Ui.DIM, true);
@@ -984,6 +1035,69 @@ public class MainActivity extends Activity {
     }
 
     // ---------------------------------------------------------------------
+    // My services filter
+    // ---------------------------------------------------------------------
+
+    private void loadMyServices() {
+        myServices.clear();
+        String raw = prefs.getString(PREF_SERVICES, "");
+        for (String key : raw.split(",")) {
+            String trimmed = key.trim();
+            if (!trimmed.isEmpty()) {
+                myServices.add(trimmed);
+            }
+        }
+    }
+
+    private void saveMyServices() {
+        StringBuilder raw = new StringBuilder();
+        for (String key : myServices) {
+            if (raw.length() > 0) {
+                raw.append(',');
+            }
+            raw.append(key);
+        }
+        prefs.edit().putString(PREF_SERVICES, raw.toString()).apply();
+    }
+
+    private boolean isMyService(String tech, String name) {
+        return myServices.isEmpty() || myServices.contains(ServiceCatalog.keyFor(tech, name));
+    }
+
+    private List<JustWatchClient.Offer> visibleOffers(JustWatchClient.Title title) {
+        List<JustWatchClient.Offer> list = new ArrayList<>();
+        for (JustWatchClient.Offer offer : title.offers) {
+            if (isMyService(offer.tech, offer.service)) {
+                list.add(offer);
+            }
+        }
+        return list;
+    }
+
+    private String myServicesNames() {
+        StringBuilder names = new StringBuilder();
+        for (String key : myServices) {
+            if (names.length() > 0) {
+                names.append(", ");
+            }
+            names.append(ServiceCatalog.nameForKey(key));
+        }
+        return names.toString();
+    }
+
+    private void toggleMyService(String key) {
+        if (!myServices.remove(key)) {
+            myServices.add(key);
+        }
+        saveMyServices();
+        final int scrollY = servicesScroll != null ? servicesScroll.getScrollY() : 0;
+        renderServices();
+        if (servicesScroll != null) {
+            servicesScroll.post(() -> servicesScroll.scrollTo(0, scrollY));
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // Title details
     // ---------------------------------------------------------------------
 
@@ -1070,9 +1184,12 @@ public class MainActivity extends Activity {
         add(body, divider, MATCH, dp(1), 0, 20, 0, 0);
 
         add(body, tv("Where to watch", 19, Ui.TEXT, true), MATCH, WRAP, 0, 20, 0, 0);
-        TextView explain = tv("Streaming options in " + regionPhrase()
-                        + ". Buttons open the official app or website.",
-                12.5f, Ui.MUTED, false);
+        List<JustWatchClient.Offer> offers = visibleOffers(title);
+        String explainText = myServices.isEmpty()
+                ? "Streaming options in " + regionPhrase() + ". Buttons open the official app or website."
+                : "Showing only your services in " + regionPhrase()
+                        + ". Buttons open the official app or website.";
+        TextView explain = tv(explainText, 12.5f, Ui.MUTED, false);
         explain.setLineSpacing(0, 1.15f);
         add(body, explain, MATCH, WRAP, 0, 4, 0, 0);
 
@@ -1094,6 +1211,29 @@ public class MainActivity extends Activity {
             openJw.setOnClickListener(v -> openExternal(title.justWatchUrl, "Could not open JustWatch."));
             add(notice, openJw, MATCH, dp(42), 0, 12, 0, 0);
             add(body, notice, MATCH, WRAP, 0, 14, 0, 0);
+        } else if (offers.isEmpty()) {
+            LinearLayout notice = new LinearLayout(this);
+            notice.setOrientation(LinearLayout.VERTICAL);
+            notice.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+            notice.setPadding(dp(16), dp(16), dp(16), dp(16));
+            notice.addView(tv("Not on your services", 14.5f, Ui.TEXT, true),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            TextView note = tv("This title is not on the services you selected. "
+                            + "Change your services on the Services tab.",
+                    12.5f, Ui.MUTED, false);
+            note.setLineSpacing(0, 1.15f);
+            add(notice, note, MATCH, WRAP, 0, 5, 0, 0);
+
+            TextView showAll = tv("Show all services", 13, Ui.ON_ACCENT, true);
+            showAll.setGravity(Gravity.CENTER);
+            showAll.setBackground(Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000));
+            showAll.setOnClickListener(v -> {
+                myServices.clear();
+                saveMyServices();
+                openDetail(title);
+            });
+            add(notice, showAll, MATCH, dp(42), 0, 12, 0, 0);
+            add(body, notice, MATCH, WRAP, 0, 14, 0, 0);
         } else {
             int[] ranks = {
                     JustWatchClient.CAT_FREE, JustWatchClient.CAT_SUB,
@@ -1101,7 +1241,7 @@ public class MainActivity extends Activity {
             };
             for (int rank : ranks) {
                 List<JustWatchClient.Offer> group = new ArrayList<>();
-                for (JustWatchClient.Offer offer : title.offers) {
+                for (JustWatchClient.Offer offer : offers) {
                     if (offer.rank == rank) {
                         group.add(offer);
                     }
@@ -1150,6 +1290,8 @@ public class MainActivity extends Activity {
         detailHost.bringToFront();
         // Hide the screen underneath from drawing and from screen readers.
         searchScreen.setVisibility(View.INVISIBLE);
+        sportsScreen.setVisibility(View.INVISIBLE);
+        plexScreen.setVisibility(View.INVISIBLE);
         servicesScreen.setVisibility(View.INVISIBLE);
     }
 
@@ -1160,8 +1302,10 @@ public class MainActivity extends Activity {
         detailHost.setVisibility(View.GONE);
         detailHost.removeAllViews();
         showingDetail = false;
-        if (searchScreen != null && servicesScreen != null) {
+        if (searchScreen != null && servicesScreen != null && sportsScreen != null && plexScreen != null) {
             searchScreen.setVisibility(activeTab == TAB_SEARCH ? View.VISIBLE : View.GONE);
+            sportsScreen.setVisibility(activeTab == TAB_SPORTS ? View.VISIBLE : View.GONE);
+            plexScreen.setVisibility(activeTab == TAB_PLEX ? View.VISIBLE : View.GONE);
             servicesScreen.setVisibility(activeTab == TAB_SERVICES ? View.VISIBLE : View.GONE);
         }
     }
@@ -1294,7 +1438,9 @@ public class MainActivity extends Activity {
         }
         servicesBody.removeAllViews();
 
-        TextView intro = tv("Open a service to sign in or start watching. Install it first if it is not on your phone.",
+        TextView intro = tv("Open a service to sign in or start watching. Install it first if it is not on your phone.\n\n"
+                        + "Mark the services you have. Search then shows only those services. "
+                        + "With none marked, all services show.",
                 14, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
         servicesBody.addView(intro, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -1367,6 +1513,23 @@ public class MainActivity extends Activity {
         TextView status = tv(installed ? "Installed" : "Not installed", 11,
                 installed ? Ui.GREEN : Ui.DIM, true);
         add(names, status, MATCH, WRAP, 0, 2, 0, 0);
+
+        final String key = ServiceCatalog.keyFor(null, service.name);
+        final boolean mine = myServices.contains(key);
+        TextView plan = tv(mine ? "\u2713 In my plan" : "Add to my plan", 11.5f,
+                mine ? Ui.ON_ACCENT : Ui.MUTED, true);
+        plan.setGravity(Gravity.CENTER);
+        plan.setPadding(dp(11), 0, dp(11), 0);
+        plan.setBackground(mine
+                ? Ui.ripple(Ui.rounded(13, Ui.ACCENT, 0, 0), 0x33000000)
+                : Ui.ripple(Ui.rounded(13, Color.TRANSPARENT, 1, Ui.OUTLINE), 0x22FFFFFF));
+        plan.setOnClickListener(v -> toggleMyService(key));
+        plan.setContentDescription(mine
+                ? "Remove " + service.name + " from my services"
+                : "Add " + service.name + " to my services");
+        LinearLayout.LayoutParams planParams = new LinearLayout.LayoutParams(WRAP, dp(36));
+        planParams.leftMargin = dp(8);
+        top.addView(plan, planParams);
         card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         TextView tagline = tv(service.tagline, 12.5f, Ui.MUTED, false);
@@ -1460,12 +1623,13 @@ public class MainActivity extends Activity {
     private void showAboutDialog() {
         new AlertDialog.Builder(this)
                 .setTitle("About Field of Streams")
-                .setMessage("Field of Streams finds movies and shows and shows you where to watch them in your region.\n\n"
-                        + "\u2022 Watching happens in the official service app or website. Sign in there.\n"
-                        + "\u2022 Field of Streams does not play DRM-protected video, does not collect passwords, "
-                        + "and is not affiliated with any streaming service.\n"
-                        + "\u2022 Availability data comes from JustWatch. Some links may be affiliate links.\n"
-                        + "\u2022 Availability and prices can change.")
+                .setMessage("Field of Streams finds movies and shows, shows where to watch them, and plays videos from your Plex server. It also shows sports scores and where games air.\n\n"
+                        + "\u2022 Paid streaming services play in their official app or website. Sign in there. "
+                        + "Field of Streams does not bypass DRM.\n"
+                        + "\u2022 Plex uses your own Plex sign-in. The Plex token stays on this phone. "
+                        + "Local videos play in the app with direct play.\n"
+                        + "\u2022 Sports data comes from ESPN. Availability data comes from JustWatch. Some links may be affiliate links.\n"
+                        + "\u2022 Field of Streams is not affiliated with any streaming service.")
                 .setPositiveButton("Close", null)
                 .show();
     }

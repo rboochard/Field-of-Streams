@@ -81,6 +81,46 @@ public final class ServiceCatalog {
             0xFF2D4A63, 0xFF5A3A6B, 0xFF2F5D50, 0xFF6B3F2A, 0xFF3A4E7A, 0xFF5B4B2A
     };
 
+    /** A short, stable key for a service, used to remember the user's services. */
+    public static String keyFor(String tech, String name) {
+        String key = ((tech == null ? "" : tech) + " " + (name == null ? "" : name)).toLowerCase(Locale.US);
+        if (key.contains("netflix")) return "netflix";
+        if (key.contains("disney")) return "disney";
+        if (key.contains("espn")) return "espn";
+        if (key.contains("peacock")) return "peacock";
+        if (key.contains("hulu")) return "hulu";
+        if (key.contains("apple") || key.contains("itunes")) return "apple";
+        if (key.contains("hbo") || key.contains("max")) return "hbo";
+        if (key.contains("amazon") || key.contains("prime")) return "prime";
+        if (key.contains("paramount") || key.contains("cbs")) return "paramount";
+        if (key.contains("plex")) return "plex";
+        if (key.contains("fox")) return "fox";
+        if (key.contains("tnt") || key.contains("turner")) return "tnt";
+        if (key.contains("youtube tv")) return "youtube_tv";
+        if (key.contains("youtube")) return "youtube";
+        if (key.contains("tubi")) return "tubi";
+        if (key.contains("pluto")) return "pluto";
+        if (key.contains("crunchy")) return "crunchyroll";
+        if (key.contains("fubo")) return "fubo";
+        if (key.contains("starz")) return "starz";
+        if (key.contains("vudu") || key.contains("fandango")) return "fandango";
+        if (key.contains("discovery")) return "discovery";
+        return (name == null ? "" : name).trim().toLowerCase(Locale.US);
+    }
+
+    /** The display name for a service key. */
+    public static String nameForKey(String key) {
+        if (key == null || key.isEmpty()) {
+            return "";
+        }
+        for (Service service : SERVICES) {
+            if (keyFor(null, service.name).equals(key)) {
+                return service.name;
+            }
+        }
+        return key;
+    }
+
     /** Color for a provider returned by JustWatch, matched by its name or technical id. */
     public static int colorFor(String tech, String name) {
         String key = ((tech == null ? "" : tech) + " " + (name == null ? "" : name)).toLowerCase(Locale.US);
@@ -157,5 +197,83 @@ public final class ServiceCatalog {
             }
         }
         return letters.toString();
+    }
+
+    /** Maps a sports broadcast name to an official service when one is known. */
+    public static Service serviceForBroadcast(String broadcast) {
+        if (broadcast == null) {
+            return null;
+        }
+        String b = broadcast.toLowerCase(Locale.US);
+        if (b.contains("espn") || b.contains("abc") || b.contains("sec network") || b.contains("acc network")) {
+            return byName("ESPN");
+        }
+        if (b.contains("fox") || b.contains("fs1") || b.contains("fs2") || b.contains("big ten network")) {
+            return byName("FOX One");
+        }
+        if (b.contains("peacock") || b.contains("nbc") || b.contains("usa net") || b.contains("cnbc")) {
+            return byName("Peacock");
+        }
+        if (b.contains("paramount") || b.contains("cbs")) {
+            return byName("Paramount+");
+        }
+        if (b.contains("prime video") || b.contains("amazon")) {
+            return byName("Prime Video");
+        }
+        if (b.contains("tnt") || b.contains("tbs") || b.contains("tru")) {
+            return byName("TNT");
+        }
+        if (b.contains("hbo") || b.equals("max") || b.startsWith("max ")) {
+            return byName("HBO Max");
+        }
+        if (b.contains("apple")) {
+            return byName("Apple TV");
+        }
+        if (b.contains("hulu")) {
+            return byName("Hulu");
+        }
+        if (b.contains("netflix")) {
+            return byName("Netflix");
+        }
+        if (b.contains("youtube tv") || b.contains("nfl sunday ticket")) {
+            return byName("YouTube TV");
+        }
+        if (b.contains("youtube")) {
+            return byName("YouTube");
+        }
+        if (b.contains("fubo")) {
+            return byName("Fubo");
+        }
+        if (b.contains("tubi")) {
+            return byName("Tubi");
+        }
+        if (b.contains("pluto")) {
+            return byName("Pluto TV");
+        }
+        if (b.contains("crunchy")) {
+            return byName("Crunchyroll");
+        }
+        if (b.contains("starz")) {
+            return byName("Starz");
+        }
+        if (b.contains("discovery")) {
+            return byName("Discovery+");
+        }
+        if (b.contains("fandango") || b.contains("vudu")) {
+            return byName("Fandango at Home");
+        }
+        if (b.contains("plex")) {
+            return byName("Plex");
+        }
+        return null;
+    }
+
+    private static Service byName(String name) {
+        for (Service service : SERVICES) {
+            if (service.name.equals(name)) {
+                return service;
+            }
+        }
+        return null;
     }
 }

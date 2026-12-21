@@ -1,0 +1,2149 @@
+package com.streamfinder.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.graphics.Color;
+import android.graphics.PorterDuff;
+import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+
+/**
+ * Plex tab: Plex account sign-in, local Plex Media Server discovery, library
+ * browsing, search, show episodes, and direct-play launch. The Plex token is
+ * kept in app-private preferences and sent only to Plex hosts in headers.
+ */
+final class PlexPane {
+    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
+    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+    private static final int PAGE_SIZE = 60;
+    private static final long PIN_TIMEOUT_MS = 10 * 60 * 1000L;
+
+    private static final String PREF_ACCOUNT_TOKEN = "plex_account_token";
+    private static final String PREF_SERVER_TOKEN = "plex_server_token";
+    private static final String PREF_SERVER_URL = "plex_server_url";
+    private static final String PREF_SERVER_NAME = "plex_server_name";
+    private static final String PREF_SERVER_LABEL = "plex_server_label";
+    private static final String PREF_SERVER_ID = "plex_server_id";
+    private static final String PREF_MANUAL = "plex_manual";
+    private static final String PREF_CLIENT_ID = "plex_client_id";
+
+    private static final int[] POSTER_COLORS = {
+            0xFF23395B, 0xFF3A2E5C, 0xFF1F4A4A, 0xFF5A2E3D, 0xFF2F4858, 0xFF4B3F2A
+    };
+
+    private final Activity activity;
+    private final SharedPreferences prefs;
+    private final ExecutorService pool;
+    private final Handler main;
+    private final ImageLoader images = ImageLoader.get();
+    private final FrameLayout root;
+    private final LinearLayout mainLayout;
+    private final ScrollView scroll;
+    private final LinearLayout content;
+    private final FrameLayout detailHost;
+    private final TextView headerAction;
+    private final String clientId;
+    private final Handler pinHandler = new Handler(Looper.getMainLooper());
+
+    private String accountToken = "";
+    private String serverToken = "";
+    private String serverUrl = "";
+    private String serverName = "";
+    private String serverLabel = "";
+    private String serverId = "";
+    private boolean manualMode = false;
+
+    private boolean awaitingPin = false;
+    private boolean startingPin = false;
+    private boolean pollingPin = false;
+    private long pinId = 0;
+    private String pinAuthUrl = "";
+    private long pinStartedAt = 0;
+
+    private boolean loading = false;
+    private String loadingText = "Loading\u2026";
+    private String error = "";
+    private boolean selectingServer = false;
+    private List<PlexClient.Server> servers = new ArrayList<>();
+
+    private List<PlexClient.Library> libraries = null;
+    private String selectedLibraryKey = "";
+    private final List<PlexClient.Item> items = new ArrayList<>();
+    private int totalSize = 0;
+    private boolean itemsLoading = false;
+    private String itemsError = "";
+    private boolean searchActive = false;
+    private String searchQuery = "";
+    private PlexClient.Item currentShow = null;
+    private final List<PlexClient.Item> episodes = new ArrayList<>();
+    private boolean episodesLoading = false;
+    private String episodesError = "";
+
+    private boolean overlayShowing = false;
+    private PlexClient.Item detailItem = null;
+    private int detailSeq = 0;
+    private int seq = 0;
+
+    private final Runnable pinPoller = new Runnable() {
+        @Override
+        public void run() {
+            if (!awaitingPin) {
+                return;
+            }
+            if (System.currentTimeMillis() - pinStartedAt > PIN_TIMEOUT_MS) {
+                awaitingPin = false;
+                pollingPin = false;
+                error = "Plex sign-in timed out. Try again.";
+                render();
+                return;
+            }
+            pollPinNow();
+        }
+    };
+
+    PlexPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main) {
+        this.activity = activity;
+        this.prefs = prefs;
+        this.pool = pool;
+        this.main = main;
+
+        String storedClientId = prefs.getString(PREF_CLIENT_ID, "");
+        if (storedClientId.isEmpty()) {
+            storedClientId = PlexClient.newClientId();
+            prefs.edit().putString(PREF_CLIENT_ID, storedClientId).apply();
+        }
+        clientId = storedClientId;
+
+        accountToken = prefs.getString(PREF_ACCOUNT_TOKEN, "");
+        serverToken = prefs.getString(PREF_SERVER_TOKEN, "");
+        if (serverToken.isEmpty()) {
+            serverToken = accountToken;
+        }
+        serverUrl = prefs.getString(PREF_SERVER_URL, "");
+        serverName = prefs.getString(PREF_SERVER_NAME, "");
+        serverLabel = prefs.getString(PREF_SERVER_LABEL, "");
+        serverId = prefs.getString(PREF_SERVER_ID, "");
+        manualMode = prefs.getBoolean(PREF_MANUAL, false);
+        if (manualMode) {
+            accountToken = "";
+        }
+
+        root = new FrameLayout(activity);
+        root.setBackgroundColor(Ui.BG);
+
+        mainLayout = new LinearLayout(activity);
+        mainLayout.setOrientation(LinearLayout.VERTICAL);
+        mainLayout.setBackgroundColor(Ui.BG);
+
+        LinearLayout header = new LinearLayout(activity);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(10), dp(14), dp(6));
+        header.addView(tv("My Plex", 25, Ui.TEXT, true),
+                new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+        headerAction = pillButton("Refresh", false);
+        headerAction.setOnClickListener(v -> refreshCurrent());
+        header.addView(headerAction, new LinearLayout.LayoutParams(WRAP, dp(36)));
+        mainLayout.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        scroll = new ScrollView(activity);
+        scroll.setFillViewport(true);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipToPadding(false);
+        content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(20), dp(8), dp(20), dp(28));
+        scroll.addView(content, new FrameLayout.LayoutParams(MATCH, WRAP));
+        mainLayout.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        root.addView(mainLayout, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        detailHost = new FrameLayout(activity);
+        detailHost.setBackgroundColor(Ui.BG);
+        detailHost.setClickable(true);
+        detailHost.setVisibility(View.GONE);
+        root.addView(detailHost, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        render();
+    }
+
+    View getView() {
+        return root;
+    }
+
+    private boolean hasAccount() {
+        return !manualMode && !accountToken.isEmpty();
+    }
+
+    void onShown() {
+        if (awaitingPin) {
+            pollPinNow();
+            return;
+        }
+        if (!manualMode && accountToken.isEmpty()) {
+            if (content.getChildCount() == 0) {
+                render();
+            }
+            return;
+        }
+        if (serverUrl.isEmpty()) {
+            if (hasAccount() && !loading && !startingPin && !selectingServer) {
+                discoverServers();
+            }
+            return;
+        }
+        if (libraries == null && !loading && !selectingServer && error.isEmpty()) {
+            loadLibrariesAndItems(selectedLibraryKey);
+            return;
+        }
+        if (content.getChildCount() == 0) {
+            render();
+        }
+    }
+
+    void onResume() {
+        if (awaitingPin) {
+            pollPinNow();
+            return;
+        }
+        if (hasAccount() && !loading && !startingPin && serverUrl.isEmpty()
+                && !selectingServer && servers.isEmpty()) {
+            discoverServers();
+        }
+    }
+
+    void shutdown() {
+        seq++;
+        detailSeq++;
+        pinHandler.removeCallbacks(pinPoller);
+    }
+
+    boolean handleBack() {
+        if (overlayShowing) {
+            closeOverlay();
+            return true;
+        }
+        if (currentShow != null) {
+            currentShow = null;
+            episodesLoading = false;
+            episodesError = "";
+            episodes.clear();
+            render();
+            return true;
+        }
+        if (awaitingPin) {
+            cancelSignIn();
+            return true;
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------------
+    // Plex sign-in and server discovery
+    // ---------------------------------------------------------------------
+
+    private void startPlexSignIn() {
+        if (startingPin || awaitingPin || loading) {
+            return;
+        }
+        startingPin = true;
+        loading = true;
+        loadingText = "Starting Plex sign-in\u2026";
+        error = "";
+        render();
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    PlexClient.Pin pin = null;
+                    Exception failure = null;
+                    try {
+                        pin = PlexClient.createPin(clientId);
+                    } catch (Exception e) {
+                        failure = e;
+                    }
+                    final PlexClient.Pin result = pin;
+                    final Exception failed = failure;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            startingPin = false;
+                            loading = false;
+                            if (failed != null || result == null) {
+                                awaitingPin = false;
+                                error = "Could not start Plex sign-in. Check your internet connection and try again.";
+                                render();
+                                return;
+                            }
+                            awaitingPin = true;
+                            pollingPin = false;
+                            pinId = result.id;
+                            pinAuthUrl = result.authUrl;
+                            pinStartedAt = System.currentTimeMillis();
+                            render();
+                            openExternal(pinAuthUrl);
+                            schedulePinPoll(3000);
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            startingPin = false;
+            loading = false;
+            error = "Could not start Plex sign-in. Try again.";
+            render();
+        }
+    }
+
+    private void schedulePinPoll(long delayMs) {
+        pinHandler.removeCallbacks(pinPoller);
+        pinHandler.postDelayed(pinPoller, delayMs);
+    }
+
+    private void pollPinNow() {
+        if (!awaitingPin || pollingPin) {
+            return;
+        }
+        pollingPin = true;
+        final long id = pinId;
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    String found = null;
+                    Exception failure = null;
+                    try {
+                        found = PlexClient.pollPin(clientId, id);
+                    } catch (Exception e) {
+                        failure = e;
+                    }
+                    final String token = found;
+                    final Exception failed = failure;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            pollingPin = false;
+                            if (!awaitingPin || pinId != id) {
+                                return;
+                            }
+                            if (token != null && !token.isEmpty()) {
+                                awaitingPin = false;
+                                pinHandler.removeCallbacks(pinPoller);
+                                pinAuthUrl = "";
+                                accountToken = token;
+                                serverToken = "";
+                                serverUrl = "";
+                                serverName = "";
+                                serverLabel = "";
+                                libraries = null;
+                                prefs.edit().putString(PREF_ACCOUNT_TOKEN, token).apply();
+                                discoverServers();
+                            } else if (failed != null) {
+                                schedulePinPoll(4000);
+                            } else {
+                                schedulePinPoll(2500);
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            pollingPin = false;
+            schedulePinPoll(4000);
+        }
+    }
+
+    private void cancelSignIn() {
+        awaitingPin = false;
+        startingPin = false;
+        pollingPin = false;
+        pinHandler.removeCallbacks(pinPoller);
+        pinId = 0;
+        pinAuthUrl = "";
+        error = "";
+        render();
+    }
+
+    private void discoverServers() {
+        if (!hasAccount()) {
+            render();
+            return;
+        }
+        final int mySeq = ++seq;
+        loading = true;
+        loadingText = "Finding your Plex servers\u2026";
+        error = "";
+        selectingServer = true;
+        servers = new ArrayList<>();
+        libraries = null;
+        items.clear();
+        totalSize = 0;
+        currentShow = null;
+        episodes.clear();
+        render();
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    List<PlexClient.Server> found = null;
+                    Exception failure = null;
+                    try {
+                        found = PlexClient.getServers(clientId, accountToken);
+                    } catch (Exception e) {
+                        failure = e;
+                    }
+                    final List<PlexClient.Server> result = found;
+                    final Exception failed = failure;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (mySeq != seq) {
+                                return;
+                            }
+                            loading = false;
+                            selectingServer = true;
+                            if (failed != null || result == null) {
+                                error = "Couldn't get your Plex servers. Check your internet connection and try again.";
+                                render();
+                                return;
+                            }
+                            servers = result;
+                            if (servers.isEmpty()) {
+                                error = "No Plex Media Server was found on this Plex account. Make sure your server is signed in and available.";
+                                render();
+                            } else if (servers.size() == 1) {
+                                chooseServer(servers.get(0));
+                            } else {
+                                error = "";
+                                render();
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            loading = false;
+            error = "Couldn't get your Plex servers. Try again.";
+            render();
+        }
+    }
+
+    private void showServersAgain() {
+        if (manualMode) {
+            showManualDialog();
+            return;
+        }
+        if (!hasAccount()) {
+            signOut();
+            return;
+        }
+        discoverServers();
+    }
+
+    private void chooseServer(final PlexClient.Server server) {
+        if (server == null) {
+            return;
+        }
+        final int mySeq = ++seq;
+        loading = true;
+        loadingText = "Connecting to " + server.name + "\u2026";
+        error = "";
+        selectingServer = false;
+        render();
+
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    final PlexClient.Connected connected =
+                            PlexClient.connect(server, accountToken, clientId);
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (mySeq != seq) {
+                                return;
+                            }
+                            loading = false;
+                            if (connected == null) {
+                                selectingServer = true;
+                                error = "This Plex server is not reachable now. It may be local only. Connect this phone to your home Wi-Fi, or try again.";
+                                render();
+                                return;
+                            }
+                            if (connected.libraries.isEmpty()) {
+                                selectingServer = true;
+                                error = "Connected to \"" + server.name
+                                        + "\", but it has no movie or TV libraries.";
+                                render();
+                                return;
+                            }
+                            manualMode = false;
+                            accountToken = prefs.getString(PREF_ACCOUNT_TOKEN, accountToken);
+                            serverToken = connected.server.accessToken;
+                            serverUrl = connected.connection.uri;
+                            serverName = connected.server.name;
+                            serverLabel = connected.connection.label;
+                            serverId = connected.server.clientIdentifier;
+                            saveConnection();
+                            error = "";
+                            selectingServer = false;
+                            libraries = connected.libraries;
+                            selectedLibraryKey = libraries.get(0).key;
+                            currentShow = null;
+                            episodes.clear();
+                            searchActive = false;
+                            searchQuery = "";
+                            items.clear();
+                            totalSize = 0;
+                            loadLibraryItems(selectedLibraryKey, true);
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            loading = false;
+            selectingServer = true;
+            error = "Could not connect to that Plex server. Try again.";
+            render();
+        }
+    }
+
+    private void saveConnection() {
+        prefs.edit()
+                .putString(PREF_ACCOUNT_TOKEN, accountToken)
+                .putString(PREF_SERVER_TOKEN, serverToken)
+                .putString(PREF_SERVER_URL, serverUrl)
+                .putString(PREF_SERVER_NAME, serverName)
+                .putString(PREF_SERVER_LABEL, serverLabel)
+                .putString(PREF_SERVER_ID, serverId)
+                .putBoolean(PREF_MANUAL, manualMode)
+                .apply();
+    }
+
+    private void showManualDialog() {
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(6), dp(20), dp(4));
+
+        TextView urlLabel = tv("Server URL", 12.5f, Ui.MUTED, true);
+        box.addView(urlLabel, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        final EditText urlInput = new EditText(activity);
+        urlInput.setHint("http://192.168.1.50:32400");
+        urlInput.setHintTextColor(Ui.DIM);
+        urlInput.setTextColor(Ui.TEXT);
+        urlInput.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+        urlInput.setSingleLine(true);
+        urlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        urlInput.setBackground(Ui.rounded(12, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        urlInput.setPadding(dp(12), 0, dp(12), 0);
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(MATCH, dp(48));
+        inputParams.topMargin = dp(5);
+        box.addView(urlInput, inputParams);
+
+        TextView tokenLabel = tv("Plex token", 12.5f, Ui.MUTED, true);
+        add(box, tokenLabel, MATCH, WRAP, 0, 14, 0, 0);
+
+        final EditText tokenInput = new EditText(activity);
+        tokenInput.setHint("X-Plex-Token");
+        tokenInput.setHintTextColor(Ui.DIM);
+        tokenInput.setTextColor(Ui.TEXT);
+        tokenInput.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+        tokenInput.setSingleLine(true);
+        tokenInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        tokenInput.setBackground(Ui.rounded(12, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        tokenInput.setPadding(dp(12), 0, dp(12), 0);
+        LinearLayout.LayoutParams tokenParams = new LinearLayout.LayoutParams(MATCH, dp(48));
+        tokenParams.topMargin = dp(5);
+        box.addView(tokenInput, tokenParams);
+
+        TextView note = tv("Use your Plex server address. A local address such as http://192.168.1.50:32400 works at home only. The token stays on this phone.",
+                11.5f, Ui.DIM, false);
+        note.setLineSpacing(0, 1.15f);
+        add(box, note, MATCH, WRAP, 0, 10, 0, 0);
+
+        final AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle("Use server URL and token")
+                .setView(box)
+                .setPositiveButton("Connect", null)
+                .setNegativeButton("Cancel", null)
+                .create();
+        dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String url = PlexClient.normalizeServerUrl(urlInput.getText().toString());
+            String token = tokenInput.getText().toString().trim();
+            if (url.isEmpty() || token.isEmpty()) {
+                Toast.makeText(activity, "Enter the server URL and token.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            hideKeyboard(urlInput);
+            dialog.dismiss();
+            connectManual(url, token);
+        }));
+        dialog.show();
+    }
+
+    private void connectManual(final String url, final String token) {
+        final int mySeq = ++seq;
+        loading = true;
+        loadingText = "Connecting to your Plex server\u2026";
+        error = "";
+        selectingServer = false;
+        awaitingPin = false;
+        libraries = null;
+        items.clear();
+        totalSize = 0;
+        currentShow = null;
+        episodes.clear();
+        searchActive = false;
+        searchQuery = "";
+        render();
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    List<PlexClient.Library> found = null;
+                    Exception failure = null;
+                    try {
+                        found = PlexClient.fetchLibraries(url, token, clientId);
+                    } catch (Exception e) {
+                        failure = e;
+                    }
+                    final List<PlexClient.Library> libs = found;
+                    final Exception failed = failure;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (mySeq != seq) {
+                                return;
+                            }
+                            loading = false;
+                            if (failed != null || libs == null) {
+                                if (manualMode && !serverUrl.isEmpty()) {
+                                    error = "Could not connect to the new Plex address. Your saved server is still set.";
+                                } else {
+                                    serverToken = "";
+                                    serverUrl = "";
+                                    error = "Could not connect to Plex at that URL with that token. Check the address and token. A local-only server works only on your home Wi-Fi.";
+                                }
+                                render();
+                                return;
+                            }
+                            if (libs.isEmpty()) {
+                                serverToken = "";
+                                serverUrl = "";
+                                error = "Connected, but this Plex server has no movie or TV libraries.";
+                                render();
+                                return;
+                            }
+                            manualMode = true;
+                            accountToken = "";
+                            serverId = "";
+                            serverToken = token;
+                            serverUrl = url;
+                            serverName = "Plex Server";
+                            serverLabel = "Manual server";
+                            saveConnection();
+                            error = "";
+                            libraries = libs;
+                            selectedLibraryKey = libs.get(0).key;
+                            loadLibraryItems(selectedLibraryKey, true);
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            loading = false;
+            error = "Could not connect to that Plex server. Try again.";
+            render();
+        }
+    }
+
+    private void signOut() {
+        seq++;
+        detailSeq++;
+        pinHandler.removeCallbacks(pinPoller);
+        awaitingPin = false;
+        startingPin = false;
+        pollingPin = false;
+        loading = false;
+        selectingServer = false;
+        accountToken = "";
+        serverToken = "";
+        serverUrl = "";
+        serverName = "";
+        serverLabel = "";
+        serverId = "";
+        manualMode = false;
+        servers = new ArrayList<>();
+        libraries = null;
+        selectedLibraryKey = "";
+        items.clear();
+        totalSize = 0;
+        itemsLoading = false;
+        itemsError = "";
+        searchActive = false;
+        searchQuery = "";
+        currentShow = null;
+        episodes.clear();
+        episodesLoading = false;
+        episodesError = "";
+        overlayShowing = false;
+        detailItem = null;
+        error = "";
+        detailHost.setVisibility(View.GONE);
+        detailHost.removeAllViews();
+        mainLayout.setVisibility(View.VISIBLE);
+        prefs.edit()
+                .remove(PREF_ACCOUNT_TOKEN)
+                .remove(PREF_SERVER_TOKEN)
+                .remove(PREF_SERVER_URL)
+                .remove(PREF_SERVER_NAME)
+                .remove(PREF_SERVER_LABEL)
+                .remove(PREF_SERVER_ID)
+                .remove(PREF_MANUAL)
+                .apply();
+        render();
+    }
+
+    // ---------------------------------------------------------------------
+    // Server data loading
+    // ---------------------------------------------------------------------
+
+    private void refreshCurrent() {
+        if (serverUrl.isEmpty() || serverToken.isEmpty()) {
+            return;
+        }
+        if (currentShow != null) {
+            loadEpisodes(currentShow);
+        } else if (searchActive && !searchQuery.isEmpty()) {
+            searchPlex(searchQuery);
+        } else {
+            loadLibrariesAndItems(selectedLibraryKey);
+        }
+    }
+
+    private void loadLibrariesAndItems(final String preferredKey) {
+        if (serverUrl.isEmpty() || serverToken.isEmpty()) {
+            render();
+            return;
+        }
+        final int mySeq = ++seq;
+        loading = true;
+        loadingText = "Connecting to " + (serverName.isEmpty() ? "your Plex server" : serverName) + "\u2026";
+        error = "";
+        libraries = null;
+        items.clear();
+        totalSize = 0;
+        itemsLoading = false;
+        itemsError = "";
+        currentShow = null;
+        episodes.clear();
+        episodesLoading = false;
+        episodesError = "";
+        searchActive = false;
+        searchQuery = "";
+        render();
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    List<PlexClient.Library> found = null;
+                    Exception failure = null;
+                    try {
+                        found = PlexClient.fetchLibraries(serverUrl, serverToken, clientId);
+                    } catch (Exception e) {
+                        failure = e;
+                    }
+                    PlexClient.Connected again = null;
+                    if ((found == null || found.isEmpty()) && hasAccount()) {
+                        // The saved address may be local only. Find the server on the
+                        // Plex account again and try its remote and relay addresses.
+                        again = PlexClient.reconnect(accountToken, clientId, serverId, serverName);
+                        if (again != null) {
+                            found = again.libraries;
+                            failure = null;
+                        }
+                    }
+                    final List<PlexClient.Library> libs = found;
+                    final Exception failed = failure;
+                    final PlexClient.Connected reconnected = again;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (mySeq != seq) {
+                                return;
+                            }
+                            loading = false;
+                            if (reconnected != null) {
+                                serverToken = reconnected.server.accessToken;
+                                serverUrl = reconnected.connection.uri;
+                                serverName = reconnected.server.name;
+                                serverLabel = reconnected.connection.label;
+                                saveConnection();
+                            }
+                            if (failed != null || libs == null) {
+                                libraries = null;
+                                error = connectErrorText(failed, isLocalServer());
+                                render();
+                                return;
+                            }
+                            if (libs.isEmpty()) {
+                                libraries = null;
+                                error = "Connected, but this Plex server has no movie or TV libraries.";
+                                render();
+                                return;
+                            }
+                            error = "";
+                            libraries = libs;
+                            String key = preferredKey;
+                            if (key == null || !containsLibrary(libs, key)) {
+                                key = libs.get(0).key;
+                            }
+                            selectedLibraryKey = key;
+                            loadLibraryItems(key, true);
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            loading = false;
+            error = "Couldn't connect to your Plex server. Try again.";
+            render();
+        }
+    }
+
+    private boolean containsLibrary(List<PlexClient.Library> libs, String key) {
+        if (key == null) {
+            return false;
+        }
+        for (PlexClient.Library library : libs) {
+            if (key.equals(library.key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private String connectErrorText(Exception failure, boolean localOnly) {
+        String message = failure == null ? "" : failure.getMessage();
+        if (message != null && (message.contains("401") || message.contains("403"))) {
+            return "Plex refused the sign-in token. Sign in again or update the server token.";
+        }
+        if (localOnly) {
+            return "This Plex server is local only. Connect this phone to your home Wi-Fi, then try again.";
+        }
+        return "Could not reach your Plex server. Make sure it is online and try again.";
+    }
+
+    /** True when the saved server address is a home-network address or a local connection. */
+    private boolean isLocalServer() {
+        if (serverLabel != null && serverLabel.startsWith("Local")) {
+            return true;
+        }
+        String host = "";
+        try {
+            host = Uri.parse(PlexClient.normalizeServerUrl(serverUrl)).getHost();
+        } catch (Exception ignored) {
+            // Treated as not local below.
+        }
+        if (host == null || host.isEmpty()) {
+            return false;
+        }
+        host = host.toLowerCase(Locale.US);
+        if (host.equals("localhost") || host.endsWith(".local") || host.startsWith("127.")) {
+            return true;
+        }
+        String[] parts = host.split("\\.");
+        if (parts.length != 4) {
+            return false;
+        }
+        try {
+            int a = Integer.parseInt(parts[0]);
+            int b = Integer.parseInt(parts[1]);
+            Integer.parseInt(parts[2]);
+            Integer.parseInt(parts[3]);
+            return a == 10
+                    || (a == 192 && b == 168)
+                    || (a == 172 && b >= 16 && b <= 31)
+                    || (a == 169 && b == 254);
+        } catch (NumberFormatException e) {
+            return false;
+        }
+    }
+
+    private void loadLibraryItems(final String sectionKey, final boolean replace) {
+        if (sectionKey.isEmpty()) {
+            render();
+            return;
+        }
+        final int mySeq = ++seq;
+        final int start = replace ? 0 : items.size();
+        itemsLoading = true;
+        if (replace) {
+            items.clear();
+            totalSize = 0;
+            itemsError = "";
+        }
+        render(!replace);
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    PlexClient.Page page = null;
+                    Exception failure = null;
+                    try {
+                        page = PlexClient.fetchSectionItems(serverUrl, serverToken, clientId,
+                                sectionKey, start, PAGE_SIZE);
+                    } catch (Exception e) {
+                        failure = e;
+                    }
+                    final PlexClient.Page result = page;
+                    final Exception failed = failure;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (mySeq != seq) {
+                                return;
+                            }
+                            itemsLoading = false;
+                            if (failed != null || result == null) {
+                                if (replace) {
+                                    itemsError = "Couldn't load items from this library. Check that your Plex server is still online.";
+                                } else {
+                                    Toast.makeText(activity, "Couldn't load more items.", Toast.LENGTH_SHORT).show();
+                                }
+                                render(!replace);
+                                return;
+                            }
+                            if (replace) {
+                                items.clear();
+                            }
+                            totalSize = result.totalSize;
+                            items.addAll(result.items);
+                            render(!replace);
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            itemsLoading = false;
+            if (replace) {
+                itemsError = "Couldn't load items from this library. Try again.";
+            }
+            render(!replace);
+        }
+    }
+
+    private void loadEpisodes(final PlexClient.Item show) {
+        if (show == null) {
+            return;
+        }
+        final int mySeq = ++seq;
+        currentShow = show;
+        episodes.clear();
+        episodesLoading = true;
+        episodesError = "";
+        searchActive = false;
+        render();
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    List<PlexClient.Item> found = null;
+                    Exception failure = null;
+                    try {
+                        found = PlexClient.fetchShowEpisodes(serverUrl, serverToken, clientId,
+                                show.ratingKey);
+                    } catch (Exception e) {
+                        failure = e;
+                    }
+                    final List<PlexClient.Item> result = found;
+                    final Exception failed = failure;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (mySeq != seq) {
+                                return;
+                            }
+                            episodesLoading = false;
+                            if (failed != null || result == null) {
+                                episodesError = "Couldn't load episodes. Check that your Plex server is still online.";
+                                render();
+                                return;
+                            }
+                            episodes.clear();
+                            episodes.addAll(result);
+                            render();
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            episodesLoading = false;
+            episodesError = "Couldn't load episodes. Try again.";
+            render();
+        }
+    }
+
+    private void searchPlex(final String query) {
+        final int mySeq = ++seq;
+        searchActive = true;
+        searchQuery = query;
+        currentShow = null;
+        items.clear();
+        totalSize = 0;
+        itemsLoading = true;
+        itemsError = "";
+        render();
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    List<PlexClient.Item> found = null;
+                    Exception failure = null;
+                    try {
+                        found = PlexClient.search(serverUrl, serverToken, clientId, query);
+                    } catch (Exception e) {
+                        failure = e;
+                    }
+                    final List<PlexClient.Item> result = found;
+                    final Exception failed = failure;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (mySeq != seq) {
+                                return;
+                            }
+                            itemsLoading = false;
+                            if (failed != null || result == null) {
+                                itemsError = "Couldn't search your Plex server. Check that it is still online.";
+                                render();
+                                return;
+                            }
+                            items.clear();
+                            items.addAll(result);
+                            totalSize = result.size();
+                            render();
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            itemsLoading = false;
+            itemsError = "Couldn't search your Plex server. Try again.";
+            render();
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Rendering
+    // ---------------------------------------------------------------------
+
+    private void render() {
+        render(false);
+    }
+
+    private void render(boolean keepScroll) {
+        if (mainLayout == null || content == null) {
+            return;
+        }
+        final int oldScrollY = scroll.getScrollY();
+        content.removeAllViews();
+        boolean connected = !serverToken.isEmpty() && !serverUrl.isEmpty()
+                && libraries != null && !loading && !awaitingPin;
+        headerAction.setVisibility(connected ? View.VISIBLE : View.GONE);
+
+        if (awaitingPin) {
+            addPinPending(content);
+        } else if (loading) {
+            content.addView(buildLoadingRow(loadingText), new LinearLayout.LayoutParams(MATCH, WRAP));
+        } else if (!manualMode && accountToken.isEmpty()) {
+            addSignedOut(content);
+        } else if (!manualMode && (selectingServer || serverUrl.isEmpty())) {
+            addServerPicker(content);
+        } else if (libraries == null) {
+            if (error.isEmpty()) {
+                content.addView(buildLoadingRow("Connecting to your Plex server\u2026"),
+                        new LinearLayout.LayoutParams(MATCH, WRAP));
+            } else {
+                addConnectError(content);
+            }
+        } else {
+            addLibraryScreen(content);
+        }
+
+        final boolean keep = keepScroll;
+        scroll.post(() -> scroll.scrollTo(0, keep ? oldScrollY : 0));
+    }
+
+    private void addSignedOut(LinearLayout parent) {
+        if (!error.isEmpty()) {
+            add(parent, banner(error, Ui.RED), MATCH, WRAP, 0, 10, 0, 0);
+        }
+
+        LinearLayout card = cardBox();
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        TextView eyebrow = tv("PLEX", 11, Ui.ACCENT, true);
+        eyebrow.setLetterSpacing(0.14f);
+        card.addView(eyebrow, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView title = tv("Your Plex library, in one place", 21, Ui.TEXT, true);
+        add(card, title, MATCH, WRAP, 0, 6, 0, 0);
+
+        TextView body = tv("Sign in with your Plex account. Field of Streams finds your Plex Media Server, shows your libraries, and plays your movies and shows here.",
+                13.5f, Ui.MUTED, false);
+        body.setLineSpacing(0, 1.15f);
+        add(card, body, MATCH, WRAP, 0, 8, 0, 0);
+
+        addBullet(card, "Browse your movie and TV libraries.");
+        addBullet(card, "Search your Plex server.");
+        addBullet(card, "Play direct-play videos inside the app.");
+
+        TextView note = tv("Plex sign-in happens on plex.tv. Field of Streams never sees your Plex password. Your Plex token stays on this phone.",
+                11.5f, Ui.DIM, false);
+        note.setLineSpacing(0, 1.15f);
+        add(card, note, MATCH, WRAP, 0, 12, 0, 0);
+        add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
+
+        TextView signIn = pillButton("Sign in with Plex", true);
+        signIn.setOnClickListener(v -> startPlexSignIn());
+        add(parent, signIn, MATCH, dp(48), 0, 14, 0, 0);
+
+        TextView manual = pillButton("Use server URL and token", false);
+        manual.setOnClickListener(v -> showManualDialog());
+        add(parent, manual, MATCH, dp(44), 0, 9, 0, 0);
+
+        TextView footer = tv("Plex is a trademark of Plex, Inc. Field of Streams is not affiliated with Plex.",
+                11, Ui.DIM, false);
+        footer.setGravity(Gravity.CENTER);
+        footer.setLineSpacing(0, 1.18f);
+        add(parent, footer, MATCH, WRAP, 0, 18, 0, 0);
+    }
+
+    private void addBullet(LinearLayout parent, String text) {
+        TextView bullet = tv("\u2022  " + text, 13, Ui.MUTED, false);
+        bullet.setLineSpacing(0, 1.12f);
+        add(parent, bullet, MATCH, WRAP, 0, 6, 0, 0);
+    }
+
+    private void addPinPending(LinearLayout parent) {
+        LinearLayout card = cardBox();
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        TextView eyebrow = tv("PLEX SIGN-IN", 11, Ui.ACCENT, true);
+        eyebrow.setLetterSpacing(0.14f);
+        card.addView(eyebrow, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView title = tv("Approve sign-in in your browser", 20, Ui.TEXT, true);
+        add(card, title, MATCH, WRAP, 0, 6, 0, 0);
+
+        TextView body = tv("A Plex sign-in page should open in your browser. Approve Field of Streams there. This screen updates when you finish.",
+                13.5f, Ui.MUTED, false);
+        body.setLineSpacing(0, 1.15f);
+        add(card, body, MATCH, WRAP, 0, 8, 0, 0);
+
+        LinearLayout waiting = new LinearLayout(activity);
+        waiting.setOrientation(LinearLayout.HORIZONTAL);
+        waiting.setGravity(Gravity.CENTER_VERTICAL);
+        ProgressBar progress = new ProgressBar(activity);
+        progress.setIndeterminate(true);
+        if (progress.getIndeterminateDrawable() != null) {
+            progress.getIndeterminateDrawable().setColorFilter(Ui.ACCENT, PorterDuff.Mode.SRC_IN);
+        }
+        waiting.addView(progress, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView waitingText = tv("Waiting for approval\u2026", 13, Ui.ACCENT, true);
+        LinearLayout.LayoutParams waitingParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+        waitingParams.leftMargin = dp(10);
+        waiting.addView(waitingText, waitingParams);
+        add(card, waiting, MATCH, WRAP, 0, 14, 0, 0);
+
+        TextView note = tv("Sign-in happens on plex.tv. Field of Streams never sees your Plex password.",
+                11.5f, Ui.DIM, false);
+        note.setLineSpacing(0, 1.15f);
+        add(card, note, MATCH, WRAP, 0, 12, 0, 0);
+        add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
+
+        TextView open = pillButton("Open Plex sign-in", true);
+        open.setOnClickListener(v -> openExternal(pinAuthUrl));
+        add(parent, open, MATCH, dp(48), 0, 14, 0, 0);
+
+        LinearLayout buttons = new LinearLayout(activity);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        TextView check = pillButton("Check now", false);
+        check.setOnClickListener(v -> pollPinNow());
+        buttons.addView(check, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        TextView cancel = pillButton("Cancel", false);
+        cancel.setOnClickListener(v -> cancelSignIn());
+        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        cancelParams.leftMargin = dp(8);
+        buttons.addView(cancel, cancelParams);
+        add(parent, buttons, MATCH, WRAP, 0, 9, 0, 0);
+    }
+
+    private void addServerPicker(LinearLayout parent) {
+        if (!error.isEmpty()) {
+            add(parent, banner(error, Ui.RED), MATCH, WRAP, 0, 10, 0, 0);
+        }
+        if (servers.isEmpty()) {
+            LinearLayout card = messageCard("No Plex servers found",
+                    "Make sure your Plex Media Server is signed in and online, then refresh. You can also enter a server URL and token directly.",
+                    "Find servers again", () -> discoverServers());
+            add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
+        } else {
+            TextView title = tv("Choose your Plex server", 20, Ui.TEXT, true);
+            add(parent, title, MATCH, WRAP, 0, 14, 0, 0);
+            TextView body = tv("Pick the server that holds your movies and shows.", 13, Ui.MUTED, false);
+            add(parent, body, MATCH, WRAP, 0, 4, 0, 0);
+
+            for (final PlexClient.Server server : servers) {
+                LinearLayout card = new LinearLayout(activity);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setBackground(Ui.ripple(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+                card.setPadding(dp(14), dp(12), dp(14), dp(12));
+                card.setClickable(true);
+                card.setFocusable(true);
+                card.setOnClickListener(v -> chooseServer(server));
+
+                card.addView(tv(server.name, 15.5f, Ui.TEXT, true),
+                        new LinearLayout.LayoutParams(MATCH, WRAP));
+                int count = server.connections.size();
+                String sub = (server.owned ? "Owned by you" : "Shared with you") + " \u00B7 "
+                        + count + (count == 1 ? " connection" : " connections");
+                TextView subView = tv(sub, 11.5f, Ui.MUTED, false);
+                add(card, subView, MATCH, WRAP, 0, 4, 0, 0);
+                add(parent, card, MATCH, WRAP, 0, 10, 0, 0);
+            }
+        }
+
+        if (!servers.isEmpty()) {
+            LinearLayout buttons = new LinearLayout(activity);
+            buttons.setOrientation(LinearLayout.HORIZONTAL);
+            TextView refresh = pillButton("Refresh servers", false);
+            refresh.setOnClickListener(v -> discoverServers());
+            buttons.addView(refresh, new LinearLayout.LayoutParams(0, dp(42), 1f));
+            TextView out = pillButton("Sign out", false);
+            out.setOnClickListener(v -> signOut());
+            LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            outParams.leftMargin = dp(8);
+            buttons.addView(out, outParams);
+            add(parent, buttons, MATCH, WRAP, 0, 14, 0, 0);
+        } else {
+            TextView out = pillButton("Sign out", false);
+            out.setOnClickListener(v -> signOut());
+            add(parent, out, MATCH, dp(42), 0, 9, 0, 0);
+        }
+
+        TextView manual = pillButton("Use server URL and token", false);
+        manual.setOnClickListener(v -> showManualDialog());
+        add(parent, manual, MATCH, dp(42), 0, 9, 0, 0);
+    }
+
+    private void addConnectError(LinearLayout parent) {
+        LinearLayout card = messageCard("Could not load your Plex server",
+                error.isEmpty() ? "Make sure your Plex server is online and this phone is on the same network." : error,
+                "Try again", () -> loadLibrariesAndItems(selectedLibraryKey));
+        add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
+
+        LinearLayout buttons = new LinearLayout(activity);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        TextView change = pillButton("Change server", false);
+        change.setOnClickListener(v -> discoverServers());
+        buttons.addView(change, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        TextView out = pillButton("Sign out", false);
+        out.setOnClickListener(v -> signOut());
+        LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        outParams.leftMargin = dp(8);
+        buttons.addView(out, outParams);
+        add(parent, buttons, MATCH, WRAP, 0, 9, 0, 0);
+
+        TextView manual = pillButton("Use server URL and token", false);
+        manual.setOnClickListener(v -> showManualDialog());
+        add(parent, manual, MATCH, dp(42), 0, 9, 0, 0);
+    }
+
+    private void addLibraryScreen(LinearLayout parent) {
+        addServerCard(parent);
+
+        if (currentShow != null) {
+            addShowSection(parent);
+            return;
+        }
+
+        addSearchRow(parent);
+        addLibraryChips(parent);
+
+        if (searchActive) {
+            addSearchSummary(parent);
+            if (itemsLoading) {
+                parent.addView(buildLoadingRow("Searching your Plex server\u2026"),
+                        marginParams(12));
+            } else if (!itemsError.isEmpty()) {
+                add(parent, messageCard("Plex search failed", itemsError, "Try again",
+                        () -> searchPlex(searchQuery)), MATCH, WRAP, 0, 12, 0, 0);
+            } else if (items.isEmpty()) {
+                add(parent, messageCard("No Plex matches",
+                        "No movies, shows, or episodes on your Plex server match \u201C" + searchQuery + "\u201D.",
+                        "Clear search", () -> clearSearch()), MATCH, WRAP, 0, 12, 0, 0);
+            } else {
+                addSearchList(parent, items);
+            }
+            return;
+        }
+
+        if (itemsLoading && items.isEmpty()) {
+            parent.addView(buildLoadingRow("Loading items from this library\u2026"), marginParams(12));
+            return;
+        }
+        if (!itemsError.isEmpty() && items.isEmpty()) {
+            add(parent, messageCard("Couldn't load this library", itemsError, "Try again",
+                    () -> loadLibraryItems(selectedLibraryKey, true)), MATCH, WRAP, 0, 12, 0, 0);
+            return;
+        }
+        if (items.isEmpty()) {
+            add(parent, messageCard("This library is empty",
+                    "No movies or shows were found in this Plex library.", null, null),
+                    MATCH, WRAP, 0, 12, 0, 0);
+            return;
+        }
+
+        TextView count = tv("Showing " + items.size()
+                        + (totalSize > items.size() ? " of " + totalSize : "") + " items",
+                11.5f, Ui.DIM, false);
+        add(parent, count, MATCH, WRAP, 2, 12, 0, 0);
+        addPosterGrid(parent, items);
+
+        if (items.size() < totalSize) {
+            TextView more = pillButton(itemsLoading ? "Loading\u2026" : "Load more", false);
+            more.setEnabled(!itemsLoading);
+            more.setOnClickListener(v -> loadLibraryItems(selectedLibraryKey, false));
+            add(parent, more, MATCH, dp(44), 0, 14, 0, 0);
+        }
+    }
+
+    private void addServerCard(LinearLayout parent) {
+        LinearLayout card = cardBox();
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+
+        LinearLayout top = new LinearLayout(activity);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(activity);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(Ui.GREEN);
+        dot.setBackground(dotBg);
+        top.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+
+        TextView name = tv(serverName.isEmpty() ? "Plex server" : serverName, 15, Ui.TEXT, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        nameParams.leftMargin = dp(8);
+        top.addView(name, nameParams);
+
+        TextView change = pillButton("Change", false);
+        change.setOnClickListener(v -> showServersAgain());
+        top.addView(change, new LinearLayout.LayoutParams(WRAP, dp(30)));
+        card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        LinearLayout bottom = new LinearLayout(activity);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        String status = serverLabel.isEmpty() ? "Connected" : serverLabel + " \u00B7 Connected";
+        TextView label = tv(status, 11.5f, Ui.MUTED, false);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        bottom.addView(label, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+        TextView out = tv("Sign out", 11.5f, Ui.DIM, true);
+        out.setPadding(dp(8), dp(5), dp(8), dp(5));
+        out.setBackground(Ui.ripple(Ui.rounded(10, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+        out.setOnClickListener(v -> signOut());
+        bottom.addView(out, new LinearLayout.LayoutParams(WRAP, WRAP));
+        add(card, bottom, MATCH, WRAP, 0, 6, 0, 0);
+        add(parent, card, MATCH, WRAP, 0, 10, 0, 0);
+    }
+
+    private void addSearchRow(LinearLayout parent) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        final EditText input = new EditText(activity);
+        input.setHint("Search your Plex");
+        input.setHintTextColor(Ui.DIM);
+        input.setTextColor(Ui.TEXT);
+        input.setText(searchQuery);
+        input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        input.setBackground(Ui.rounded(14, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        input.setPadding(dp(12), 0, dp(10), 0);
+        input.setContentDescription("Search your Plex");
+        input.setOnEditorActionListener((view, actionId, event) -> {
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                runSearchFromInput(input);
+                return true;
+            }
+            return false;
+        });
+        row.addView(input, new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+        TextView search = pillButton("Search", true);
+        search.setOnClickListener(v -> runSearchFromInput(input));
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(WRAP, dp(48));
+        searchParams.leftMargin = dp(8);
+        row.addView(search, searchParams);
+        add(parent, row, MATCH, WRAP, 0, 12, 0, 0);
+    }
+
+    private void runSearchFromInput(EditText input) {
+        String query = input.getText() == null ? "" : input.getText().toString().trim();
+        hideKeyboard(input);
+        if (query.length() > 100) {
+            query = query.substring(0, 100).trim();
+        }
+        if (query.isEmpty()) {
+            clearSearch();
+            return;
+        }
+        currentShow = null;
+        searchPlex(query);
+    }
+
+    private void clearSearch() {
+        searchActive = false;
+        searchQuery = "";
+        itemsError = "";
+        currentShow = null;
+        if (!selectedLibraryKey.isEmpty()) {
+            loadLibraryItems(selectedLibraryKey, true);
+        } else {
+            render();
+        }
+    }
+
+    private void addLibraryChips(LinearLayout parent) {
+        if (libraries == null || libraries.isEmpty()) {
+            return;
+        }
+        HorizontalScrollView scroller = new HorizontalScrollView(activity);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(12), 0, dp(2));
+
+        for (final PlexClient.Library library : libraries) {
+            boolean selected = library.key.equals(selectedLibraryKey) && !searchActive;
+            TextView chip = tv(library.title, 13, selected ? Ui.ON_ACCENT : Ui.MUTED, true);
+            chip.setSingleLine(true);
+            chip.setGravity(Gravity.CENTER);
+            chip.setPadding(dp(15), dp(8), dp(15), dp(8));
+            chip.setBackground(selected
+                    ? Ui.rounded(18, Ui.ACCENT, 0, 0)
+                    : Ui.ripple(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+            chip.setOnClickListener(v -> {
+                if (!library.key.equals(selectedLibraryKey) || searchActive || currentShow != null) {
+                    selectedLibraryKey = library.key;
+                    searchActive = false;
+                    searchQuery = "";
+                    currentShow = null;
+                    episodes.clear();
+                    loadLibraryItems(library.key, true);
+                }
+            });
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+            chipParams.rightMargin = dp(8);
+            row.addView(chip, chipParams);
+        }
+        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
+        parent.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    private void addSearchSummary(LinearLayout parent) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        add(parent, row, MATCH, WRAP, 0, 12, 0, 0);
+
+        TextView label = tv("Plex results for \u201C" + searchQuery + "\u201D", 12.5f, Ui.MUTED, false);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        row.addView(label, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+        TextView clear = pillButton("Clear", false);
+        clear.setOnClickListener(v -> clearSearch());
+        row.addView(clear, new LinearLayout.LayoutParams(WRAP, dp(30)));
+    }
+
+    private void addPosterGrid(LinearLayout parent, List<PlexClient.Item> list) {
+        LinearLayout row = null;
+        for (int i = 0; i < list.size(); i++) {
+            int column = i % 3;
+            if (column == 0) {
+                row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(MATCH, WRAP);
+                rowParams.topMargin = dp(8);
+                parent.addView(row, rowParams);
+            }
+            LinearLayout.LayoutParams cellParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+            if (column != 0) {
+                cellParams.leftMargin = dp(7);
+            }
+            row.addView(buildPosterCell(list.get(i)), cellParams);
+        }
+        if (row != null) {
+            int remainder = list.size() % 3;
+            for (int i = remainder; i != 0 && i < 3; i++) {
+                View spacer = new View(activity);
+                LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(0, 1, 1f);
+                spacerParams.leftMargin = dp(7);
+                row.addView(spacer, spacerParams);
+            }
+        }
+    }
+
+    private LinearLayout buildPosterCell(final PlexClient.Item item) {
+        LinearLayout cell = new LinearLayout(activity);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(dp(3), dp(3), dp(3), dp(5));
+        cell.setBackground(Ui.ripple(Ui.rounded(14, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+        cell.setClickable(true);
+        cell.setFocusable(true);
+        cell.setOnClickListener(v -> onItemTap(item));
+
+        cell.addView(imageBox(item), new LinearLayout.LayoutParams(MATCH, dp(156)));
+        TextView title = tv(item.title, 12.5f, Ui.TEXT, true);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        title.setLineSpacing(0, 1.05f);
+        add(cell, title, MATCH, WRAP, 0, 6, 0, 0);
+
+        TextView meta = tv(itemMeta(item), 11, Ui.MUTED, false);
+        add(cell, meta, MATCH, WRAP, 0, 2, 0, 0);
+        return cell;
+    }
+
+    private FrameLayout imageBox(PlexClient.Item item) {
+        FrameLayout box = new FrameLayout(activity);
+        String name = item.title.isEmpty() ? item.showTitle : item.title;
+        int color = POSTER_COLORS[(name.hashCode() & 0x7fffffff) % POSTER_COLORS.length];
+        box.setBackground(Ui.rounded(11, color, 0, 0));
+        box.setClipToOutline(true);
+
+        TextView placeholder = tv(initials(name), 17, 0x99FFFFFF, true);
+        placeholder.setGravity(Gravity.CENTER);
+        placeholder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(placeholder, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        ImageView image = new ImageView(activity);
+        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(image, new FrameLayout.LayoutParams(MATCH, MATCH));
+        String url = PlexClient.imageUrl(serverUrl, item.thumb);
+        images.load(url, serverToken, image);
+        return box;
+    }
+
+    private void onItemTap(PlexClient.Item item) {
+        if (item.isShow()) {
+            loadEpisodes(item);
+        } else {
+            openMovieDetail(item);
+        }
+    }
+
+    private void addSearchList(LinearLayout parent, List<PlexClient.Item> list) {
+        for (final PlexClient.Item item : list) {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setBackground(Ui.ripple(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+            row.setPadding(dp(10), dp(10), dp(10), dp(10));
+            row.setClickable(true);
+            row.setFocusable(true);
+            row.setOnClickListener(v -> onItemTap(item));
+
+            row.addView(imageBox(item), new LinearLayout.LayoutParams(dp(64), dp(88)));
+
+            LinearLayout column = new LinearLayout(activity);
+            column.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+            columnParams.leftMargin = dp(12);
+            row.addView(column, columnParams);
+
+            TextView title = tv(item.title, 14.5f, Ui.TEXT, true);
+            title.setMaxLines(2);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            column.addView(title, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+            TextView meta = tv(itemMeta(item), 11.5f, Ui.MUTED, false);
+            add(column, meta, MATCH, WRAP, 0, 3, 0, 0);
+
+            String summary = cleanSummary(item.summary);
+            if (!summary.isEmpty()) {
+                TextView overview = tv(summary, 12, Ui.MUTED, false);
+                overview.setMaxLines(2);
+                overview.setEllipsize(TextUtils.TruncateAt.END);
+                overview.setLineSpacing(0, 1.12f);
+                add(column, overview, MATCH, WRAP, 0, 5, 0, 0);
+            }
+
+            if (item.isEpisode()) {
+                TextView play = pillButton("Play", true);
+                play.setOnClickListener(v -> playItem(item));
+                LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+                playParams.leftMargin = dp(8);
+                row.addView(play, playParams);
+            }
+            add(parent, row, MATCH, WRAP, 0, 9, 0, 0);
+        }
+    }
+
+    private void addShowSection(LinearLayout parent) {
+        final PlexClient.Item show = currentShow;
+        if (show == null) {
+            return;
+        }
+        TextView back = pillButton("\u2190  Back", false);
+        back.setOnClickListener(v -> {
+            currentShow = null;
+            episodesLoading = false;
+            episodesError = "";
+            episodes.clear();
+            render();
+        });
+        add(parent, back, WRAP, dp(38), 0, 12, 0, 0);
+
+        TextView heading = tv(show.title, 21, Ui.TEXT, true);
+        add(parent, heading, MATCH, WRAP, 0, 12, 0, 0);
+
+        String metaText = show.year.isEmpty() ? "Episodes" : show.year + " \u00B7 Episodes";
+        add(parent, tv(metaText, 12, Ui.MUTED, false), MATCH, WRAP, 0, 4, 0, 0);
+
+        if (episodesLoading) {
+            parent.addView(buildLoadingRow("Loading episodes\u2026"), marginParams(14));
+            return;
+        }
+        if (!episodesError.isEmpty()) {
+            add(parent, messageCard("Couldn't load episodes", episodesError, "Try again",
+                    () -> loadEpisodes(show)), MATCH, WRAP, 0, 14, 0, 0);
+            return;
+        }
+        if (episodes.isEmpty()) {
+            add(parent, messageCard("No episodes found",
+                    "This show has no playable episodes on your Plex server.", null, null),
+                    MATCH, WRAP, 0, 14, 0, 0);
+            return;
+        }
+        for (final PlexClient.Item episode : episodes) {
+            add(parent, buildEpisodeCard(episode), MATCH, WRAP, 0, 9, 0, 0);
+        }
+    }
+
+    private LinearLayout buildEpisodeCard(final PlexClient.Item episode) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(Ui.ripple(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        card.setPadding(dp(10), dp(10), dp(10), dp(10));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> playItem(episode));
+
+        card.addView(imageBox(episode), new LinearLayout.LayoutParams(dp(104), dp(62)));
+
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        columnParams.leftMargin = dp(11);
+        card.addView(column, columnParams);
+
+        String code = episode.episodeCode();
+        String titleText = code.isEmpty()
+                ? (episode.title.isEmpty() ? "Episode" : episode.title)
+                : (episode.title.isEmpty() ? code : code + " \u00B7 " + episode.title);
+        TextView title = tv(titleText, 14, Ui.TEXT, true);
+        title.setMaxLines(2);
+        title.setEllipsize(TextUtils.TruncateAt.END);
+        column.addView(title, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        String meta = episode.durationMs > 0 ? formatDuration(episode.durationMs) : "Episode";
+        add(column, tv(meta, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 2, 0, 0);
+
+        String summary = cleanSummary(episode.summary);
+        if (!summary.isEmpty()) {
+            TextView overview = tv(summary, 11.5f, Ui.MUTED, false);
+            overview.setMaxLines(2);
+            overview.setEllipsize(TextUtils.TruncateAt.END);
+            overview.setLineSpacing(0, 1.1f);
+            add(column, overview, MATCH, WRAP, 0, 4, 0, 0);
+        }
+
+        TextView play = pillButton("Play", true);
+        play.setOnClickListener(v -> playItem(episode));
+        LinearLayout.LayoutParams playParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+        playParams.leftMargin = dp(8);
+        card.addView(play, playParams);
+        return card;
+    }
+
+    private String itemMeta(PlexClient.Item item) {
+        if (item.isShow()) {
+            return item.year.isEmpty() ? "TV show" : item.year + " \u00B7 TV show";
+        }
+        if (item.isEpisode()) {
+            String code = item.episodeCode();
+            String show = item.showTitle;
+            if (!code.isEmpty() && !show.isEmpty()) {
+                return code + " \u00B7 " + show;
+            }
+            return !show.isEmpty() ? show : "Episode";
+        }
+        return item.year.isEmpty() ? "Movie" : item.year + " \u00B7 Movie";
+    }
+
+    private static String cleanSummary(String summary) {
+        if (summary == null) {
+            return "";
+        }
+        return summary.replaceAll("<[^>]*>", " ").replaceAll("\\s+", " ").trim();
+    }
+
+    private static String formatDuration(long millis) {
+        long minutes = Math.max(1, Math.round(millis / 60000.0));
+        if (minutes < 60) {
+            return minutes + "m";
+        }
+        long hours = minutes / 60;
+        long rest = minutes % 60;
+        return rest == 0 ? hours + "h" : hours + "h " + rest + "m";
+    }
+
+    // ---------------------------------------------------------------------
+    // Plex item details and playback
+    // ---------------------------------------------------------------------
+
+    private void openMovieDetail(final PlexClient.Item item) {
+        overlayShowing = true;
+        detailSeq++;
+        detailItem = item;
+        final int myDetail = detailSeq;
+        buildDetailOverlay(true);
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    PlexClient.Item full = null;
+                    try {
+                        full = PlexClient.fetchItem(serverUrl, serverToken, clientId, item.ratingKey);
+                    } catch (Exception ignored) {
+                        // Fall back to the list item below.
+                    }
+                    final PlexClient.Item result = full != null ? full : item;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!overlayShowing || myDetail != detailSeq) {
+                                return;
+                            }
+                            detailItem = result;
+                            buildDetailOverlay(false);
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            buildDetailOverlay(false);
+        }
+    }
+
+    private void closeOverlay() {
+        overlayShowing = false;
+        detailSeq++;
+        detailHost.setVisibility(View.GONE);
+        detailHost.removeAllViews();
+        mainLayout.setVisibility(View.VISIBLE);
+    }
+
+    private void buildDetailOverlay(boolean loadingDetails) {
+        detailHost.removeAllViews();
+        mainLayout.setVisibility(View.INVISIBLE);
+        detailHost.setVisibility(View.VISIBLE);
+        detailHost.bringToFront();
+
+        LinearLayout wrapper = new LinearLayout(activity);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.setBackgroundColor(Ui.BG);
+
+        LinearLayout topBar = new LinearLayout(activity);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(12), dp(6), dp(18), dp(4));
+
+        TextView back = tv("\u2190  Back", 14, Ui.ACCENT, true);
+        back.setGravity(Gravity.CENTER);
+        back.setPadding(dp(8), 0, dp(12), 0);
+        back.setBackground(Ui.ripple(Ui.rounded(14, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+        back.setOnClickListener(v -> closeOverlay());
+        topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(44)));
+
+        View spacer = new View(activity);
+        topBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView topLabel = tv("PLEX ITEM", 10, Ui.DIM, true);
+        topLabel.setLetterSpacing(0.12f);
+        topBar.addView(topLabel, new LinearLayout.LayoutParams(WRAP, WRAP));
+        wrapper.addView(topBar, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        ScrollView detailScroll = new ScrollView(activity);
+        detailScroll.setFillViewport(true);
+        detailScroll.setVerticalScrollBarEnabled(false);
+        LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(20), dp(6), dp(20), dp(28));
+        detailScroll.addView(body, new FrameLayout.LayoutParams(MATCH, WRAP));
+        wrapper.addView(detailScroll, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+        if (loadingDetails || detailItem == null) {
+            body.addView(buildLoadingRow("Loading details\u2026"), new LinearLayout.LayoutParams(MATCH, WRAP));
+            detailHost.addView(wrapper, new FrameLayout.LayoutParams(MATCH, MATCH));
+            return;
+        }
+
+        final PlexClient.Item item = detailItem;
+        LinearLayout top = new LinearLayout(activity);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+
+        FrameLayout poster = imageBox(item);
+        top.addView(poster, new LinearLayout.LayoutParams(dp(116), dp(174)));
+
+        LinearLayout info = new LinearLayout(activity);
+        info.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        infoParams.leftMargin = dp(14);
+        top.addView(info, infoParams);
+
+        TextView eyebrow = tv(item.isEpisode() ? "EPISODE" : item.isShow() ? "TV SHOW" : "MOVIE",
+                11, Ui.ACCENT, true);
+        eyebrow.setLetterSpacing(0.14f);
+        info.addView(eyebrow, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView title = tv(item.title, 23, Ui.TEXT, true);
+        title.setLineSpacing(0, 1.05f);
+        add(info, title, MATCH, WRAP, 0, 4, 0, 0);
+
+        StringBuilder metaBuilder = new StringBuilder();
+        if (item.isEpisode() && !item.showTitle.isEmpty()) {
+            metaBuilder.append(item.showTitle);
+            String code = item.episodeCode();
+            if (!code.isEmpty()) {
+                metaBuilder.append(" \u00B7 ").append(code);
+            }
+        } else if (!item.year.isEmpty()) {
+            metaBuilder.append(item.year).append(" \u00B7 ");
+            metaBuilder.append(item.isShow() ? "TV show" : "Movie");
+        }
+        if (item.durationMs > 0) {
+            if (metaBuilder.length() > 0) {
+                metaBuilder.append(" \u00B7 ");
+            }
+            metaBuilder.append(formatDuration(item.durationMs));
+        }
+        if (metaBuilder.length() > 0) {
+            TextView meta = tv(metaBuilder.toString(), 12.5f, Ui.MUTED, false);
+            meta.setLineSpacing(0, 1.12f);
+            add(info, meta, MATCH, WRAP, 0, 6, 0, 0);
+        }
+
+        String serverLine = "From " + (serverName.isEmpty() ? "your Plex server" : serverName)
+                + (serverLabel.isEmpty() ? "" : " \u00B7 " + serverLabel);
+        TextView serverView = tv(serverLine, 11.5f, Ui.DIM, false);
+        add(info, serverView, MATCH, WRAP, 0, 8, 0, 0);
+        body.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        String summary = cleanSummary(item.summary);
+        if (!summary.isEmpty()) {
+            TextView overview = tv(summary, 14.5f, Ui.MUTED, false);
+            overview.setLineSpacing(0, 1.2f);
+            add(body, overview, MATCH, WRAP, 0, 16, 0, 0);
+        }
+
+        View divider = new View(activity);
+        divider.setBackgroundColor(Ui.OUTLINE);
+        add(body, divider, MATCH, dp(1), 0, 18, 0, 0);
+
+        if (firstPart(item) != null) {
+            TextView playNow = pillButton("Play", true);
+            playNow.setOnClickListener(v -> playItem(item));
+            add(body, playNow, MATCH, dp(48), 0, 18, 0, 0);
+        } else {
+            LinearLayout notice = banner("No direct-play file was found for this item. Open it in Plex instead.", Ui.ACCENT);
+            add(body, notice, MATCH, WRAP, 0, 18, 0, 0);
+        }
+
+        TextView openPlex = pillButton("Open in Plex", false);
+        openPlex.setOnClickListener(v -> openPlexApp());
+        add(body, openPlex, MATCH, dp(44), 0, 9, 0, 0);
+
+        TextView note = tv("Plays directly from your Plex server. Direct play needs a video and audio format this phone can decode. If it cannot play, open the item in Plex.",
+                11.5f, Ui.DIM, false);
+        note.setLineSpacing(0, 1.18f);
+        add(body, note, MATCH, WRAP, 0, 12, 0, 0);
+
+        detailHost.addView(wrapper, new FrameLayout.LayoutParams(MATCH, MATCH));
+    }
+
+    private PlexClient.Part firstPart(PlexClient.Item item) {
+        if (item == null) {
+            return null;
+        }
+        for (PlexClient.Part part : item.parts) {
+            if (part.key != null && !part.key.isEmpty()) {
+                return part;
+            }
+        }
+        return null;
+    }
+
+    private void playItem(final PlexClient.Item item) {
+        if (item == null) {
+            return;
+        }
+        PlexClient.Part part = firstPart(item);
+        if (part != null) {
+            launchPlayer(item, part);
+            return;
+        }
+        Toast.makeText(activity, "Loading video\u2026", Toast.LENGTH_SHORT).show();
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    PlexClient.Item full = null;
+                    try {
+                        full = PlexClient.fetchItem(serverUrl, serverToken, clientId, item.ratingKey);
+                    } catch (Exception ignored) {
+                        // Reported below.
+                    }
+                    final PlexClient.Item result = full;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (result == null || firstPart(result) == null) {
+                                Toast.makeText(activity,
+                                        "No playable file was found for this item. Open it in Plex instead.",
+                                        Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            launchPlayer(result, firstPart(result));
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            Toast.makeText(activity, "Could not load this video.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void launchPlayer(PlexClient.Item item, PlexClient.Part part) {
+        String url = PlexClient.playUrl(serverUrl, part);
+        if (url.isEmpty()) {
+            Toast.makeText(activity, "No playable file was found for this item.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String subtitle;
+        if (item.isEpisode()) {
+            String code = item.episodeCode();
+            subtitle = item.durationMs > 0
+                    ? (code.isEmpty() ? formatDuration(item.durationMs)
+                    : code + " \u00B7 " + formatDuration(item.durationMs))
+                    : code;
+        } else {
+            StringBuilder builder = new StringBuilder();
+            if (!item.year.isEmpty()) {
+                builder.append(item.year);
+            }
+            if (item.durationMs > 0) {
+                if (builder.length() > 0) {
+                    builder.append(" \u00B7 ");
+                }
+                builder.append(formatDuration(item.durationMs));
+            }
+            subtitle = builder.toString();
+        }
+        if (serverName != null && !serverName.isEmpty()) {
+            subtitle = subtitle.isEmpty() ? serverName : subtitle + " \u00B7 " + serverName;
+        }
+        PlayerActivity.launch(activity, item.playableTitle(), subtitle, url, serverToken);
+    }
+
+    private void openPlexApp() {
+        try {
+            Intent launch = activity.getPackageManager().getLaunchIntentForPackage("com.plexapp.android");
+            if (launch != null) {
+                activity.startActivity(launch);
+                return;
+            }
+        } catch (Exception ignored) {
+            // Fall through to the store page.
+        }
+        openExternal("https://play.google.com/store/apps/details?id=com.plexapp.android");
+    }
+
+    // ---------------------------------------------------------------------
+    // Small UI helpers
+    // ---------------------------------------------------------------------
+
+    private void openExternal(String url) {
+        if (url == null || url.isEmpty()) {
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            activity.startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(activity, "Could not open the browser.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private LinearLayout cardBox() {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        return card;
+    }
+
+    private LinearLayout messageCard(String titleText, String bodyText, String actionLabel,
+                                     final Runnable action) {
+        LinearLayout card = cardBox();
+        card.addView(tv(titleText, 16, Ui.TEXT, true), new LinearLayout.LayoutParams(MATCH, WRAP));
+        TextView body = tv(bodyText, 13, Ui.MUTED, false);
+        body.setLineSpacing(0, 1.15f);
+        add(card, body, MATCH, WRAP, 0, 6, 0, 0);
+        if (actionLabel != null && action != null) {
+            TextView button = pillButton(actionLabel, true);
+            button.setOnClickListener(v -> action.run());
+            add(card, button, WRAP, dp(40), 0, 14, 0, 0);
+        }
+        return card;
+    }
+
+    private LinearLayout banner(String message, int color) {
+        LinearLayout box = new LinearLayout(activity);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(Ui.rounded(13, Ui.withAlpha(color, 0.10f), 1, Ui.withAlpha(color, 0.38f)));
+        box.setPadding(dp(13), dp(11), dp(13), dp(11));
+        TextView text = tv(message, 12.5f, color == Ui.RED ? 0xFFFFB3B3 : 0xFFFFD896, false);
+        text.setLineSpacing(0, 1.15f);
+        box.addView(text, new LinearLayout.LayoutParams(MATCH, WRAP));
+        return box;
+    }
+
+    private LinearLayout buildLoadingRow(String message) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(20), 0, dp(20));
+
+        ProgressBar progress = new ProgressBar(activity);
+        progress.setIndeterminate(true);
+        if (progress.getIndeterminateDrawable() != null) {
+            progress.getIndeterminateDrawable().setColorFilter(Ui.ACCENT, PorterDuff.Mode.SRC_IN);
+        }
+        row.addView(progress, new LinearLayout.LayoutParams(dp(24), dp(24)));
+
+        TextView text = tv(message, 13.5f, Ui.MUTED, false);
+        LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+        textParams.leftMargin = dp(12);
+        row.addView(text, textParams);
+        return row;
+    }
+
+    private LinearLayout.LayoutParams marginParams(int topDp) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, WRAP);
+        params.topMargin = dp(topDp);
+        return params;
+    }
+
+    private TextView pillButton(String label, boolean primary) {
+        TextView button = tv(label, 12.5f, primary ? Ui.ON_ACCENT : Ui.TEXT, true);
+        button.setGravity(Gravity.CENTER);
+        button.setSingleLine(true);
+        button.setEllipsize(TextUtils.TruncateAt.END);
+        button.setPadding(dp(14), 0, dp(14), 0);
+        button.setBackground(primary
+                ? Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000)
+                : Ui.ripple(Ui.rounded(12, Color.TRANSPARENT, 1, Ui.OUTLINE), 0x22FFFFFF));
+        return button;
+    }
+
+    private void hideKeyboard(View view) {
+        if (view == null) {
+            return;
+        }
+        InputMethodManager imm = (InputMethodManager) activity.getSystemService(Activity.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
+        }
+        view.clearFocus();
+    }
+
+    private static String initials(String value) {
+        String text = value == null ? "" : value.trim();
+        String[] words = text.split("\\s+");
+        StringBuilder builder = new StringBuilder();
+        for (String word : words) {
+            if (!word.isEmpty()) {
+                builder.append(Character.toUpperCase(word.charAt(0)));
+                if (builder.length() == 2) {
+                    break;
+                }
+            }
+        }
+        return builder.length() == 0 ? "?" : builder.toString();
+    }
+
+    private TextView tv(CharSequence value, float sizeSp, int color, boolean bold) {
+        return Ui.text(activity, value, sizeSp, color, bold);
+    }
+
+    private void add(LinearLayout parent, View child, int width, int height,
+                     int leftDp, int topDp, int rightDp, int bottomDp) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, height);
+        params.setMargins(dp(leftDp), dp(topDp), dp(rightDp), dp(bottomDp));
+        parent.addView(child, params);
+    }
+
+    private static int dp(float value) {
+        return Ui.dp(value);
+    }
+}

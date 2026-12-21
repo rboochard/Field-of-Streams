@@ -1,0 +1,327 @@
+package com.streamfinder.app;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Date;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TimeZone;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Reads live and upcoming games from ESPN's public scoreboard endpoints.
+ * The endpoints are undocumented and can change without notice.
+ */
+public final class SportsClient {
+    private SportsClient() {}
+
+    private static final String USER_AGENT = "FieldOfStreams/" + PlexClient.VERSION + " (Android)";
+    private static final long WINDOW_PAST_MS = 4L * 24 * 60 * 60 * 1000;
+    private static final long WINDOW_FUTURE_MS = 8L * 24 * 60 * 60 * 1000;
+
+    public static final class League {
+        public final String label;
+        public final String path;
+
+        League(String label, String path) {
+            this.label = label;
+            this.path = path;
+        }
+    }
+
+    public static final List<League> LEAGUES = Collections.unmodifiableList(Arrays.asList(
+            new League("NFL", "football/nfl"),
+            new League("NBA", "basketball/nba"),
+            new League("NHL", "hockey/nhl"),
+            new League("MLB", "baseball/mlb"),
+            new League("College Football", "football/college-football"),
+            new League("College Basketball", "basketball/mens-college-basketball"),
+            new League("Premier League", "soccer/eng.1"),
+            new League("Champions League", "soccer/uefa.champions"),
+            new League("MLS", "soccer/usa.1")
+    ));
+
+    public static final class Event {
+        public String leagueLabel = "";
+        public String id = "";
+        public String state = "pre";
+        public String statusLabel = "";
+        public String shortDetail = "";
+        public long startMillis;
+        public String homeName = "";
+        public String awayName = "";
+        public String homeAbbr = "";
+        public String awayAbbr = "";
+        public String homeScore = "";
+        public String awayScore = "";
+        public String homeRecord = "";
+        public String awayRecord = "";
+        public String homeLogo = "";
+        public String awayLogo = "";
+        public boolean homeWinner;
+        public boolean awayWinner;
+        public final List<String> broadcasts = new ArrayList<>();
+        public final List<ServiceCatalog.Service> watchServices = new ArrayList<>();
+
+        public boolean isLive() {
+            return "in".equals(state);
+        }
+
+        public boolean isFinal() {
+            return "post".equals(state);
+        }
+    }
+
+    /** Returns events for all leagues. Fails only when every league request fails. */
+    public static List<Event> fetchAll() throws IOException {
+        ExecutorService pool = Executors.newFixedThreadPool(Math.min(6, LEAGUES.size()));
+        List<Future<List<Event>>> futures = new ArrayList<>();
+        try {
+            for (final League league : LEAGUES) {
+                futures.add(pool.submit(() -> fetchLeague(league)));
+            }
+            List<Event> all = new ArrayList<>();
+            int failures = 0;
+            for (Future<List<Event>> future : futures) {
+                try {
+                    all.addAll(future.get(22, TimeUnit.SECONDS));
+                } catch (Exception e) {
+                    failures++;
+                }
+            }
+            if (all.isEmpty() && failures == futures.size()) {
+                throw new IOException("Could not load sports scores.");
+            }
+            return all;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static List<Event> fetchLeague(League league) throws IOException {
+        String url = "https://site.api.espn.com/apis/site/v2/sports/" + league.path + "/scoreboard";
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(6000);
+            connection.setReadTimeout(14000);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("User-Agent", USER_AGENT);
+            int code = connection.getResponseCode();
+            InputStream stream = code >= 200 && code < 300
+                    ? connection.getInputStream()
+                    : connection.getErrorStream();
+            String text = stream == null ? "" : readAll(stream);
+            if (code < 200 || code >= 300) {
+                throw new IOException("Sports service returned HTTP " + code + ".");
+            }
+            JSONObject root = new JSONObject(text);
+            JSONArray rawEvents = root.optJSONArray("events");
+            List<Event> events = new ArrayList<>();
+            if (rawEvents == null) {
+                return events;
+            }
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < rawEvents.length(); i++) {
+                JSONObject raw = rawEvents.optJSONObject(i);
+                if (raw == null) {
+                    continue;
+                }
+                Event event = parseEvent(raw, league);
+                if (event == null) {
+                    continue;
+                }
+                if (!"in".equals(event.state)
+                        && (event.startMillis < now - WINDOW_PAST_MS
+                        || event.startMillis > now + WINDOW_FUTURE_MS)) {
+                    continue;
+                }
+                events.add(event);
+            }
+            Collections.sort(events, new Comparator<Event>() {
+                @Override
+                public int compare(Event a, Event b) {
+                    int groupA = "in".equals(a.state) ? 0 : "pre".equals(a.state) ? 1 : 2;
+                    int groupB = "in".equals(b.state) ? 0 : "pre".equals(b.state) ? 1 : 2;
+                    if (groupA != groupB) {
+                        return Integer.compare(groupA, groupB);
+                    }
+                    if (groupA == 2) {
+                        return Long.compare(b.startMillis, a.startMillis);
+                    }
+                    return Long.compare(a.startMillis, b.startMillis);
+                }
+            });
+            return events;
+        } catch (JSONException e) {
+            throw new IOException("Sports service sent an unexpected response.", e);
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+    }
+
+    private static Event parseEvent(JSONObject raw, League league) {
+        Event event = new Event();
+        event.leagueLabel = league.label;
+        event.id = raw.optString("id", "");
+        event.startMillis = parseTime(raw.optString("date", ""));
+
+        JSONObject status = raw.optJSONObject("status");
+        JSONObject statusType = status != null ? status.optJSONObject("type") : null;
+        if (statusType != null) {
+            event.state = statusType.optString("state", "pre").toLowerCase(Locale.US);
+            event.statusLabel = statusType.optString("description", "");
+            event.shortDetail = statusType.optString("shortDetail",
+                    statusType.optString("detail", ""));
+        }
+
+        JSONArray competitions = raw.optJSONArray("competitions");
+        JSONObject competition = competitions != null && competitions.length() > 0
+                ? competitions.optJSONObject(0) : null;
+        if (competition == null) {
+            return null;
+        }
+
+        JSONArray competitors = competition.optJSONArray("competitors");
+        if (competitors != null) {
+            for (int i = 0; i < competitors.length(); i++) {
+                JSONObject competitor = competitors.optJSONObject(i);
+                if (competitor == null) {
+                    continue;
+                }
+                JSONObject team = competitor.optJSONObject("team");
+                if (team == null) {
+                    continue;
+                }
+                String side = competitor.optString("homeAway", "");
+                String name = team.optString("displayName", team.optString("shortDisplayName", ""));
+                String abbr = team.optString("abbreviation", "");
+                String score = competitor.optString("score", "");
+                String logo = team.optString("logo", "");
+                boolean winner = competitor.optBoolean("winner", false);
+                String record = "";
+                JSONArray records = competitor.optJSONArray("records");
+                if (records != null && records.length() > 0) {
+                    JSONObject first = records.optJSONObject(0);
+                    if (first != null) {
+                        record = first.optString("summary", "");
+                    }
+                }
+                if ("home".equals(side)) {
+                    event.homeName = name;
+                    event.homeAbbr = abbr;
+                    event.homeScore = score;
+                    event.homeRecord = record;
+                    event.homeLogo = logo;
+                    event.homeWinner = winner;
+                } else if ("away".equals(side)) {
+                    event.awayName = name;
+                    event.awayAbbr = abbr;
+                    event.awayScore = score;
+                    event.awayRecord = record;
+                    event.awayLogo = logo;
+                    event.awayWinner = winner;
+                }
+            }
+        }
+        if (event.homeName.isEmpty() || event.awayName.isEmpty()) {
+            return null;
+        }
+
+        Set<String> broadcastNames = new LinkedHashSet<>();
+        Set<String> serviceNames = new LinkedHashSet<>();
+        JSONArray broadcasts = competition.optJSONArray("broadcasts");
+        if (broadcasts != null) {
+            for (int i = 0; i < broadcasts.length(); i++) {
+                JSONObject broadcast = broadcasts.optJSONObject(i);
+                if (broadcast == null) {
+                    continue;
+                }
+                JSONArray names = broadcast.optJSONArray("names");
+                if (names == null) {
+                    continue;
+                }
+                for (int j = 0; j < names.length(); j++) {
+                    String name = names.optString(j, "").trim();
+                    if (name.isEmpty()) {
+                        continue;
+                    }
+                    broadcastNames.add(name);
+                    ServiceCatalog.Service service = ServiceCatalog.serviceForBroadcast(name);
+                    if (service != null && serviceNames.add(service.name)) {
+                        event.watchServices.add(service);
+                    }
+                }
+            }
+        }
+        event.broadcasts.addAll(broadcastNames);
+        return event;
+    }
+
+    private static long parseTime(String value) {
+        if (value == null || value.trim().isEmpty()) {
+            return System.currentTimeMillis();
+        }
+        String text = value.trim();
+        try {
+            return Instant.parse(text).toEpochMilli();
+        } catch (Exception ignored) {
+            // Fall back to fixed patterns below for Android versions with stricter parsing.
+        }
+        String[] patterns = {
+                "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+                "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                "yyyy-MM-dd'T'HH:mm'Z'",
+                "yyyy-MM-dd'T'HH:mm:ssZ",
+                "yyyy-MM-dd'T'HH:mmZ"
+        };
+        for (String pattern : patterns) {
+            try {
+                SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.US);
+                format.setTimeZone(TimeZone.getTimeZone("UTC"));
+                Date parsed = format.parse(text);
+                if (parsed != null) {
+                    return parsed.getTime();
+                }
+            } catch (Exception ignored) {
+                // Try the next pattern.
+            }
+        }
+        return System.currentTimeMillis();
+    }
+
+    private static String readAll(InputStream stream) throws IOException {
+        StringBuilder builder = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(stream, StandardCharsets.UTF_8))) {
+            char[] buffer = new char[8192];
+            int count;
+            while ((count = reader.read(buffer)) != -1) {
+                builder.append(buffer, 0, count);
+            }
+        }
+        return builder.toString();
+    }
+}

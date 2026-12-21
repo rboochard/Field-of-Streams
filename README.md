@@ -4,13 +4,13 @@
 
 # Field of Streams
 
-Find a movie or show, then see where to watch it. Field of Streams searches across streaming services for your region and groups the offers as Free, Subscription, Rent, or Buy. When you pick an offer, it opens the official service app or website.
+Find a movie or show, see where to watch it, follow sports, and play your own Plex library. Field of Streams searches across streaming services for your region and groups offers as Free, Subscription, Rent, or Buy. When you pick an offer, it opens the official service app or website.
 
-Watching happens in the official service. Field of Streams does not store streaming passwords and does not play DRM-protected video.
+Paid streaming services still play in their official app or site. Field of Streams does not collect streaming passwords and does not bypass DRM. Videos from your Plex server play inside the app.
 
 ## Install
 
-1. Download [FieldOfStreams-1.1.0.apk](dist/FieldOfStreams-1.1.0.apk).
+1. Download [FieldOfStreams-1.3.0.apk](dist/FieldOfStreams-1.3.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -18,13 +18,35 @@ The APK is signed for local sideloading. It is not on Google Play.
 
 ## What it does
 
+### Search
+
 - Search movies and TV shows by title.
 - Compare offers as Free, Subscription, Rent, or Buy.
+- Mark your services on the Services tab. Search and title details then show offers from those services only. With none marked, all services show.
 - Switch the availability region (for example, US or GB).
 - Open official service apps and websites from the Services tab.
 - Lists 21 services: Netflix, Disney+, ESPN, Peacock, Apple TV, Hulu, HBO Max, Prime Video, Paramount+, Plex, FOX One, TNT, YouTube, YouTube TV, Tubi, Pluto TV, Crunchyroll, Fubo, Starz, Fandango at Home, and Discovery+.
 
-Availability data comes from JustWatch. Some links may be affiliate links. Availability and prices can change. Field of Streams is not affiliated with any streaming service.
+### Sports
+
+- Shows live games and upcoming matchups from ESPN.
+- Covers NFL, NBA, NHL, MLB, College Football, College Basketball, Premier League, Champions League, and MLS.
+- Shows team records, scores, status, and US broadcasters.
+- Watch buttons open the matching official service app or website.
+
+### Plex
+
+- Sign in with Plex on plex.tv using a PIN. Field of Streams never sees your Plex password.
+- Finds your Plex Media Server, preferring a local connection first, then remote, then relay.
+- Local-only servers: the app keeps your saved server. When it is not reachable, it says the server may be local only and asks you to connect to your home Wi-Fi. With Plex sign-in, it also looks up the server again and tries remote and relay connections when you are away. Manual URL and token setup stays on that address and works at home only.
+- Lists your Movies and TV Shows, with a poster grid and search across your server.
+- Opens TV shows to show their episodes.
+- Plays direct-play video in a full-screen player inside the app, with play, pause, replay, and seek controls.
+- Includes a manual server URL and token option for a server that discovery does not find.
+- The Plex token stays on this phone. Local Plex servers often use plain HTTP on a home network, so the app allows cleartext traffic for those connections.
+- Direct play only: Plex does not convert video for this app. If the phone cannot decode a file, the player shows an error with an "Open in Plex" button.
+
+Availability data comes from JustWatch. Sports data comes from ESPN. Plex library data comes from your own Plex server. Some links may be affiliate links. Availability, prices, and schedules can change. Field of Streams is not affiliated with any streaming service, Plex, or ESPN. Plex is a trademark of Plex, Inc.
 
 ## Build the APK
 
@@ -34,7 +56,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.1.0.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.3.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 
@@ -51,7 +73,7 @@ The icon and its source are in `icon/`:
 ## Project layout
 
 - `app/src/main/` — Android manifest, Java code, and resources
-- `dist/` — signed APK
+- `dist/` — signed APKs
 - `icon/` — source art and icon tools
 - `build-apk.sh` — command-line build script
 
