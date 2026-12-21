@@ -1,0 +1,279 @@
+package com.streamfinder.app;
+
+import android.content.SharedPreferences;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Saves favorite sports teams, movies, and shows on the phone. */
+public final class Favorites {
+    private Favorites() {}
+
+    private static final String PREF_TEAMS = "fav_teams";
+    private static final String PREF_TITLES = "fav_titles";
+
+    public static final class Team {
+        public String id = "";
+        public String name = "";
+        public String abbreviation = "";
+        public String logo = "";
+        public String leagueLabel = "";
+        public String leaguePath = "";
+
+        public String key() {
+            return leaguePath + ":" + id;
+        }
+    }
+
+    public static final class Title {
+        public String id = "";
+        public String type = "";
+        public String title = "";
+        public int year = 0;
+        public String posterUrl = "";
+        public String overview = "";
+        public String justWatchUrl = "";
+
+        public String key() {
+            return id.isEmpty() ? (title + "|" + year).toLowerCase(Locale.US) : id;
+        }
+
+        public boolean isShow() {
+            return "SHOW".equals(type);
+        }
+
+        public JustWatchClient.Title toTitle() {
+            JustWatchClient.Title title = new JustWatchClient.Title();
+            title.id = id;
+            title.type = type;
+            title.title = this.title;
+            title.year = year;
+            title.posterUrl = posterUrl;
+            title.overview = overview;
+            title.justWatchUrl = justWatchUrl;
+            return title;
+        }
+    }
+
+    public static String teamKey(SportsClient.Team team) {
+        return team == null ? "" : team.leaguePath + ":" + team.id;
+    }
+
+    public static String teamKey(Team team) {
+        return team == null ? "" : team.key();
+    }
+
+    public static List<Team> loadTeams(SharedPreferences prefs) {
+        List<Team> teams = new ArrayList<>();
+        String raw = prefs.getString(PREF_TEAMS, "");
+        if (raw.isEmpty()) {
+            return teams;
+        }
+        try {
+            JSONArray array = new JSONArray(raw);
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject object = array.optJSONObject(i);
+                if (object == null) {
+                    continue;
+                }
+                Team team = new Team();
+                team.id = object.optString("id", "");
+                team.name = object.optString("name", "");
+                team.abbreviation = object.optString("abbreviation", "");
+                team.logo = object.optString("logo", "");
+                team.leagueLabel = object.optString("leagueLabel", "");
+                team.leaguePath = object.optString("leaguePath", "");
+                if (!team.id.isEmpty() && !team.name.isEmpty()) {
+                    teams.add(team);
+                }
+            }
+        } catch (JSONException ignored) {
+            // Start with an empty list if the stored value is damaged.
+        }
+        return teams;
+    }
+
+    public static void saveTeams(SharedPreferences prefs, List<Team> teams) {
+        JSONArray array = new JSONArray();
+        for (Team team : teams) {
+            JSONObject object = new JSONObject();
+            try {
+                object.put("id", team.id);
+                object.put("name", team.name);
+                object.put("abbreviation", team.abbreviation);
+                object.put("logo", team.logo);
+                object.put("leagueLabel", team.leagueLabel);
+                object.put("leaguePath", team.leaguePath);
+                array.put(object);
+            } catch (JSONException ignored) {
+                // Skip an item that cannot be written.
+            }
+        }
+        prefs.edit().putString(PREF_TEAMS, array.toString()).apply();
+    }
+
+    public static boolean isTeamFavorite(SharedPreferences prefs, SportsClient.Team team) {
+        String key = teamKey(team);
+        for (Team saved : loadTeams(prefs)) {
+            if (saved.key().equals(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static void toggleTeam(SharedPreferences prefs, SportsClient.Team team) {
+        if (team == null) {
+            return;
+        }
+        String key = teamKey(team);
+        List<Team> teams = loadTeams(prefs);
+        for (int i = teams.size() - 1; i >= 0; i--) {
+            if (teams.get(i).key().equals(key)) {
+                teams.remove(i);
+                saveTeams(prefs, teams);
+                return;
+            }
+        }
+        Team saved = new Team();
+        saved.id = team.id;
+        saved.name = team.name;
+        saved.abbreviation = team.abbreviation;
+        saved.logo = team.logo;
+        saved.leagueLabel = team.leagueLabel;
+        saved.leaguePath = team.leaguePath;
+        teams.add(saved);
+        saveTeams(prefs, teams);
+    }
+
+    public static void removeTeam(SharedPreferences prefs, Team team) {
+        if (team == null) {
+            return;
+        }
+        String key = team.key();
+        List<Team> teams = loadTeams(prefs);
+        for (int i = teams.size() - 1; i >= 0; i--) {
+            if (teams.get(i).key().equals(key)) {
+                teams.remove(i);
+            }
+        }
+        saveTeams(prefs, teams);
+    }
+
+    public static List<Title> loadTitles(SharedPreferences prefs) {
+        List<Title> titles = new ArrayList<>();
+        String raw = prefs.getString(PREF_TITLES, "");
+        if (raw.isEmpty()) {
+            return titles;
+        }
+        try {
+            JSONArray array = new JSONArray(raw);
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject object = array.optJSONObject(i);
+                if (object == null) {
+                    continue;
+                }
+                Title title = new Title();
+                title.id = object.optString("id", "");
+                title.type = object.optString("type", "");
+                title.title = object.optString("title", "");
+                title.year = object.optInt("year", 0);
+                title.posterUrl = object.optString("posterUrl", "");
+                title.overview = object.optString("overview", "");
+                title.justWatchUrl = object.optString("justWatchUrl", "");
+                if (!title.title.isEmpty()) {
+                    titles.add(title);
+                }
+            }
+        } catch (JSONException ignored) {
+            // Start with an empty list if the stored value is damaged.
+        }
+        return titles;
+    }
+
+    public static void saveTitles(SharedPreferences prefs, List<Title> titles) {
+        JSONArray array = new JSONArray();
+        for (Title title : titles) {
+            JSONObject object = new JSONObject();
+            try {
+                object.put("id", title.id);
+                object.put("type", title.type);
+                object.put("title", title.title);
+                object.put("year", title.year);
+                object.put("posterUrl", title.posterUrl);
+                object.put("overview", title.overview);
+                object.put("justWatchUrl", title.justWatchUrl);
+                array.put(object);
+            } catch (JSONException ignored) {
+                // Skip an item that cannot be written.
+            }
+        }
+        prefs.edit().putString(PREF_TITLES, array.toString()).apply();
+    }
+
+    public static boolean isTitleFavorite(SharedPreferences prefs, JustWatchClient.Title title) {
+        if (title == null) {
+            return false;
+        }
+        String key = keyFor(title.id, title.title, title.year);
+        for (Title saved : loadTitles(prefs)) {
+            if (saved.key().equals(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Returns true when the title is now a favorite, false when it was removed. */
+    public static boolean toggleTitle(SharedPreferences prefs, JustWatchClient.Title title) {
+        if (title == null) {
+            return false;
+        }
+        String key = keyFor(title.id, title.title, title.year);
+        List<Title> titles = loadTitles(prefs);
+        for (int i = titles.size() - 1; i >= 0; i--) {
+            if (titles.get(i).key().equals(key)) {
+                titles.remove(i);
+                saveTitles(prefs, titles);
+                return false;
+            }
+        }
+        Title saved = new Title();
+        saved.id = title.id;
+        saved.type = title.type;
+        saved.title = title.title;
+        saved.year = title.year;
+        saved.posterUrl = title.posterUrl;
+        saved.overview = title.overview;
+        saved.justWatchUrl = title.justWatchUrl;
+        titles.add(saved);
+        saveTitles(prefs, titles);
+        return true;
+    }
+
+    public static void removeTitle(SharedPreferences prefs, Title title) {
+        if (title == null) {
+            return;
+        }
+        String key = title.key();
+        List<Title> titles = loadTitles(prefs);
+        for (int i = titles.size() - 1; i >= 0; i--) {
+            if (titles.get(i).key().equals(key)) {
+                titles.remove(i);
+            }
+        }
+        saveTitles(prefs, titles);
+    }
+
+    private static String keyFor(String id, String title, int year) {
+        if (id != null && !id.isEmpty()) {
+            return id;
+        }
+        return ((title == null ? "" : title) + "|" + year).toLowerCase(Locale.US);
+    }
+}

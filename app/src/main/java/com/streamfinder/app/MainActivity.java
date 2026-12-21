@@ -60,8 +60,9 @@ public class MainActivity extends Activity {
 
     private static final int TAB_SEARCH = 0;
     private static final int TAB_SPORTS = 1;
-    private static final int TAB_PLEX = 2;
-    private static final int TAB_SERVICES = 3;
+    private static final int TAB_FAVORITES = 2;
+    private static final int TAB_PLEX = 3;
+    private static final int TAB_SERVICES = 4;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -90,8 +91,10 @@ public class MainActivity extends Activity {
     private LinearLayout searchScreen;
     private LinearLayout servicesScreen;
     private View sportsScreen;
+    private View favoritesScreen;
     private View plexScreen;
     private SportsPane sportsPane;
+    private FavoritesPane favoritesPane;
     private PlexPane plexPane;
     private FrameLayout detailHost;
     private ScrollView searchScroll;
@@ -122,6 +125,9 @@ public class MainActivity extends Activity {
     private String currentQuery = "";
     private int searchSeq = 0;
     private boolean searchLoading = false;
+    private List<PlexClient.Item> plexResults = null;
+    private boolean plexLoading = false;
+    private String plexError = "";
     private int activeTab = TAB_SEARCH;
     private boolean showingDetail = false;
     private final ImageLoader images = ImageLoader.get();
@@ -164,6 +170,8 @@ public class MainActivity extends Activity {
             renderServices();
         } else if (activeTab == TAB_SPORTS && sportsPane != null) {
             sportsPane.onShown();
+        } else if (activeTab == TAB_FAVORITES && favoritesPane != null) {
+            favoritesPane.onShown();
         } else if (activeTab == TAB_PLEX && plexPane != null) {
             plexPane.onResume();
         }
@@ -173,6 +181,9 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (plexPane != null) {
             plexPane.shutdown();
+        }
+        if (favoritesPane != null) {
+            favoritesPane.shutdown();
         }
         if (netPool != null) {
             netPool.shutdownNow();
@@ -188,6 +199,9 @@ public class MainActivity extends Activity {
     private void handleBack() {
         if (showingDetail) {
             closeDetail();
+            return;
+        }
+        if (activeTab == TAB_FAVORITES && favoritesPane != null && favoritesPane.handleBack()) {
             return;
         }
         if (activeTab == TAB_PLEX && plexPane != null && plexPane.handleBack()) {
@@ -297,6 +311,8 @@ public class MainActivity extends Activity {
 
         sportsPane = new SportsPane(this, netPool, main);
         plexPane = new PlexPane(this, prefs, netPool, main);
+        favoritesPane = new FavoritesPane(this, prefs, netPool, main, country, language, regionPhrase(),
+                title -> openDetail(title));
 
         searchScreen = buildSearchScreen();
         contentHost.addView(searchScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -304,6 +320,10 @@ public class MainActivity extends Activity {
         sportsScreen = sportsPane.getView();
         sportsScreen.setVisibility(View.GONE);
         contentHost.addView(sportsScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        favoritesScreen = favoritesPane.getView();
+        favoritesScreen.setVisibility(View.GONE);
+        contentHost.addView(favoritesScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         plexScreen = plexPane.getView();
         plexScreen.setVisibility(View.GONE);
@@ -329,8 +349,9 @@ public class MainActivity extends Activity {
         nav.setBackgroundColor(Ui.BG);
         nav.setPadding(dp(12), dp(4), dp(12), dp(8));
 
-        String[] labels = {"Search", "Sports", "Plex", "Services"};
-        int[] icons = {R.drawable.ic_search, R.drawable.ic_sports, R.drawable.ic_plex, R.drawable.ic_services};
+        String[] labels = {"Search", "Sports", "Favorites", "Plex", "Services"};
+        int[] icons = {R.drawable.ic_search, R.drawable.ic_sports, R.drawable.ic_favorite,
+                R.drawable.ic_plex, R.drawable.ic_services};
         for (int tab = 0; tab < labels.length; tab++) {
             LinearLayout item = buildNavItem(labels[tab], icons[tab], tab);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, MATCH, 1f);
@@ -353,8 +374,8 @@ public class MainActivity extends Activity {
 
         ImageView icon = new ImageView(this);
         icon.setImageResource(iconRes);
-        item.addView(icon, new LinearLayout.LayoutParams(dp(23), dp(23)));
-        TextView text = tv(label, 11, Ui.MUTED, true);
+        item.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        TextView text = tv(label, 10.5f, Ui.MUTED, true);
         add(item, text, WRAP, WRAP, 0, 3, 0, 0);
 
         navItems.add(item);
@@ -368,6 +389,7 @@ public class MainActivity extends Activity {
         closeDetail();
         searchScreen.setVisibility(tab == TAB_SEARCH ? View.VISIBLE : View.GONE);
         sportsScreen.setVisibility(tab == TAB_SPORTS ? View.VISIBLE : View.GONE);
+        favoritesScreen.setVisibility(tab == TAB_FAVORITES ? View.VISIBLE : View.GONE);
         plexScreen.setVisibility(tab == TAB_PLEX ? View.VISIBLE : View.GONE);
         servicesScreen.setVisibility(tab == TAB_SERVICES ? View.VISIBLE : View.GONE);
         updateNav();
@@ -379,8 +401,15 @@ public class MainActivity extends Activity {
             }
         } else if (tab == TAB_SEARCH && lastResults != null) {
             renderResults(lastResults, lastCountry);
+            if (plexPane != null && plexPane.isConnected() && plexResults == null
+                    && !plexLoading && plexError.isEmpty() && !searchLoading
+                    && !currentQuery.isEmpty()) {
+                startPlexSearch(currentQuery, searchSeq);
+            }
         } else if (tab == TAB_SPORTS && sportsPane != null) {
             sportsPane.onShown();
+        } else if (tab == TAB_FAVORITES && favoritesPane != null) {
+            favoritesPane.onShown();
         } else if (tab == TAB_PLEX && plexPane != null) {
             plexPane.onShown();
         }
@@ -608,6 +637,8 @@ public class MainActivity extends Activity {
         resultsContainer.removeAllViews();
         showLoading();
 
+        startPlexSearch(query, sequence);
+
         final String usedCountry = country;
         final String usedLanguage = language;
         final String usedType = typeFilter;
@@ -629,6 +660,31 @@ public class MainActivity extends Activity {
                 }
                 onSearchFinished(query, found, failure, remember, usedCountry);
             });
+        });
+    }
+
+    private void startPlexSearch(String query, final int sequence) {
+        plexResults = null;
+        plexError = "";
+        plexLoading = plexPane != null && plexPane.isConnected();
+        if (!plexLoading) {
+            return;
+        }
+        plexPane.searchLibrary(query, (items, error) -> {
+            if (sequence != searchSeq) {
+                return;
+            }
+            plexLoading = false;
+            plexResults = items;
+            plexError = error == null ? "" : error;
+            if (!searchLoading && activeTab == TAB_SEARCH && !showingDetail
+                    && query.equals(currentQuery)) {
+                if (lastResults != null) {
+                    renderResults(lastResults, lastCountry);
+                } else {
+                    renderError();
+                }
+            }
         });
     }
 
@@ -683,6 +739,7 @@ public class MainActivity extends Activity {
     private void renderError() {
         lastResults = null;
         resultsContainer.removeAllViews();
+        addPlexSection(resultsContainer);
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE));
@@ -716,7 +773,11 @@ public class MainActivity extends Activity {
             note.setLineSpacing(0, 1.15f);
             add(resultsContainer, note, MATCH, WRAP, 0, 0, 0, 8);
         }
+        addPlexSection(resultsContainer);
         if (results.isEmpty()) {
+            if (plexLoading || !filteredPlexItems().isEmpty()) {
+                return;
+            }
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackground(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE));
@@ -737,6 +798,159 @@ public class MainActivity extends Activity {
             params.bottomMargin = dp(12);
             resultsContainer.addView(buildResultCard(title, usedCountry), params);
         }
+    }
+
+    private List<PlexClient.Item> filteredPlexItems() {
+        List<PlexClient.Item> list = new ArrayList<>();
+        if (plexResults == null) {
+            return list;
+        }
+        for (PlexClient.Item item : plexResults) {
+            if ("MOVIE".equals(typeFilter)) {
+                if (!"movie".equals(item.type)) {
+                    continue;
+                }
+            } else if ("SHOW".equals(typeFilter)) {
+                if (!"show".equals(item.type) && !"episode".equals(item.type)) {
+                    continue;
+                }
+            }
+            list.add(item);
+        }
+        return list;
+    }
+
+    private void addPlexSection(LinearLayout parent) {
+        if (plexPane == null || !plexPane.isConnected()) {
+            return;
+        }
+        String server = plexPane.serverDisplayName();
+        TextView header = tv("ON YOUR PLEX" + (server.isEmpty() ? "" : " \u00B7 " + server),
+                11.5f, Ui.TEAL, true);
+        header.setLetterSpacing(0.12f);
+        add(parent, header, MATCH, WRAP, 0, 2, 0, 6);
+
+        if (plexLoading) {
+            add(parent, tv("Searching your Plex server\u2026", 12.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 0, 0, 8);
+            return;
+        }
+        if (!plexError.isEmpty()) {
+            add(parent, tv(plexError, 12.5f, Ui.RED, false), MATCH, WRAP, 0, 0, 0, 8);
+            return;
+        }
+        List<PlexClient.Item> items = filteredPlexItems();
+        if (items.isEmpty()) {
+            add(parent, tv("No matches on your Plex server.", 12.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 0, 0, 8);
+            return;
+        }
+        int count = Math.min(6, items.size());
+        for (int i = 0; i < count; i++) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, WRAP);
+            params.bottomMargin = dp(9);
+            parent.addView(buildPlexResultRow(items.get(i)), params);
+        }
+        if (items.size() > count) {
+            TextView more = tv("Showing " + count + " of " + items.size()
+                            + " Plex matches. Open the Plex tab to search all.",
+                    11.5f, Ui.DIM, false);
+            add(parent, more, MATCH, WRAP, 0, 0, 0, 8);
+        }
+        add(parent, tv("Videos from your Plex server play inside this app.",
+                11.5f, Ui.DIM, false), MATCH, WRAP, 0, 0, 0, 10);
+    }
+
+    private LinearLayout buildPlexResultRow(final PlexClient.Item item) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(Ui.ripple(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        row.setPadding(dp(10), dp(10), dp(10), dp(10));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setOnClickListener(v -> openPlexSearchResult(item));
+
+        FrameLayout posterBox = new FrameLayout(this);
+        posterBox.setBackground(Ui.rounded(10, Ui.SURFACE_2, 0, 0));
+        posterBox.setClipToOutline(true);
+        TextView placeholder = tv(initials(item.title), 16, 0x99FFFFFF, true);
+        placeholder.setGravity(Gravity.CENTER);
+        placeholder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        posterBox.addView(placeholder, new FrameLayout.LayoutParams(MATCH, MATCH));
+        ImageView poster = new ImageView(this);
+        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        poster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        posterBox.addView(poster, new FrameLayout.LayoutParams(MATCH, MATCH));
+        if (plexPane != null) {
+            plexPane.loadItemImage(item, poster);
+        }
+        row.addView(posterBox, new LinearLayout.LayoutParams(dp(50), dp(74)));
+
+        LinearLayout column = new LinearLayout(this);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        columnParams.leftMargin = dp(12);
+        row.addView(column, columnParams);
+
+        String displayName = item.isEpisode() && !item.showTitle.isEmpty()
+                ? item.showTitle : item.title;
+        TextView titleView = tv(displayName, 14.5f, Ui.TEXT, true);
+        titleView.setMaxLines(2);
+        titleView.setEllipsize(TextUtils.TruncateAt.END);
+        column.addView(titleView, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        if (item.isEpisode() && !item.title.isEmpty()) {
+            TextView episode = tv(item.title, 12, Ui.MUTED, false);
+            episode.setSingleLine(true);
+            episode.setEllipsize(TextUtils.TruncateAt.END);
+            add(column, episode, MATCH, WRAP, 0, 2, 0, 0);
+        }
+        add(column, tv(plexItemMeta(item), 11.5f, Ui.MUTED, false),
+                MATCH, WRAP, 0, 3, 0, 0);
+
+        TextView open = tv(item.isShow() ? "Episodes" : "Open", 12, Ui.ON_ACCENT, true);
+        open.setGravity(Gravity.CENTER);
+        open.setPadding(dp(12), 0, dp(12), 0);
+        open.setBackground(Ui.ripple(Ui.rounded(11, Ui.ACCENT, 0, 0), 0x33000000));
+        open.setOnClickListener(v -> openPlexSearchResult(item));
+        LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(WRAP, dp(36));
+        openParams.leftMargin = dp(8);
+        row.addView(open, openParams);
+        return row;
+    }
+
+    private void openPlexSearchResult(PlexClient.Item item) {
+        showTab(TAB_PLEX);
+        if (plexPane != null) {
+            plexPane.openFromSearch(item);
+        }
+    }
+
+    private String plexItemMeta(PlexClient.Item item) {
+        StringBuilder builder = new StringBuilder();
+        if (item.isEpisode()) {
+            builder.append("Episode");
+            String code = item.episodeCode();
+            if (!code.isEmpty()) {
+                builder.append(" \u00B7 ").append(code);
+            }
+        } else if (item.isShow()) {
+            builder.append("TV show");
+            if (!item.year.isEmpty()) {
+                builder.append(" \u00B7 ").append(item.year);
+            }
+        } else {
+            builder.append("Movie");
+            if (!item.year.isEmpty()) {
+                builder.append(" \u00B7 ").append(item.year);
+            }
+        }
+        String server = plexPane == null ? "" : plexPane.serverDisplayName();
+        if (!server.isEmpty()) {
+            builder.append(" \u00B7 From ").append(server);
+        }
+        return builder.toString();
     }
 
     private LinearLayout buildResultCard(final JustWatchClient.Title title, String usedCountry) {
@@ -889,6 +1103,9 @@ public class MainActivity extends Activity {
 
     private void renderDiscover() {
         lastResults = null;
+        plexResults = null;
+        plexLoading = false;
+        plexError = "";
         resultsSummary.setVisibility(View.GONE);
         resultsContainer.removeAllViews();
 
@@ -1173,6 +1390,25 @@ public class MainActivity extends Activity {
         TextView meta = tv(metaLine(title), 13, Ui.MUTED, false);
         add(body, meta, MATCH, WRAP, 0, 6, 0, 0);
 
+        final boolean favorite = Favorites.isTitleFavorite(prefs, title);
+        TextView favoriteButton = tv(favorite ? "\u2605 In favorites" : "\u2606 Add to favorites",
+                12.5f, favorite ? Ui.ON_ACCENT : Ui.TEXT, true);
+        favoriteButton.setGravity(Gravity.CENTER);
+        favoriteButton.setPadding(dp(14), 0, dp(14), 0);
+        favoriteButton.setBackground(favorite
+                ? Ui.ripple(Ui.rounded(12, Ui.ACCENT, 0, 0), 0x33000000)
+                : Ui.ripple(Ui.rounded(12, Color.TRANSPARENT, 1, Ui.OUTLINE), 0x22FFFFFF));
+        favoriteButton.setContentDescription(favorite
+                ? "Remove from favorites" : "Add to favorites");
+        favoriteButton.setOnClickListener(v -> {
+            Favorites.toggleTitle(prefs, title);
+            if (favoritesPane != null) {
+                favoritesPane.notifyFavoritesChanged();
+            }
+            openDetail(title);
+        });
+        add(body, favoriteButton, WRAP, dp(38), 0, 10, 0, 0);
+
         if (!title.overview.isEmpty()) {
             TextView overview = tv(title.overview, 14.5f, Ui.MUTED, false);
             overview.setLineSpacing(0, 1.2f);
@@ -1291,6 +1527,7 @@ public class MainActivity extends Activity {
         // Hide the screen underneath from drawing and from screen readers.
         searchScreen.setVisibility(View.INVISIBLE);
         sportsScreen.setVisibility(View.INVISIBLE);
+        favoritesScreen.setVisibility(View.INVISIBLE);
         plexScreen.setVisibility(View.INVISIBLE);
         servicesScreen.setVisibility(View.INVISIBLE);
     }
@@ -1302,9 +1539,11 @@ public class MainActivity extends Activity {
         detailHost.setVisibility(View.GONE);
         detailHost.removeAllViews();
         showingDetail = false;
-        if (searchScreen != null && servicesScreen != null && sportsScreen != null && plexScreen != null) {
+        if (searchScreen != null && servicesScreen != null && sportsScreen != null
+                && favoritesScreen != null && plexScreen != null) {
             searchScreen.setVisibility(activeTab == TAB_SEARCH ? View.VISIBLE : View.GONE);
             sportsScreen.setVisibility(activeTab == TAB_SPORTS ? View.VISIBLE : View.GONE);
+            favoritesScreen.setVisibility(activeTab == TAB_FAVORITES ? View.VISIBLE : View.GONE);
             plexScreen.setVisibility(activeTab == TAB_PLEX ? View.VISIBLE : View.GONE);
             servicesScreen.setVisibility(activeTab == TAB_SERVICES ? View.VISIBLE : View.GONE);
         }
@@ -1605,6 +1844,9 @@ public class MainActivity extends Activity {
         language = newLanguage;
         prefs.edit().putString(PREF_COUNTRY, country).apply();
         refreshRegionTexts();
+        if (favoritesPane != null) {
+            favoritesPane.setRegion(country, language, regionPhrase());
+        }
 
         if (searchLoading) {
             searchSeq++;

@@ -4,13 +4,13 @@
 
 # Field of Streams
 
-Find a movie or show, see where to watch it, follow sports, and play your own Plex library. Field of Streams searches across streaming services for your region and groups offers as Free, Subscription, Rent, or Buy. When you pick an offer, it opens the official service app or website.
+Find a movie or show, see where to watch it, follow sports and favorite teams, and play your own Plex library. Field of Streams searches across streaming services for your region and groups offers as Free, Subscription, Rent, or Buy. When you pick an offer, it opens the official service app or website.
 
 Paid streaming services still play in their official app or site. Field of Streams does not collect streaming passwords and does not bypass DRM. Videos from your Plex server play inside the app.
 
 ## Install
 
-1. Download [FieldOfStreams-1.3.0.apk](dist/FieldOfStreams-1.3.0.apk).
+1. Download [FieldOfStreams-1.4.0.apk](dist/FieldOfStreams-1.4.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -22,6 +22,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 
 - Search movies and TV shows by title.
 - Compare offers as Free, Subscription, Rent, or Buy.
+- When your Plex server is connected, Search also shows matches from your Plex library in an "On your Plex" section. Tap a Plex result to open it in the Plex tab.
 - Mark your services on the Services tab. Search and title details then show offers from those services only. With none marked, all services show.
 - Switch the availability region (for example, US or GB).
 - Open official service apps and websites from the Services tab.
@@ -33,6 +34,13 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Covers NFL, NBA, NHL, MLB, College Football, College Basketball, Premier League, Champions League, and MLS.
 - Shows team records, scores, status, and US broadcasters.
 - Watch buttons open the matching official service app or website.
+
+### Favorites
+
+- Pick favorite sports teams, movies, and shows on the Favorites tab.
+- Upcoming games for your teams come from ESPN team schedules, with dates, times, TV listings, and "Open" buttons for the matching service apps.
+- Favorite movies and shows show where they can be watched in your region, with service badges. Tap one to see all offers.
+- Add movies and shows from the Favorites tab search, or tap "Add to favorites" on any title details. Picks stay on the phone.
 
 ### Plex
 
@@ -56,7 +64,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.3.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.4.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

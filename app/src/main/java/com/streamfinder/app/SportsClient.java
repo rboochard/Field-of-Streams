@@ -61,8 +61,18 @@ public final class SportsClient {
             new League("MLS", "soccer/usa.1")
     ));
 
+    public static final class Team {
+        public String id = "";
+        public String name = "";
+        public String abbreviation = "";
+        public String logo = "";
+        public String leagueLabel = "";
+        public String leaguePath = "";
+    }
+
     public static final class Event {
         public String leagueLabel = "";
+        public String leaguePath = "";
         public String id = "";
         public String state = "pre";
         public String statusLabel = "";
@@ -70,6 +80,8 @@ public final class SportsClient {
         public long startMillis;
         public String homeName = "";
         public String awayName = "";
+        public String homeId = "";
+        public String awayId = "";
         public String homeAbbr = "";
         public String awayAbbr = "";
         public String homeScore = "";
@@ -120,21 +132,8 @@ public final class SportsClient {
 
     private static List<Event> fetchLeague(League league) throws IOException {
         String url = "https://site.api.espn.com/apis/site/v2/sports/" + league.path + "/scoreboard";
-        HttpURLConnection connection = null;
+        String text = fetchText(url);
         try {
-            connection = (HttpURLConnection) new URL(url).openConnection();
-            connection.setConnectTimeout(6000);
-            connection.setReadTimeout(14000);
-            connection.setRequestProperty("Accept", "application/json");
-            connection.setRequestProperty("User-Agent", USER_AGENT);
-            int code = connection.getResponseCode();
-            InputStream stream = code >= 200 && code < 300
-                    ? connection.getInputStream()
-                    : connection.getErrorStream();
-            String text = stream == null ? "" : readAll(stream);
-            if (code < 200 || code >= 300) {
-                throw new IOException("Sports service returned HTTP " + code + ".");
-            }
             JSONObject root = new JSONObject(text);
             JSONArray rawEvents = root.optJSONArray("events");
             List<Event> events = new ArrayList<>();
@@ -158,23 +157,176 @@ public final class SportsClient {
                 }
                 events.add(event);
             }
-            Collections.sort(events, new Comparator<Event>() {
-                @Override
-                public int compare(Event a, Event b) {
-                    int groupA = "in".equals(a.state) ? 0 : "pre".equals(a.state) ? 1 : 2;
-                    int groupB = "in".equals(b.state) ? 0 : "pre".equals(b.state) ? 1 : 2;
-                    if (groupA != groupB) {
-                        return Integer.compare(groupA, groupB);
-                    }
-                    if (groupA == 2) {
-                        return Long.compare(b.startMillis, a.startMillis);
-                    }
-                    return Long.compare(a.startMillis, b.startMillis);
-                }
-            });
+            sortEvents(events);
             return events;
         } catch (JSONException e) {
             throw new IOException("Sports service sent an unexpected response.", e);
+        }
+    }
+
+    /** Returns the teams for every league. Fails only when every league request fails. */
+    public static List<Team> fetchAllTeams() throws IOException {
+        ExecutorService pool = Executors.newFixedThreadPool(Math.min(6, LEAGUES.size()));
+        List<Future<List<Team>>> futures = new ArrayList<>();
+        try {
+            for (final League league : LEAGUES) {
+                futures.add(pool.submit(() -> fetchTeams(league)));
+            }
+            List<Team> all = new ArrayList<>();
+            int failures = 0;
+            for (Future<List<Team>> future : futures) {
+                try {
+                    all.addAll(future.get(22, TimeUnit.SECONDS));
+                } catch (Exception e) {
+                    failures++;
+                }
+            }
+            if (all.isEmpty() && failures == futures.size()) {
+                throw new IOException("Could not load teams.");
+            }
+            return all;
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    private static List<Team> fetchTeams(League league) throws IOException {
+        String url = "https://site.api.espn.com/apis/site/v2/sports/" + league.path + "/teams";
+        String text = fetchText(url);
+        try {
+            JSONObject root = new JSONObject(text);
+            JSONArray leagues = null;
+            JSONArray sports = root.optJSONArray("sports");
+            if (sports != null && sports.length() > 0) {
+                JSONObject sport = sports.optJSONObject(0);
+                if (sport != null) {
+                    leagues = sport.optJSONArray("leagues");
+                }
+            }
+            if (leagues == null) {
+                leagues = root.optJSONArray("leagues");
+            }
+            List<Team> teams = new ArrayList<>();
+            if (leagues == null || leagues.length() == 0) {
+                return teams;
+            }
+            JSONObject leagueObject = leagues.optJSONObject(0);
+            JSONArray rawTeams = leagueObject == null ? null : leagueObject.optJSONArray("teams");
+            if (rawTeams == null) {
+                return teams;
+            }
+            for (int i = 0; i < rawTeams.length(); i++) {
+                JSONObject entry = rawTeams.optJSONObject(i);
+                JSONObject team = entry == null ? null : entry.optJSONObject("team");
+                if (team == null) {
+                    continue;
+                }
+                Team item = new Team();
+                item.id = team.optString("id", "");
+                item.name = team.optString("displayName", team.optString("name", ""));
+                item.abbreviation = team.optString("abbreviation", "");
+                item.leagueLabel = league.label;
+                item.leaguePath = league.path;
+                JSONArray logos = team.optJSONArray("logos");
+                if (logos != null && logos.length() > 0) {
+                    JSONObject logo = logos.optJSONObject(0);
+                    if (logo != null) {
+                        item.logo = logo.optString("href", "");
+                    }
+                }
+                if (item.id.isEmpty()) {
+                    item.id = team.optString("uid", "");
+                }
+                if (!item.id.isEmpty() && !item.name.isEmpty()) {
+                    teams.add(item);
+                }
+            }
+            Collections.sort(teams, new Comparator<Team>() {
+                @Override
+                public int compare(Team a, Team b) {
+                    return a.name.compareToIgnoreCase(b.name);
+                }
+            });
+            return teams;
+        } catch (JSONException e) {
+            throw new IOException("Sports service sent an unexpected team list.", e);
+        }
+    }
+
+    /** Returns the upcoming games for one team, including live games. */
+    public static List<Event> fetchTeamSchedule(League league, String teamId) throws IOException {
+        if (league == null || teamId == null || teamId.isEmpty()) {
+            return new ArrayList<>();
+        }
+        String url = "https://site.api.espn.com/apis/site/v2/sports/" + league.path
+                + "/teams/" + teamId + "/schedule";
+        String text = fetchText(url);
+        try {
+            JSONObject root = new JSONObject(text);
+            JSONArray rawEvents = root.optJSONArray("events");
+            List<Event> events = new ArrayList<>();
+            if (rawEvents == null) {
+                return events;
+            }
+            long now = System.currentTimeMillis();
+            long windowEnd = now + 60L * 24 * 60 * 60 * 1000;
+            for (int i = 0; i < rawEvents.length(); i++) {
+                JSONObject raw = rawEvents.optJSONObject(i);
+                if (raw == null) {
+                    continue;
+                }
+                Event event = parseEvent(raw, league);
+                if (event == null || event.isFinal()) {
+                    continue;
+                }
+                boolean live = event.isLive();
+                if (!live && (event.startMillis < now - 3L * 60 * 60 * 1000
+                        || event.startMillis > windowEnd)) {
+                    continue;
+                }
+                events.add(event);
+            }
+            sortEvents(events);
+            return events;
+        } catch (JSONException e) {
+            throw new IOException("Sports service sent an unexpected schedule.", e);
+        }
+    }
+
+    private static void sortEvents(List<Event> events) {
+        Collections.sort(events, new Comparator<Event>() {
+            @Override
+            public int compare(Event a, Event b) {
+                int groupA = "in".equals(a.state) ? 0 : "pre".equals(a.state) ? 1 : 2;
+                int groupB = "in".equals(b.state) ? 0 : "pre".equals(b.state) ? 1 : 2;
+                if (groupA != groupB) {
+                    return Integer.compare(groupA, groupB);
+                }
+                if (groupA == 2) {
+                    return Long.compare(b.startMillis, a.startMillis);
+                }
+                return Long.compare(a.startMillis, b.startMillis);
+            }
+        });
+    }
+
+    private static String fetchText(String url) throws IOException {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(6000);
+            connection.setReadTimeout(14000);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("User-Agent", USER_AGENT);
+            int code = connection.getResponseCode();
+            InputStream stream = code >= 200 && code < 300
+                    ? connection.getInputStream()
+                    : connection.getErrorStream();
+            String text = stream == null ? "" : readAll(stream);
+            if (code < 200 || code >= 300) {
+                throw new IOException("Sports service returned HTTP " + code + ".");
+            }
+            return text;
         } finally {
             if (connection != null) {
                 connection.disconnect();
@@ -185,6 +337,7 @@ public final class SportsClient {
     private static Event parseEvent(JSONObject raw, League league) {
         Event event = new Event();
         event.leagueLabel = league.label;
+        event.leaguePath = league.path;
         event.id = raw.optString("id", "");
         event.startMillis = parseTime(raw.optString("date", ""));
 
@@ -218,8 +371,18 @@ public final class SportsClient {
                 String side = competitor.optString("homeAway", "");
                 String name = team.optString("displayName", team.optString("shortDisplayName", ""));
                 String abbr = team.optString("abbreviation", "");
+                String teamId = team.optString("id", "");
                 String score = competitor.optString("score", "");
                 String logo = team.optString("logo", "");
+                if (logo.isEmpty()) {
+                    JSONArray logos = team.optJSONArray("logos");
+                    if (logos != null && logos.length() > 0) {
+                        JSONObject logoObject = logos.optJSONObject(0);
+                        if (logoObject != null) {
+                            logo = logoObject.optString("href", "");
+                        }
+                    }
+                }
                 boolean winner = competitor.optBoolean("winner", false);
                 String record = "";
                 JSONArray records = competitor.optJSONArray("records");
@@ -232,6 +395,7 @@ public final class SportsClient {
                 if ("home".equals(side)) {
                     event.homeName = name;
                     event.homeAbbr = abbr;
+                    event.homeId = teamId;
                     event.homeScore = score;
                     event.homeRecord = record;
                     event.homeLogo = logo;
@@ -239,6 +403,7 @@ public final class SportsClient {
                 } else if ("away".equals(side)) {
                     event.awayName = name;
                     event.awayAbbr = abbr;
+                    event.awayId = teamId;
                     event.awayScore = score;
                     event.awayRecord = record;
                     event.awayLogo = logo;
@@ -259,12 +424,18 @@ public final class SportsClient {
                 if (broadcast == null) {
                     continue;
                 }
-                JSONArray names = broadcast.optJSONArray("names");
-                if (names == null) {
-                    continue;
+                List<String> names = new ArrayList<>();
+                JSONArray nameArray = broadcast.optJSONArray("names");
+                if (nameArray != null) {
+                    for (int j = 0; j < nameArray.length(); j++) {
+                        names.add(nameArray.optString(j, "").trim());
+                    }
                 }
-                for (int j = 0; j < names.length(); j++) {
-                    String name = names.optString(j, "").trim();
+                JSONObject media = broadcast.optJSONObject("media");
+                if (names.isEmpty() && media != null) {
+                    names.add(media.optString("shortName", "").trim());
+                }
+                for (String name : names) {
                     if (name.isEmpty()) {
                         continue;
                     }

@@ -108,6 +108,7 @@ final class PlexPane {
     private PlexClient.Item detailItem = null;
     private int detailSeq = 0;
     private int seq = 0;
+    private PlexClient.Item pendingOpenItem = null;
 
     private final Runnable pinPoller = new Runnable() {
         @Override
@@ -194,6 +195,78 @@ final class PlexPane {
 
     View getView() {
         return root;
+    }
+
+    /** True when a Plex server address and token are saved on this phone. */
+    boolean isConnected() {
+        return !serverUrl.isEmpty() && !serverToken.isEmpty();
+    }
+
+    String serverDisplayName() {
+        return serverName;
+    }
+
+    interface SearchCallback {
+        void onResult(List<PlexClient.Item> items, String error);
+    }
+
+    /** Searches the saved Plex server without changing the Plex tab. */
+    void searchLibrary(final String query, final SearchCallback callback) {
+        if (callback == null) {
+            return;
+        }
+        if (!isConnected() || query == null || query.trim().isEmpty()) {
+            callback.onResult(new ArrayList<PlexClient.Item>(), "");
+            return;
+        }
+        final String url = serverUrl;
+        final String token = serverToken;
+        final String text = query.trim();
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    List<PlexClient.Item> found = null;
+                    String message = "";
+                    try {
+                        found = PlexClient.search(url, token, clientId, text);
+                    } catch (Exception e) {
+                        message = "Couldn't search your Plex server. Check that it is still online.";
+                    }
+                    final List<PlexClient.Item> items = found;
+                    final String error = message;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            callback.onResult(items, error);
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            callback.onResult(null, "Couldn't search your Plex server. Try again.");
+        }
+    }
+
+    /** Loads a Plex poster into a search result row, with the token in a header. */
+    void loadItemImage(PlexClient.Item item, ImageView target) {
+        if (item == null || target == null) {
+            return;
+        }
+        String url = PlexClient.imageUrl(serverUrl, item.thumb);
+        images.load(url, serverToken, target);
+    }
+
+    /** Opens a Plex search result in the Plex tab, loading the tab first if needed. */
+    void openFromSearch(PlexClient.Item item) {
+        if (item == null) {
+            return;
+        }
+        if (libraries != null && !loading && !awaitingPin) {
+            onItemTap(item);
+        } else {
+            pendingOpenItem = item;
+        }
     }
 
     private boolean hasAccount() {
@@ -714,6 +787,7 @@ final class PlexPane {
         episodesError = "";
         overlayShowing = false;
         detailItem = null;
+        pendingOpenItem = null;
         error = "";
         detailHost.setVisibility(View.GONE);
         detailHost.removeAllViews();
@@ -808,12 +882,14 @@ final class PlexPane {
                             }
                             if (failed != null || libs == null) {
                                 libraries = null;
+                                pendingOpenItem = null;
                                 error = connectErrorText(failed, isLocalServer());
                                 render();
                                 return;
                             }
                             if (libs.isEmpty()) {
                                 libraries = null;
+                                pendingOpenItem = null;
                                 error = "Connected, but this Plex server has no movie or TV libraries.";
                                 render();
                                 return;
@@ -826,6 +902,11 @@ final class PlexPane {
                             }
                             selectedLibraryKey = key;
                             loadLibraryItems(key, true);
+                            if (pendingOpenItem != null) {
+                                PlexClient.Item pending = pendingOpenItem;
+                                pendingOpenItem = null;
+                                onItemTap(pending);
+                            }
                         }
                     });
                 }

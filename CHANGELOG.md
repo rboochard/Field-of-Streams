@@ -2,6 +2,21 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.4.0 — 2026-12-21
+
+### Added
+- Plex results in the main Search tab. When your Plex server is connected, Search shows an "On your Plex" section with matching movies, shows, and episodes from your server. Tap a Plex result to open it in the Plex tab.
+- A Favorites tab. Pick favorite sports teams, movies, and shows. Picks stay on the phone.
+- Upcoming games for favorite teams. The app reads team schedules from ESPN and shows dates, times, TV listings, and where to watch, with buttons that open the matching service apps.
+- Where to watch for favorite movies and shows in your region, shown as service badges. Tap a favorite to see all offers.
+- Add movies and shows to favorites from the Favorites tab search, or from the "Add to favorites" button on any title details.
+- Team picker with league filters and a name search.
+
+### Changed
+- Version 1.4.0 (versionCode 5). APK output is `dist/FieldOfStreams-1.4.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- Bottom navigation now has five tabs: Search, Sports, Favorites, Plex, and Services.
+- README updated for 1.4.0, Plex results in Search, and Favorites.
+
 ## 1.3.0 — 2026-12-21
 
 ### Added
