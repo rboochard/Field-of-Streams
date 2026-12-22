@@ -491,7 +491,7 @@ public class MainActivity extends Activity {
         contentHost = new FrameLayout(this);
         root.addView(contentHost, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
-        sportsPane = new SportsPane(this, netPool, main);
+        sportsPane = new SportsPane(this, prefs, netPool, main);
         plexPane = new PlexPane(this, prefs, netPool, main);
         favoritesPane = new FavoritesPane(this, prefs, netPool, main, country, language, regionPhrase(),
                 title -> openDetail(title));

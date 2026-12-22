@@ -2,6 +2,7 @@ package com.streamfinder.app;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.graphics.PorterDuff;
 import android.net.Uri;
 import android.os.Handler;
@@ -10,6 +11,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -23,6 +25,8 @@ import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -31,6 +35,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /** Sports tab: live scores, upcoming games, and official watch links from ESPN data. */
 final class SportsPane {
@@ -39,8 +46,10 @@ final class SportsPane {
     private static final int MENU_NONE = 0;
     private static final int MENU_LEAGUE = 1;
     private static final int MENU_TEAM = 2;
+    private static final int MAX_MY_GAMES = 15;
 
     private final Activity activity;
+    private final SharedPreferences prefs;
     private final ExecutorService pool;
     private final Handler main;
     private final ImageLoader images = ImageLoader.get();
@@ -67,8 +76,18 @@ final class SportsPane {
     private String teamError = "";
     private int teamSeq = 0;
 
-    SportsPane(Activity activity, ExecutorService pool, Handler main) {
+    // My teams view: upcoming games for the favorite teams picked in Favorites.
+    private boolean myTeamsView = false;
+    private final List<Favorites.Team> favTeams = new ArrayList<>();
+    private final List<SportsClient.Event> myGames = new ArrayList<>();
+    private boolean myGamesLoading = false;
+    private String myGamesError = "";
+    private int myGamesSeq = 0;
+    private String favTeamsKey = "";
+
+    SportsPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main) {
         this.activity = activity;
+        this.prefs = prefs;
         this.pool = pool;
         this.main = main;
 
@@ -84,7 +103,7 @@ final class SportsPane {
         header.addView(title, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
         TextView refreshButton = Ui.button(activity, "Refresh", 12, Ui.BTN_SECONDARY);
-        refreshButton.setOnClickListener(v -> load());
+        refreshButton.setOnClickListener(v -> refresh());
         header.addView(refreshButton, new LinearLayout.LayoutParams(WRAP, dp(38)));
         root.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
 
@@ -109,6 +128,196 @@ final class SportsPane {
         if (!loaded && !loading) {
             load();
         }
+        boolean changed = reloadFavTeams();
+        if (myTeamsView && changed && !myGamesLoading) {
+            myGames.clear();
+            myGamesError = "";
+            loadMyTeamsGames();
+        }
+    }
+
+    private void refresh() {
+        if (myTeamsView) {
+            reloadFavTeams();
+            loadMyTeamsGames();
+        } else {
+            load();
+        }
+    }
+
+    /** Reloads favorite teams from storage. Returns true when the list changed. */
+    private boolean reloadFavTeams() {
+        favTeams.clear();
+        favTeams.addAll(Favorites.loadTeams(prefs));
+        StringBuilder key = new StringBuilder();
+        for (Favorites.Team team : favTeams) {
+            key.append(team.key()).append(';');
+        }
+        String next = key.toString();
+        if (next.equals(favTeamsKey)) {
+            return false;
+        }
+        favTeamsKey = next;
+        return true;
+    }
+
+    private void loadMyTeamsGames() {
+        myGamesSeq++;
+        final int mySeq = myGamesSeq;
+        final List<Favorites.Team> teams = new ArrayList<>(favTeams);
+        if (teams.isEmpty()) {
+            myGamesLoading = false;
+            myGamesError = "";
+            myGames.clear();
+            if (myTeamsView) {
+                render(true);
+            }
+            return;
+        }
+        myGamesLoading = true;
+        myGamesError = "";
+        if (myTeamsView) {
+            render(true);
+        }
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    ExecutorService inner = Executors.newFixedThreadPool(8);
+                    List<Future<List<SportsClient.Event>>> futures = new ArrayList<>();
+                    Map<String, List<Favorites.Team>> byLeague = new LinkedHashMap<>();
+                    for (Favorites.Team team : teams) {
+                        List<Favorites.Team> list = byLeague.get(team.leaguePath);
+                        if (list == null) {
+                            list = new ArrayList<>();
+                            byLeague.put(team.leaguePath, list);
+                        }
+                        list.add(team);
+                    }
+                    for (Map.Entry<String, List<Favorites.Team>> entry : byLeague.entrySet()) {
+                        final SportsClient.League league = leagueForPath(entry.getKey());
+                        if (league == null) {
+                            continue;
+                        }
+                        final List<Favorites.Team> leagueTeams = entry.getValue();
+                        if (league.path.startsWith("soccer/")) {
+                            futures.add(inner.submit(() -> {
+                                List<SportsClient.Event> all = SportsClient.fetchLeagueUpcoming(league);
+                                Set<String> ids = new HashSet<>();
+                                for (Favorites.Team team : leagueTeams) {
+                                    ids.add(team.id);
+                                }
+                                List<SportsClient.Event> mine = new ArrayList<>();
+                                for (SportsClient.Event event : all) {
+                                    if (ids.contains(event.homeId) || ids.contains(event.awayId)) {
+                                        mine.add(event);
+                                    }
+                                }
+                                return mine;
+                            }));
+                        } else {
+                            for (final Favorites.Team team : leagueTeams) {
+                                futures.add(inner.submit(() -> SportsClient.fetchTeamSchedule(league, team.id)));
+                            }
+                        }
+                    }
+                    List<SportsClient.Event> combined = new ArrayList<>();
+                    boolean anySuccess = false;
+                    for (Future<List<SportsClient.Event>> future : futures) {
+                        try {
+                            combined.addAll(future.get(20, TimeUnit.SECONDS));
+                            anySuccess = true;
+                        } catch (Exception ignored) {
+                            // One team schedule failed; keep the rest.
+                        }
+                    }
+                    inner.shutdownNow();
+                    Set<String> seen = new HashSet<>();
+                    List<SportsClient.Event> upcoming = new ArrayList<>();
+                    long now = System.currentTimeMillis();
+                    for (SportsClient.Event event : combined) {
+                        String key = event.leaguePath + ":" + event.id;
+                        if (!seen.add(key) || event.isFinal()) {
+                            continue;
+                        }
+                        if (!event.isLive() && event.startMillis < now - 3L * 60 * 60 * 1000) {
+                            continue;
+                        }
+                        upcoming.add(event);
+                    }
+                    Collections.sort(upcoming, new Comparator<SportsClient.Event>() {
+                        @Override
+                        public int compare(SportsClient.Event a, SportsClient.Event b) {
+                            int groupA = a.isLive() ? 0 : 1;
+                            int groupB = b.isLive() ? 0 : 1;
+                            if (groupA != groupB) {
+                                return Integer.compare(groupA, groupB);
+                            }
+                            return Long.compare(a.startMillis, b.startMillis);
+                        }
+                    });
+                    while (upcoming.size() > MAX_MY_GAMES) {
+                        upcoming.remove(upcoming.size() - 1);
+                    }
+                    final boolean ok = anySuccess;
+                    final List<SportsClient.Event> result = upcoming;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (mySeq != myGamesSeq) {
+                                return;
+                            }
+                            myGamesLoading = false;
+                            myGames.clear();
+                            if (!ok) {
+                                myGamesError = "Couldn't load upcoming games. Check your internet connection and try again.";
+                            } else {
+                                myGamesError = "";
+                                myGames.addAll(result);
+                            }
+                            if (myTeamsView) {
+                                render(true);
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            myGamesLoading = false;
+            myGamesError = "Couldn't load upcoming games. Try again.";
+            if (myTeamsView) {
+                render(true);
+            }
+        }
+    }
+
+    private static SportsClient.League leagueForPath(String path) {
+        for (SportsClient.League league : SportsClient.LEAGUES) {
+            if (league.path.equals(path)) {
+                return league;
+            }
+        }
+        return null;
+    }
+
+    private void showMyTeams(boolean show) {
+        if (myTeamsView == show) {
+            return;
+        }
+        myTeamsView = show;
+        openMenu = MENU_NONE;
+        if (show) {
+            reloadFavTeams();
+            if (favTeams.isEmpty()) {
+                myGamesSeq++;
+                myGamesLoading = false;
+                myGamesError = "";
+                myGames.clear();
+            } else {
+                loadMyTeamsGames();
+            }
+        }
+        render();
     }
 
     private void load() {
@@ -315,10 +524,24 @@ final class SportsPane {
         final int oldScrollY = scroll.getScrollY();
         content.removeAllViews();
 
-        TextView intro = tv("Live games and upcoming matchups from ESPN. Use League or Team to narrow the list. Watch buttons open the official app or website.",
+        TextView intro = tv(myTeamsView
+                        ? "Upcoming games for your favorite teams. Tap Open to watch in the service app. Change teams in Favorites."
+                        : "Live games and upcoming matchups from ESPN. Use League or Team to narrow the list. Watch buttons open the official app or website.",
                 13.5f, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
         content.addView(intro, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        LinearLayout.LayoutParams chipsParams = new LinearLayout.LayoutParams(MATCH, WRAP);
+        chipsParams.topMargin = dp(10);
+        content.addView(buildViewChips(), chipsParams);
+
+        if (myTeamsView) {
+            addMyTeamsSection();
+            addFooter();
+            final boolean keepMy = keepScroll;
+            scroll.post(() -> scroll.scrollTo(0, keepMy ? oldScrollY : 0));
+            return;
+        }
 
         LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(MATCH, WRAP);
         menuParams.topMargin = dp(12);
@@ -383,6 +606,164 @@ final class SportsPane {
         addFooter();
         final boolean keep = keepScroll;
         scroll.post(() -> scroll.scrollTo(0, keep ? oldScrollY : 0));
+    }
+
+    private View buildViewChips() {
+        HorizontalScrollView scroller = new HorizontalScrollView(activity);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView all = Ui.button(activity, "All sports", 12,
+                myTeamsView ? Ui.BTN_SECONDARY : Ui.BTN_PRIMARY);
+        all.setContentDescription("All sports" + (!myTeamsView ? ", selected" : ""));
+        all.setOnClickListener(v -> showMyTeams(false));
+        LinearLayout.LayoutParams allParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+        allParams.rightMargin = dp(8);
+        row.addView(all, allParams);
+
+        TextView mine = Ui.button(activity, "My teams", 12,
+                myTeamsView ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        mine.setContentDescription("My teams" + (myTeamsView ? ", selected" : ""));
+        mine.setOnClickListener(v -> showMyTeams(true));
+        row.addView(mine, new LinearLayout.LayoutParams(WRAP, WRAP));
+
+        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
+        return scroller;
+    }
+
+    private void addMyTeamsSection() {
+        addHeading("MY TEAMS", 16);
+        if (favTeams.isEmpty()) {
+            LinearLayout card = cardBox();
+            card.addView(tv("No favorite teams yet", 15.5f, Ui.TEXT, true),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            TextView body = tv("Pick the teams you follow in Favorites. Their next games then show here.",
+                    12.5f, Ui.MUTED, false);
+            body.setLineSpacing(0, 1.15f);
+            add(card, body, MATCH, WRAP, 0, 5, 0, 0);
+            add(content, card, MATCH, WRAP, 0, 10, 0, 0);
+            return;
+        }
+        if (myGamesLoading && myGames.isEmpty()) {
+            content.addView(buildLoading(), new LinearLayout.LayoutParams(MATCH, WRAP));
+            return;
+        }
+        if (!myGamesError.isEmpty() && myGames.isEmpty()) {
+            LinearLayout card = cardBox();
+            card.addView(tv("Couldn't load upcoming games", 15.5f, Ui.TEXT, true),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            TextView body = tv(myGamesError, 13, Ui.MUTED, false);
+            body.setLineSpacing(0, 1.15f);
+            add(card, body, MATCH, WRAP, 0, 6, 0, 0);
+            TextView retry = Ui.button(activity, "Try again", 12, Ui.BTN_SECONDARY);
+            retry.setOnClickListener(v -> loadMyTeamsGames());
+            add(card, retry, WRAP, dp(40), 0, 12, 0, 0);
+            add(content, card, MATCH, WRAP, 0, 10, 0, 0);
+            return;
+        }
+        if (myGames.isEmpty()) {
+            LinearLayout card = cardBox();
+            card.addView(tv("No upcoming games found", 15.5f, Ui.TEXT, true),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            TextView body = tv("ESPN has no scheduled games for your teams right now. Check again later.",
+                    12.5f, Ui.MUTED, false);
+            body.setLineSpacing(0, 1.15f);
+            add(card, body, MATCH, WRAP, 0, 5, 0, 0);
+            add(content, card, MATCH, WRAP, 0, 10, 0, 0);
+            return;
+        }
+        for (SportsClient.Event event : myGames) {
+            add(content, buildMyGameCard(event), MATCH, WRAP, 0, 9, 0, 0);
+        }
+    }
+
+    private LinearLayout buildMyGameCard(final SportsClient.Event event) {
+        LinearLayout card = cardBox();
+        card.setPadding(dp(13), dp(12), dp(13), dp(12));
+
+        LinearLayout top = new LinearLayout(activity);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        int stateColor = event.isLive() ? Ui.RED : Ui.ACCENT;
+        TextView chip = tv(stateText(event), 10.5f, stateColor, true);
+        chip.setLetterSpacing(0.05f);
+        chip.setSingleLine(true);
+        chip.setPadding(dp(8), dp(4), dp(8), dp(4));
+        chip.setBackground(Ui.rounded(7, Ui.withAlpha(stateColor, 0.16f), 0, 0));
+        top.addView(chip, new LinearLayout.LayoutParams(WRAP, WRAP));
+        View spacer = new View(activity);
+        top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        top.addView(tv(event.leagueLabel.toUpperCase(Locale.US), 10.5f, Ui.DIM, true),
+                new LinearLayout.LayoutParams(WRAP, WRAP));
+        card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView matchup = tv(event.awayName + " at " + event.homeName, 15, Ui.TEXT, true);
+        matchup.setMaxLines(2);
+        matchup.setEllipsize(TextUtils.TruncateAt.END);
+        add(card, matchup, MATCH, WRAP, 0, 9, 0, 0);
+
+        StringBuilder following = new StringBuilder();
+        for (Favorites.Team fav : favTeams) {
+            if (!fav.leaguePath.equals(event.leaguePath)) {
+                continue;
+            }
+            if (fav.id.equals(event.homeId) || fav.id.equals(event.awayId)) {
+                if (following.length() > 0) {
+                    following.append(", ");
+                }
+                following.append(fav.name);
+            }
+        }
+        if (following.length() > 0) {
+            add(card, tv("Following: " + following, 11.5f, Ui.ACCENT, false),
+                    MATCH, WRAP, 0, 4, 0, 0);
+        }
+
+        String broadcastLine = event.broadcasts.isEmpty()
+                ? "TV listing not available"
+                : "TV: " + TextUtils.join(" \u00B7 ", event.broadcasts);
+        TextView broadcastView = tv(broadcastLine, 11.5f,
+                event.broadcasts.isEmpty() ? Ui.DIM : Ui.MUTED, false);
+        broadcastView.setSingleLine(true);
+        broadcastView.setEllipsize(TextUtils.TruncateAt.END);
+        add(card, broadcastView, MATCH, WRAP, 0, 9, 0, 0);
+
+        if (!event.watchServices.isEmpty()) {
+            StringBuilder names = new StringBuilder();
+            for (ServiceCatalog.Service service : event.watchServices) {
+                if (names.length() > 0) {
+                    names.append(", ");
+                }
+                names.append(service.name);
+            }
+            add(card, tv("Watch on: " + names, 11.5f, Ui.GREEN, true),
+                    MATCH, WRAP, 0, 3, 0, 0);
+
+            int count = Math.min(2, event.watchServices.size());
+            LinearLayout actions = new LinearLayout(activity);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            for (int i = 0; i < count; i++) {
+                final ServiceCatalog.Service service = event.watchServices.get(i);
+                boolean primary = i == 0;
+                TextView button = Ui.button(activity, "Open " + service.name, 11.5f,
+                        primary ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+                button.setOnClickListener(v -> openService(service));
+                LinearLayout.LayoutParams buttonParams = count == 1
+                        ? new LinearLayout.LayoutParams(WRAP, dp(40))
+                        : new LinearLayout.LayoutParams(0, dp(40), 1f);
+                if (i > 0) {
+                    buttonParams.leftMargin = dp(8);
+                }
+                actions.addView(button, buttonParams);
+            }
+            add(card, actions, MATCH, WRAP, 0, 9, 0, 0);
+        } else {
+            add(card, tv("No streaming app is listed for this game.", 11.5f, Ui.DIM, false),
+                    MATCH, WRAP, 0, 3, 0, 0);
+        }
+        return card;
     }
 
     private void addTeamSection() {
@@ -676,7 +1057,9 @@ final class SportsPane {
                 TextView button = Ui.button(activity, "Open " + service.name, 11.5f,
                         primary ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
                 button.setOnClickListener(v -> openService(service));
-                LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+                LinearLayout.LayoutParams buttonParams = count == 1
+                        ? new LinearLayout.LayoutParams(WRAP, dp(40))
+                        : new LinearLayout.LayoutParams(0, dp(40), 1f);
                 if (i > 0) {
                     buttonParams.leftMargin = dp(8);
                 }

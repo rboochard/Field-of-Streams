@@ -2,6 +2,16 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.10.0 — 2026-12-22
+
+### Changed
+- Upcoming games for your favorite teams moved from Favorites to Sports. On the Sports tab, tap **My teams** to see them. **All sports** shows the usual scoreboard.
+- The Favorites tab now has two filter chips: **Teams** (default) and **Movies & shows**. The team picker still adds and removes favorite teams.
+- The full-width **Change teams** button below the game list is gone. Manage teams in Favorites under Teams.
+- An **Open** button on a sports game card now fits its text when it is the only watch button, instead of stretching across the card.
+- Version 1.10.0 (versionCode 17). APK output is `dist/FieldOfStreams-1.10.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.10.0.
+
 ## 1.9.0 — 2026-12-22
 
 ### Added
