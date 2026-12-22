@@ -1227,30 +1227,41 @@ public class MainActivity extends Activity {
 
         for (String item : recent) {
             final String query = item;
-            LinearLayout entry = new LinearLayout(this);
-            entry.setOrientation(LinearLayout.HORIZONTAL);
-
-            TextView chip = Ui.button(this, query, 12, Ui.BTN_SECONDARY);
-            chip.setMaxWidth(dp(190));
+            // One button holds both the search words and the x, so the x is not in its own box.
+            LinearLayout chip = new LinearLayout(this);
+            chip.setOrientation(LinearLayout.HORIZONTAL);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setBackground(Ui.classic(Ui.BTN_SECONDARY));
+            chip.setClickable(true);
+            chip.setFocusable(true);
+            chip.setContentDescription(query);
             chip.setOnClickListener(v -> {
                 searchInput.setText(query);
                 searchInput.setSelection(query.length());
                 startSearchFromInput();
             });
-            entry.addView(chip, new LinearLayout.LayoutParams(WRAP, dp(40)));
 
-            TextView remove = Ui.button(this, "\u00D7", 15, Ui.BTN_SECONDARY);
-            remove.setLetterSpacing(0);
-            remove.setPadding(dp(4), 0, dp(4), 0);
+            TextView words = Ui.text(this, query, 12, Ui.TEXT, true);
+            words.setAllCaps(true);
+            words.setLetterSpacing(0.06f);
+            words.setSingleLine(true);
+            words.setEllipsize(TextUtils.TruncateAt.END);
+            words.setMaxWidth(dp(160));
+            words.setPadding(dp(14), 0, dp(6), 0);
+            words.setGravity(Gravity.CENTER_VERTICAL);
+            words.setDuplicateParentStateEnabled(true);
+            chip.addView(words, new LinearLayout.LayoutParams(WRAP, MATCH));
+
+            TextView remove = Ui.text(this, "\u00D7", 15, Ui.MUTED, true);
+            remove.setGravity(Gravity.CENTER);
+            remove.setPadding(dp(6), 0, dp(12), 0);
             remove.setContentDescription("Remove recent search " + query);
             remove.setOnClickListener(v -> removeRecent(query));
-            LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(dp(40), dp(40));
-            removeParams.leftMargin = dp(4);
-            entry.addView(remove, removeParams);
+            chip.addView(remove, new LinearLayout.LayoutParams(WRAP, MATCH));
 
-            LinearLayout.LayoutParams entryParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+            LinearLayout.LayoutParams entryParams = new LinearLayout.LayoutParams(WRAP, dp(40));
             entryParams.rightMargin = dp(8);
-            row.addView(entry, entryParams);
+            row.addView(chip, entryParams);
         }
         scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
         recentContainer.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));

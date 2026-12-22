@@ -2,6 +2,13 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.7.4 — 2026-12-22
+
+### Changed
+- The **×** on a recent search now sits inside the same button as the search words. It is no longer in a second box next to the button. All recent search buttons have the same height, so the **×** marks line up.
+- Version 1.7.4 (versionCode 14). APK output is `dist/FieldOfStreams-1.7.4.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.7.4.
+
 ## 1.7.3 — 2026-12-22
 
 ### Changed
