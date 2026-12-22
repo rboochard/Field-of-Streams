@@ -2,6 +2,24 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.9.0 — 2026-12-22
+
+### Added
+- Share text to Field of Streams. Share a movie or show name from any app, and the app puts it in Search and looks it up. Share a video link (for example an `.mp4` or `.m3u8` link), and it opens in the player. A new share reaches the app even while a video is playing. The old player closes and its position is saved.
+- Open with. Field of Streams appears in the Open with list for video files, so a file from a file manager or browser can play in the app.
+- Picture-in-picture. While a video plays, press Home or tap **PiP** in the player to keep the video in a small floating window over other apps. Playback keeps going in the small window.
+- **Cast** button in the player. It opens the phone's own cast or screen mirror settings. Pick a TV there, then return to play. This mirrors the phone screen to the TV. It is not a direct Chromecast stream inside the app.
+- Version 1.9.0 (versionCode 16). APK output is `dist/FieldOfStreams-1.9.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.9.0.
+
+## 1.8.0 — 2026-12-22
+
+### Added
+- Plex resume. The player saves the position for each video on the phone. When you open that video again and a saved position exists, the player asks **Resume from 12:34?** or **Start over**. The position is cleared when the video finishes or is near its start or end.
+- **Next episode** button when a Plex episode finishes and another episode follows in the show. The button plays the next episode in the same player, with no need to go back to the show list.
+- Version 1.8.0 (versionCode 15). APK output is `dist/FieldOfStreams-1.8.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.8.0.
+
 ## 1.7.4 — 2026-12-22
 
 ### Changed

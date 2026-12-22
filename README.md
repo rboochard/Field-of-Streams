@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.7.4.apk](dist/FieldOfStreams-1.7.4.apk).
+1. Download [FieldOfStreams-1.9.0.apk](dist/FieldOfStreams-1.9.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -54,6 +54,10 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Lists your Movies and TV Shows, with a poster grid and search across your server.
 - Opens TV shows to show their episodes.
 - Plays direct-play video in a full-screen player inside the app, with play, pause, replay, and seek controls.
+- Saves the playback position for each video on the phone. When you open a video again, the player asks **Resume from 12:34?** or **Start over**. The saved position is cleared when the video finishes or is near its start or end.
+- Shows a **Next episode** button when an episode ends and another episode follows in the show. The next episode plays in the same player.
+- Picture-in-picture. Press Home while a video plays, or tap **PiP** in the player, to keep watching in a small floating window over other apps.
+- **Cast** button in the player. It opens the phone's own Cast or screen mirror settings. Pick a TV there, then return to play. This mirrors the phone screen to the TV. It does not stream directly to a Chromecast from inside the app.
 - Includes a manual server URL and token option for a server that discovery does not find.
 - The Plex token stays on this phone. Local Plex servers often use plain HTTP on a home network, so the app allows cleartext traffic for those connections.
 - Direct play only: Plex does not convert video for this app. If the phone cannot decode a file, the player shows an error with an "Open in Plex" button.
@@ -68,7 +72,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.7.4.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.9.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

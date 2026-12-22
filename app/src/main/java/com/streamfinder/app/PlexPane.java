@@ -2055,11 +2055,7 @@ final class PlexPane {
         }
         String subtitle;
         if (item.isEpisode()) {
-            String code = item.episodeCode();
-            subtitle = item.durationMs > 0
-                    ? (code.isEmpty() ? formatDuration(item.durationMs)
-                    : code + " \u00B7 " + formatDuration(item.durationMs))
-                    : code;
+            subtitle = episodeSubtitle(item);
         } else {
             StringBuilder builder = new StringBuilder();
             if (!item.year.isEmpty()) {
@@ -2076,7 +2072,71 @@ final class PlexPane {
         if (serverName != null && !serverName.isEmpty()) {
             subtitle = subtitle.isEmpty() ? serverName : subtitle + " \u00B7 " + serverName;
         }
-        PlayerActivity.launch(activity, item.playableTitle(), subtitle, url, serverToken);
+
+        // Episodes after this one in the open show list become the Next episode queue.
+        List<String> nextKeys = new ArrayList<>();
+        List<String> nextTitles = new ArrayList<>();
+        List<String> nextSubtitles = new ArrayList<>();
+        List<String> nextUrls = new ArrayList<>();
+        for (PlexClient.Item next : episodesAfter(item)) {
+            PlexClient.Part nextPart = firstPart(next);
+            String nextUrl = PlexClient.playUrl(serverUrl, nextPart);
+            if (nextUrl.isEmpty()) {
+                continue;
+            }
+            String line = episodeSubtitle(next);
+            if (serverName != null && !serverName.isEmpty()) {
+                line = line.isEmpty() ? serverName : line + " \u00B7 " + serverName;
+            }
+            nextKeys.add(playbackKey(next));
+            nextTitles.add(next.playableTitle());
+            nextSubtitles.add(line);
+            nextUrls.add(nextUrl);
+        }
+        PlayerActivity.launch(activity, item.playableTitle(), subtitle, url, serverToken,
+                playbackKey(item),
+                nextKeys.toArray(new String[0]), nextTitles.toArray(new String[0]),
+                nextSubtitles.toArray(new String[0]), nextUrls.toArray(new String[0]));
+    }
+
+    /** A stable key for saving the playback position of an item on this server. */
+    private String playbackKey(PlexClient.Item item) {
+        String server = serverId == null || serverId.isEmpty() ? serverUrl : serverId;
+        String name = server == null ? "" : server;
+        String key = item == null || item.ratingKey == null ? "" : item.ratingKey;
+        return name + "|" + key;
+    }
+
+    /** Episodes that come after the given episode in the show list on screen. */
+    private List<PlexClient.Item> episodesAfter(PlexClient.Item item) {
+        List<PlexClient.Item> upcoming = new ArrayList<>();
+        if (item == null || !item.isEpisode() || currentShow == null || episodes.isEmpty()) {
+            return upcoming;
+        }
+        int index = -1;
+        for (int i = 0; i < episodes.size(); i++) {
+            PlexClient.Item episode = episodes.get(i);
+            if (episode != null && episode.ratingKey.equals(item.ratingKey)) {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0) {
+            return upcoming;
+        }
+        for (int i = index + 1; i < episodes.size(); i++) {
+            upcoming.add(episodes.get(i));
+        }
+        return upcoming;
+    }
+
+    private String episodeSubtitle(PlexClient.Item episode) {
+        String code = episode.episodeCode();
+        if (episode.durationMs > 0) {
+            return code.isEmpty() ? formatDuration(episode.durationMs)
+                    : code + " \u00B7 " + formatDuration(episode.durationMs);
+        }
+        return code;
     }
 
     private void openPlexApp() {

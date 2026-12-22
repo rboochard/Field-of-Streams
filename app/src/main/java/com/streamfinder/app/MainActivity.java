@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.graphics.Color;
 import android.graphics.PorterDuff;
 import android.graphics.drawable.GradientDrawable;
@@ -12,6 +13,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.SpannableString;
@@ -158,6 +160,186 @@ public class MainActivity extends Activity {
         }
 
         showTab(TAB_SEARCH);
+        handleIncomingIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleIncomingIntent(intent);
+    }
+
+    // ---------------------------------------------------------------------
+    // Shared text, shared video files, and video links from other apps
+    // ---------------------------------------------------------------------
+
+    private static final String[] VIDEO_EXTENSIONS = {
+            ".mp4", ".m4v", ".mkv", ".webm", ".mov", ".3gp", ".ts", ".m3u8"
+    };
+
+    private void handleIncomingIntent(Intent intent) {
+        if (intent == null || intent.getAction() == null) {
+            return;
+        }
+        String action = intent.getAction();
+        // Mark the intent as handled so a recreated activity does not repeat the share.
+        intent.setAction(null);
+        String type = intent.getType() == null ? "" : intent.getType();
+        if (Intent.ACTION_SEND.equals(action)) {
+            Object streamExtra = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            Uri stream = streamExtra instanceof Uri ? (Uri) streamExtra : null;
+            if (stream != null && (type.startsWith("video/") || hasVideoExtension(stream))) {
+                playSharedUri(stream);
+                return;
+            }
+            String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (text == null || text.trim().isEmpty()) {
+                text = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+            }
+            if (text == null || text.trim().isEmpty()) {
+                Toast.makeText(this, "There was nothing to share.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String sharedUrl = firstUrl(text);
+            if (sharedUrl != null && (type.startsWith("video/") || isDirectVideoUrl(sharedUrl))) {
+                playSharedUrl(sharedUrl);
+                return;
+            }
+            searchSharedText(text, sharedUrl);
+            return;
+        }
+        if (Intent.ACTION_VIEW.equals(action)) {
+            Uri data = intent.getData();
+            if (data == null) {
+                return;
+            }
+            String scheme = data.getScheme() == null ? "" : data.getScheme().toLowerCase(Locale.US);
+            if ("content".equals(scheme) || "file".equals(scheme)) {
+                playSharedUri(data);
+            } else if (isDirectVideoUrl(data.toString())) {
+                playSharedUrl(data.toString());
+            } else {
+                searchSharedText(data.toString(), data.toString());
+            }
+        }
+    }
+
+    private void playSharedUri(Uri uri) {
+        String title = displayNameFor(uri);
+        PlayerActivity.launch(this, title, "Shared video", uri.toString(), "", "",
+                new String[0], new String[0], new String[0], new String[0]);
+    }
+
+    private void playSharedUrl(String url) {
+        Uri uri = Uri.parse(url);
+        PlayerActivity.launch(this, titleFromUri(uri), "Shared video link", url, "", "",
+                new String[0], new String[0], new String[0], new String[0]);
+    }
+
+    /** Puts shared words or a shared page link into Search and starts the search. */
+    private void searchSharedText(String text, String sharedUrl) {
+        String query = text == null ? "" : text.trim();
+        if (sharedUrl != null) {
+            query = query.replace(sharedUrl, " ");
+        }
+        query = query.replaceAll("\\s+", " ").trim();
+        if (query.isEmpty() && sharedUrl != null) {
+            // A shared page link with no words: search for words in its last path part.
+            query = titleFromUri(Uri.parse(sharedUrl));
+        }
+        if (query.isEmpty()) {
+            Toast.makeText(this, "There were no search words in that share.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (query.length() > 100) {
+            query = query.substring(0, 100).trim();
+        }
+        if (showingDetail) {
+            closeDetail();
+        }
+        showTab(TAB_SEARCH);
+        searchInput.setText(query);
+        searchInput.setSelection(query.length());
+        startSearchFromInput();
+    }
+
+    private static String firstUrl(String text) {
+        if (text == null) {
+            return null;
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("https?://[^\\s<>\"]+", java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(text);
+        return matcher.find() ? matcher.group() : null;
+    }
+
+    private static boolean isDirectVideoUrl(String url) {
+        if (url == null) {
+            return false;
+        }
+        try {
+            Uri uri = Uri.parse(url);
+            String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.US);
+            if (!"http".equals(scheme) && !"https".equals(scheme)) {
+                return false;
+            }
+            String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.US);
+            for (String extension : VIDEO_EXTENSIONS) {
+                if (path.endsWith(extension)) {
+                    return true;
+                }
+            }
+        } catch (Exception ignored) {
+            // Not a URL we can read.
+        }
+        return false;
+    }
+
+    private static boolean hasVideoExtension(Uri uri) {
+        String path = uri.getPath() == null ? "" : uri.getPath().toLowerCase(Locale.US);
+        for (String extension : VIDEO_EXTENSIONS) {
+            if (path.endsWith(extension)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String titleFromUri(Uri uri) {
+        String last = uri == null ? null : uri.getLastPathSegment();
+        if (last == null || last.trim().isEmpty()) {
+            return "Shared video";
+        }
+        String name = Uri.decode(last).trim();
+        int dot = name.lastIndexOf('.');
+        if (dot > 0) {
+            name = name.substring(0, dot);
+        }
+        name = name.replace('_', ' ').replace('-', ' ').replaceAll("\\s+", " ").trim();
+        return name.isEmpty() ? "Shared video" : name;
+    }
+
+    private String displayNameFor(Uri uri) {
+        try (Cursor cursor = getContentResolver().query(uri,
+                new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                String name = cursor.getString(0);
+                if (name != null && !name.trim().isEmpty()) {
+                    int dot = name.lastIndexOf('.');
+                    if (dot > 0) {
+                        name = name.substring(0, dot);
+                    }
+                    name = name.trim();
+                    if (!name.isEmpty()) {
+                        return name;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // Fall back to the file name in the address.
+        }
+        return titleFromUri(uri);
     }
 
     @Override
