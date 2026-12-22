@@ -680,91 +680,111 @@ final class SportsPane {
     }
 
     private LinearLayout buildMyGameCard(final SportsClient.Event event) {
-        LinearLayout card = cardBox();
-        card.setPadding(dp(13), dp(12), dp(13), dp(12));
+        LinearLayout card = rowCard();
 
-        LinearLayout top = new LinearLayout(activity);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        int stateColor = event.isLive() ? Ui.RED : Ui.ACCENT;
-        TextView chip = tv(stateText(event), 10.5f, stateColor, true);
-        chip.setLetterSpacing(0.05f);
-        chip.setSingleLine(true);
-        chip.setPadding(dp(8), dp(4), dp(8), dp(4));
-        chip.setBackground(Ui.rounded(7, Ui.withAlpha(stateColor, 0.16f), 0, 0));
-        top.addView(chip, new LinearLayout.LayoutParams(WRAP, WRAP));
-        TextView league = tv(event.leagueLabel.toUpperCase(Locale.US), 10.5f, Ui.DIM, true);
-        league.setSingleLine(true);
-        league.setEllipsize(TextUtils.TruncateAt.END);
-        league.setGravity(Gravity.END);
-        LinearLayout.LayoutParams leagueParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
-        leagueParams.leftMargin = dp(8);
-        top.addView(league, leagueParams);
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        card.addView(column, columnParams);
 
-        int watchCount = Math.min(2, event.watchServices.size());
-        for (int i = 0; i < watchCount; i++) {
-            addOpenButton(top, event.watchServices.get(i), i == 0, i == 0);
-        }
-        card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        TextView matchup = tv(event.awayName + " at " + event.homeName, 15, Ui.TEXT, true);
+        TextView matchup = tv(event.awayName + " at " + event.homeName, 14.5f, Ui.TEXT, true);
         matchup.setMaxLines(2);
         matchup.setEllipsize(TextUtils.TruncateAt.END);
-        add(card, matchup, MATCH, WRAP, 0, 9, 0, 0);
+        matchup.setLineSpacing(0, 1.08f);
+        column.addView(matchup, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        StringBuilder following = new StringBuilder();
-        for (Favorites.Team fav : favTeams) {
-            if (!fav.leaguePath.equals(event.leaguePath)) {
-                continue;
-            }
-            if (fav.id.equals(event.homeId) || fav.id.equals(event.awayId)) {
-                if (following.length() > 0) {
-                    following.append(", ");
-                }
-                following.append(fav.name);
-            }
-        }
-        if (following.length() > 0) {
-            add(card, tv("Following: " + following, 11.5f, Ui.ACCENT, false),
-                    MATCH, WRAP, 0, 4, 0, 0);
-        }
+        TextView metaView = tv(buildEventMeta(event, true), 11.5f,
+                event.isLive() ? Ui.RED : Ui.MUTED, event.isLive());
+        metaView.setSingleLine(true);
+        metaView.setEllipsize(TextUtils.TruncateAt.END);
+        add(column, metaView, MATCH, WRAP, 0, 3, 0, 0);
 
-        String broadcastLine = event.broadcasts.isEmpty()
-                ? "TV listing not available"
-                : "TV: " + TextUtils.join(" \u00B7 ", event.broadcasts);
-        TextView broadcastView = tv(broadcastLine, 11.5f,
-                event.broadcasts.isEmpty() ? Ui.DIM : Ui.MUTED, false);
-        broadcastView.setSingleLine(true);
-        broadcastView.setEllipsize(TextUtils.TruncateAt.END);
-        add(card, broadcastView, MATCH, WRAP, 0, 9, 0, 0);
-
-        if (!event.watchServices.isEmpty()) {
-            StringBuilder names = new StringBuilder();
-            for (ServiceCatalog.Service service : event.watchServices) {
-                if (names.length() > 0) {
-                    names.append(", ");
-                }
-                names.append(service.name);
-            }
-            add(card, tv("Watch on: " + names, 11.5f, Ui.GREEN, true),
-                    MATCH, WRAP, 0, 3, 0, 0);
-        } else {
-            add(card, tv("No streaming app is listed for this game.", 11.5f, Ui.DIM, false),
-                    MATCH, WRAP, 0, 3, 0, 0);
+        if (event.watchServices.isEmpty()) {
+            add(column, tv("No watch app listed", 11.5f, Ui.DIM, false),
+                    MATCH, WRAP, 0, 2, 0, 0);
         }
+        addWatchButtons(card, event);
         return card;
     }
 
-    /** Small Open button for the top row of a game card. */
-    private void addOpenButton(LinearLayout row, final ServiceCatalog.Service service,
-                               boolean primary, boolean first) {
-        TextView button = Ui.button(activity, "Open " + service.name, 11,
-                primary ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-        button.setPadding(dp(10), 0, dp(10), 0);
-        button.setOnClickListener(v -> openService(service));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(34));
-        params.leftMargin = dp(first ? 10 : 6);
-        row.addView(button, params);
+    /** Horizontal card that matches the Plex video cards. */
+    private LinearLayout rowCard() {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setPadding(dp(10), dp(10), dp(10), dp(10));
+        return card;
+    }
+
+    /** One muted line: state, league (when asked), game detail, and TV channels. */
+    private String buildEventMeta(final SportsClient.Event event, boolean withLeague) {
+        StringBuilder meta = new StringBuilder();
+        String state = stateText(event);
+        if ("LIVE".equals(state)) {
+            state = "Live";
+        } else if ("FINAL".equals(state)) {
+            state = "Final";
+        }
+        meta.append(state);
+        if (withLeague && !event.leagueLabel.isEmpty()) {
+            meta.append(" \u00B7 ").append(event.leagueLabel);
+        }
+        if (event.isLive() || event.isFinal()) {
+            if (!event.shortDetail.isEmpty()
+                    && !event.shortDetail.equalsIgnoreCase(event.statusLabel)
+                    && !"final".equalsIgnoreCase(event.shortDetail)) {
+                meta.append(" \u00B7 ").append(event.shortDetail);
+            }
+        }
+        if (!event.broadcasts.isEmpty()) {
+            meta.append(" \u00B7 ").append(TextUtils.join(" \u00B7 ", event.broadcasts));
+        }
+        return meta.toString();
+    }
+
+    /** Open buttons at the right of a card, in the place of the Play button on Plex cards. */
+    private void addWatchButtons(LinearLayout card, final SportsClient.Event event) {
+        int watchCount = Math.min(2, event.watchServices.size());
+        if (watchCount == 0) {
+            return;
+        }
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.VERTICAL);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < watchCount; i++) {
+            final ServiceCatalog.Service service = event.watchServices.get(i);
+            TextView button = Ui.button(activity, "Open " + service.name, 11.5f,
+                    i == 0 ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+            button.setPadding(dp(10), 0, dp(10), 0);
+            button.setOnClickListener(v -> openService(service));
+            LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+            if (i > 0) {
+                buttonParams.topMargin = dp(6);
+            }
+            actions.addView(button, buttonParams);
+        }
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+        actionParams.leftMargin = dp(10);
+        card.addView(actions, actionParams);
+    }
+
+    /** Width of the Open button column, so team names do not run under it. */
+    private int watchColumnWidth(final SportsClient.Event event) {
+        int watchCount = Math.min(2, event.watchServices.size());
+        if (watchCount == 0) {
+            return 0;
+        }
+        int widest = 0;
+        for (int i = 0; i < watchCount; i++) {
+            TextView probe = Ui.button(activity, "Open " + event.watchServices.get(i).name, 11.5f,
+                    Ui.BTN_PRIMARY);
+            probe.setPadding(dp(10), 0, dp(10), 0);
+            probe.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+            widest = Math.max(widest, probe.getMeasuredWidth());
+        }
+        return widest + dp(10);
     }
 
     private void addTeamSection() {
@@ -1001,67 +1021,24 @@ final class SportsPane {
     }
 
     private LinearLayout buildEventCard(final SportsClient.Event event) {
-        LinearLayout card = cardBox();
-        card.setPadding(dp(13), dp(12), dp(13), dp(12));
+        LinearLayout card = rowCard();
 
-        LinearLayout top = new LinearLayout(activity);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-
-        int stateColor = event.isLive() ? Ui.RED : event.isFinal() ? Ui.MUTED : Ui.ACCENT;
-        TextView chip = tv(stateText(event), 10.5f, stateColor, true);
-        chip.setLetterSpacing(0.05f);
-        chip.setSingleLine(true);
-        chip.setPadding(dp(8), dp(4), dp(8), dp(4));
-        chip.setBackground(Ui.rounded(7, Ui.withAlpha(stateColor, 0.16f), 0, 0));
-        top.addView(chip, new LinearLayout.LayoutParams(WRAP, WRAP));
-
-        String detail = "";
-        if (event.isLive() || event.isFinal()) {
-            if (!event.shortDetail.isEmpty()
-                    && !event.shortDetail.equalsIgnoreCase(event.statusLabel)
-                    && !"final".equalsIgnoreCase(event.shortDetail)) {
-                detail = event.shortDetail;
-            }
-        }
-        if (!detail.isEmpty()) {
-            TextView detailView = tv(detail, 11.5f, event.isLive() ? Ui.RED : Ui.MUTED, true);
-            detailView.setSingleLine(true);
-            detailView.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
-            detailParams.leftMargin = dp(8);
-            top.addView(detailView, detailParams);
-        } else {
-            View spacer = new View(activity);
-            top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        }
-
-        TextView league = tv(event.leagueLabel.toUpperCase(Locale.US), 10.5f, Ui.DIM, true);
-        league.setSingleLine(true);
-        league.setEllipsize(TextUtils.TruncateAt.END);
-        league.setMaxWidth(dp(78));
-        LinearLayout.LayoutParams leagueParams = new LinearLayout.LayoutParams(WRAP, WRAP);
-        leagueParams.leftMargin = dp(8);
-        top.addView(league, leagueParams);
-
-        int watchCount = Math.min(2, event.watchServices.size());
-        for (int i = 0; i < watchCount; i++) {
-            addOpenButton(top, event.watchServices.get(i), i == 0, i == 0);
-        }
-        card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        card.addView(column, columnParams);
 
         int nameWidth = sharedTeamNameWidth(event);
-        card.addView(buildTeamRow(event, true, nameWidth), teamRowParams(8));
-        card.addView(buildTeamRow(event, false, nameWidth), teamRowParams(4));
+        column.addView(buildTeamRow(event, true, nameWidth), new LinearLayout.LayoutParams(MATCH, WRAP));
+        column.addView(buildTeamRow(event, false, nameWidth), teamRowParams(4));
 
-        String broadcastLine = event.broadcasts.isEmpty()
-                ? "TV listing not available"
-                : TextUtils.join(" \u00B7 ", event.broadcasts);
-        TextView broadcastView = tv(broadcastLine, 11, event.broadcasts.isEmpty() ? Ui.DIM : Ui.MUTED, false);
-        broadcastView.setSingleLine(true);
-        broadcastView.setEllipsize(TextUtils.TruncateAt.END);
+        TextView metaView = tv(buildEventMeta(event, false), 11.5f,
+                event.isLive() ? Ui.RED : Ui.MUTED, event.isLive());
+        metaView.setSingleLine(true);
+        metaView.setEllipsize(TextUtils.TruncateAt.END);
+        add(column, metaView, MATCH, WRAP, 0, 7, 0, 0);
 
-        add(card, broadcastView, MATCH, WRAP, 0, 9, 0, 0);
+        addWatchButtons(card, event);
         return card;
     }
 
@@ -1070,8 +1047,9 @@ final class SportsPane {
         TextView probe = tv("", 14.5f, Ui.TEXT, true);
         float widest = Math.max(probe.getPaint().measureText(safe(event.homeName)),
                 probe.getPaint().measureText(safe(event.awayName)));
-        float cap = activity.getResources().getDisplayMetrics().widthPixels * 0.46f;
-        return (int) Math.min(Math.ceil(widest) + dp(2), cap);
+        int available = activity.getResources().getDisplayMetrics().widthPixels
+                - dp(40 + 20 + 80) - watchColumnWidth(event);
+        return Math.max(dp(56), Math.min((int) Math.ceil(widest) + dp(2), available));
     }
 
     private static String safe(String value) {
@@ -1126,8 +1104,8 @@ final class SportsPane {
         } else {
             valueView = tv(record, 11.5f, Ui.MUTED, false);
         }
-        LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(dp(46), WRAP);
-        valueParams.leftMargin = dp(8);
+        LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(dp(38), WRAP);
+        valueParams.leftMargin = dp(6);
         row.addView(valueView, valueParams);
         return row;
     }

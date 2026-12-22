@@ -80,7 +80,8 @@ public final class JustWatchClient {
 
         /** Badge label. A $ marks rent and buy offers; subscription and free offers have none. */
         public String badgeLabel() {
-            return isPaid() ? "$ " + service : service;
+            String label = ServiceCatalog.tagName(service);
+            return isPaid() ? "$ " + label : label;
         }
     }
 
@@ -351,9 +352,9 @@ public final class JustWatchClient {
     private static String noteFor(String monetization, int rank, String price) {
         switch (rank) {
             case CAT_FREE:
-                return "ADS".equals(monetization) || "FAST".equals(monetization) ? "Free with ads" : "Free";
+                return "ADS".equals(monetization) || "FAST".equals(monetization) ? "Free with ads" : "";
             case CAT_SUB:
-                return "Included with subscription";
+                return "";
             case CAT_RENT:
                 return price.isEmpty() ? "Rent" : price + " rental";
             case CAT_BUY:

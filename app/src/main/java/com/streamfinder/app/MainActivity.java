@@ -1177,7 +1177,7 @@ public class MainActivity extends Activity {
         Set<String> uniqueTech = new LinkedHashSet<>();
         List<JustWatchClient.Offer> offers = visibleOffers(title);
         for (JustWatchClient.Offer offer : offers) {
-            uniqueTech.add(offer.tech);
+            uniqueTech.add(ServiceCatalog.brandFor(offer.service));
         }
         int totalServices = uniqueTech.size();
 
@@ -1195,7 +1195,7 @@ public class MainActivity extends Activity {
             List<JustWatchClient.Offer> summary = new ArrayList<>();
             Set<String> seen = new HashSet<>();
             for (JustWatchClient.Offer offer : offers) {
-                if (seen.add(offer.tech)) {
+                if (seen.add(ServiceCatalog.brandFor(offer.service))) {
                     summary.add(offer);
                     if (summary.size() == 2) {
                         break;
@@ -1207,8 +1207,8 @@ public class MainActivity extends Activity {
                 TextView badge = tv(offer.badgeLabel(), 10, color, true);
                 badge.setSingleLine(true);
                 badge.setEllipsize(TextUtils.TruncateAt.END);
-                badge.setMaxWidth(dp(96));
-                badge.setPadding(dp(8), dp(4), dp(8), dp(4));
+                badge.setMaxWidth(dp(160));
+                badge.setPadding(dp(7), dp(4), dp(7), dp(4));
                 badge.setBackground(Ui.rounded(7, Ui.withAlpha(color, 0.16f), 0, 0));
                 LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(WRAP, WRAP);
                 badgeParams.rightMargin = dp(5);
@@ -1481,8 +1481,14 @@ public class MainActivity extends Activity {
 
     private List<JustWatchClient.Offer> visibleOffers(JustWatchClient.Title title) {
         List<JustWatchClient.Offer> list = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
         for (JustWatchClient.Offer offer : title.offers) {
-            if (isMyService(offer.tech, offer.service)) {
+            if (!isMyService(offer.tech, offer.service)) {
+                continue;
+            }
+            // Merge channel add-ons (for example Apple TV on Amazon) with the direct service.
+            String key = ServiceCatalog.brandFor(offer.service) + "|" + offer.rank;
+            if (seen.add(key)) {
                 list.add(offer);
             }
         }
@@ -1770,13 +1776,15 @@ public class MainActivity extends Activity {
         columnParams.leftMargin = dp(11);
         row.addView(column, columnParams);
 
-        TextView name = tv(offer.service, 14, Ui.TEXT, true);
+        TextView name = tv(ServiceCatalog.shortName(offer.service), 14, Ui.TEXT, true);
         name.setMaxLines(2);
         name.setEllipsize(TextUtils.TruncateAt.END);
         column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        TextView note = tv(offer.note, 12, Ui.MUTED, false);
-        add(column, note, MATCH, WRAP, 0, 2, 0, 0);
+        if (!offer.note.isEmpty()) {
+            TextView note = tv(offer.note, 12, Ui.MUTED, false);
+            add(column, note, MATCH, WRAP, 0, 2, 0, 0);
+        }
 
         TextView open = Ui.button(this, "Open", 12, Ui.BTN_PRIMARY);
         open.setOnClickListener(v -> openOffer(offer));

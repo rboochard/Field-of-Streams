@@ -2,6 +2,18 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.13.0 — 2026-12-22
+
+### Changed
+- Sports game cards now use the same compact row shape as the Plex video cards: text on the left, a small **Open** button at the right. Games with scores and scheduled games both use it.
+- A game card now shows one meta line with the state or time, the TV channels, and the game detail (for example **Final · ESPN · ABC**). The league name is no longer repeated on each card, because it is the heading above the list.
+- My teams cards show the matchup, one meta line (time, league, TV), and the **Open** button. The **Following:** line and the **Watch on:** line are gone, because the matchup and the button already show that data. Empty placeholder lines are gone too.
+- Service tags in search results are shorter and fit the card. For example, **Fandango at Home** now shows in full instead of a cut-off label.
+- The **Where to watch** list merges a service with its channel add-on. For example, **Apple TV** and **Apple TV Amazon Channel** now make one entry, shown as **Apple TV**. A channel add-on alone shows as **Apple TV (Amazon)**.
+- The **Where to watch** rows no longer repeat the section name. A **Subscription** row does not say "Included with subscription".
+- Version 1.13.0 (versionCode 20). APK output is `dist/FieldOfStreams-1.13.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.13.0.
+
 ## 1.12.0 — 2026-12-22
 
 ### Changed

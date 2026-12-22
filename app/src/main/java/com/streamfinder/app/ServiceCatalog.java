@@ -81,6 +81,54 @@ public final class ServiceCatalog {
             0xFF2D4A63, 0xFF5A3A6B, 0xFF2F5D50, 0xFF6B3F2A, 0xFF3A4E7A, 0xFF5B4B2A
     };
 
+    /** The service name without a channel add-on suffix, in lower case. Used to merge duplicates. */
+    public static String brandFor(String name) {
+        String lower = name == null ? "" : name.trim().toLowerCase(Locale.US);
+        String[] suffixes = {" amazon channel", " apple tv channel", " roku premium channel"};
+        for (String suffix : suffixes) {
+            if (lower.endsWith(suffix)) {
+                return lower.substring(0, lower.length() - suffix.length()).trim();
+            }
+        }
+        return lower;
+    }
+
+    /** A shorter service name for lists and tags. Channel add-ons say where they live. */
+    public static String shortName(String name) {
+        String text = name == null ? "" : name.trim();
+        String lower = text.toLowerCase(Locale.US);
+        String base = text;
+        String note = "";
+        if (lower.endsWith(" amazon channel")) {
+            base = text.substring(0, text.length() - " amazon channel".length());
+            note = " (Amazon)";
+        } else if (lower.endsWith(" apple tv channel")) {
+            base = text.substring(0, text.length() - " apple tv channel".length());
+            note = " (Apple TV)";
+        }
+        base = friendlyName(base);
+        return note.isEmpty() ? base : base + note;
+    }
+
+    /** The service name alone, for short tags. */
+    public static String tagName(String name) {
+        return friendlyName(shortName(name).replaceAll(" \\((Amazon|Apple TV)\\)$", ""));
+    }
+
+    private static String friendlyName(String name) {
+        String text = name == null ? "" : name.trim();
+        if (text.equalsIgnoreCase("Paramount Plus")) {
+            return "Paramount+";
+        }
+        if (text.equalsIgnoreCase("Apple TV Plus") || text.equalsIgnoreCase("Apple TV+")) {
+            return "Apple TV+";
+        }
+        if (text.equalsIgnoreCase("Amazon Prime Video")) {
+            return "Prime Video";
+        }
+        return text;
+    }
+
     /** A short, stable key for a service, used to remember the user's services. */
     public static String keyFor(String tech, String name) {
         String key = ((tech == null ? "" : tech) + " " + (name == null ? "" : name)).toLowerCase(Locale.US);
