@@ -74,7 +74,11 @@ public final class ServiceCatalog {
             new Service("Fandango at Home", "Rent or buy films and shows",
                     "air.com.vudu.air.DownloaderTablet", "https://athome.fandango.com", 0xFFFF6A00, "FH", 0xFF1B0C02),
             new Service("Discovery+", "Reality, documentaries, and more",
-                    "com.discovery.dplay", "https://www.discoveryplus.com", 0xFF0073FF, "D+", 0xFFFFFFFF)
+                    "com.discovery.dplay", "https://www.discoveryplus.com", 0xFF0073FF, "D+", 0xFFFFFFFF),
+            new Service("beIN Sports", "Live soccer from many leagues",
+                    "com.beinsports.andcontent", "https://www.beinsports.com", 0xFF4B1E78, "bI", 0xFFFFFFFF),
+            new Service("Sky Sports", "Live soccer and sport in the UK and Ireland",
+                    "com.bskyb.sportnews", "https://www.skysports.com", 0xFF0072C9, "Sky", 0xFFFFFFFF)
     )));
 
     private static final int[] FALLBACK_COLORS = {
@@ -306,6 +310,15 @@ public final class ServiceCatalog {
         }
         if (b.contains("discovery")) {
             return byName("Discovery+");
+        }
+        if (b.contains("bein")) {
+            return byName("beIN Sports");
+        }
+        if (b.contains("sky")) {
+            return byName("Sky Sports");
+        }
+        if (b.contains("universo") || b.contains("telemundo") || b.equals("tele")) {
+            return byName("Peacock");
         }
         if (b.contains("fandango") || b.contains("vudu")) {
             return byName("Fandango at Home");

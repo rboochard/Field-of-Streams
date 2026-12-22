@@ -2,6 +2,17 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.15.0 — 2026-12-22
+
+### Added
+- beIN Sports and Sky Sports are in the service list and can open from Sports games when ESPN lists them.
+- NBC's Spanish channels (Universo and Telemundo, shown as "Tele" by ESPN) open Peacock.
+
+### Note
+- ESPN's free scoreboard leaves the network blank for many soccer games, mostly outside the top US leagues. The app can only show networks that ESPN sends.
+- Version 1.15.0 (versionCode 22). APK output is `dist/FieldOfStreams-1.15.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.15.0.
+
 ## 1.14.0 — 2026-12-22
 
 ### Changed
