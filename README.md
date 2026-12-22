@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="icon/field-of-streams-icon-preview.png" alt="Field of Streams icon: three screens with play buttons between corn stalks at sunrise, above the words FIELD OF STREAMS" width="180">
+  <img src="icon/field-of-streams-icon-preview.png" alt="Field of Streams icon: three screens with play buttons between corn stalks at sunrise, above the words FIELD OF STREAMS, inside a green rounded badge" width="180">
 </p>
 
 # Field of Streams
@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.7.2.apk](dist/FieldOfStreams-1.7.2.apk).
+1. Download [FieldOfStreams-1.7.3.apk](dist/FieldOfStreams-1.7.3.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -68,7 +68,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.7.2.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.7.3.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 
@@ -76,7 +76,7 @@ The script compiles resources, Java, and dex files, then aligns and signs the AP
 
 The icon and its source are in `icon/`:
 
-- `field-of-streams-icon-1024.png` — master art (1024 x 1024)
+- `field-of-streams-icon-1024.png` — master art (1024 x 1024) with transparent corners
 - `field-of-streams-icon-preview.png` — round launcher preview
 - `make-icons.ps1` — generates the Android launcher resources
 

@@ -2,6 +2,13 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.7.3 — 2026-12-22
+
+### Changed
+- New app icon: the same screens, corn stalks, and gold **FIELD OF STREAMS** words inside a green rounded badge. The white background is gone, so the corners are clear. The launcher fills the space around the badge with the same green.
+- Version 1.7.3 (versionCode 13). APK output is `dist/FieldOfStreams-1.7.3.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.7.3.
+
 ## 1.7.2 — 2026-12-22
 
 ### Changed

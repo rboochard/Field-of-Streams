@@ -9,7 +9,7 @@ $srcPath = Join-Path $PSScriptRoot "field-of-streams-icon-1024.png"
 if (-not (Test-Path $srcPath)) { throw "Missing master icon: $srcPath" }
 
 $src = [System.Drawing.Image]::FromFile($srcPath)
-$bgColor = [System.Drawing.ColorTranslator]::FromHtml("#0B1220")
+$bgColor = [System.Drawing.ColorTranslator]::FromHtml("#1A4C29")
 
 function Set-HighQuality($g) {
     $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
@@ -51,7 +51,7 @@ foreach ($d in $densities) {
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     Set-HighQuality $g
     $g.Clear($bgColor)
-    # The art has its own full-bleed background, so fill the whole tile.
+    # Fill the whole tile with the art; transparent corners show the frame green.
     $rect = New-Object System.Drawing.Rectangle(0, 0, $size, $size)
     $g.DrawImage($src, $rect, 0, 0, $src.Width, $src.Height, [System.Drawing.GraphicsUnit]::Pixel, $attr)
     $g.Dispose()
