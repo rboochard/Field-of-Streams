@@ -680,31 +680,7 @@ final class SportsPane {
     }
 
     private LinearLayout buildMyGameCard(final SportsClient.Event event) {
-        LinearLayout card = rowCard();
-
-        LinearLayout column = new LinearLayout(activity);
-        column.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
-        card.addView(column, columnParams);
-
-        TextView matchup = tv(event.awayName + " at " + event.homeName, 14.5f, Ui.TEXT, true);
-        matchup.setMaxLines(2);
-        matchup.setEllipsize(TextUtils.TruncateAt.END);
-        matchup.setLineSpacing(0, 1.08f);
-        column.addView(matchup, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        TextView metaView = tv(buildEventMeta(event, true), 11.5f,
-                event.isLive() ? Ui.RED : Ui.MUTED, event.isLive());
-        metaView.setSingleLine(true);
-        metaView.setEllipsize(TextUtils.TruncateAt.END);
-        add(column, metaView, MATCH, WRAP, 0, 3, 0, 0);
-
-        if (event.watchServices.isEmpty()) {
-            add(column, tv("No watch app listed", 11.5f, Ui.DIM, false),
-                    MATCH, WRAP, 0, 2, 0, 0);
-        }
-        addWatchButtons(card, event);
-        return card;
+        return buildGameCard(event, true);
     }
 
     /** Horizontal card that matches the Plex video cards. */
@@ -1021,6 +997,11 @@ final class SportsPane {
     }
 
     private LinearLayout buildEventCard(final SportsClient.Event event) {
+        return buildGameCard(event, false);
+    }
+
+    /** One compact game card: two team rows with logos, scores or records, and one meta line. */
+    private LinearLayout buildGameCard(final SportsClient.Event event, boolean withLeague) {
         LinearLayout card = rowCard();
 
         LinearLayout column = new LinearLayout(activity);
@@ -1032,12 +1013,16 @@ final class SportsPane {
         column.addView(buildTeamRow(event, true, nameWidth), new LinearLayout.LayoutParams(MATCH, WRAP));
         column.addView(buildTeamRow(event, false, nameWidth), teamRowParams(4));
 
-        TextView metaView = tv(buildEventMeta(event, false), 11.5f,
+        TextView metaView = tv(buildEventMeta(event, withLeague), 11.5f,
                 event.isLive() ? Ui.RED : Ui.MUTED, event.isLive());
         metaView.setSingleLine(true);
         metaView.setEllipsize(TextUtils.TruncateAt.END);
         add(column, metaView, MATCH, WRAP, 0, 7, 0, 0);
 
+        if (withLeague && event.watchServices.isEmpty()) {
+            add(column, tv("No watch app listed", 11.5f, Ui.DIM, false),
+                    MATCH, WRAP, 0, 2, 0, 0);
+        }
         addWatchButtons(card, event);
         return card;
     }

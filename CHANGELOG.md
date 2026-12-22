@@ -2,6 +2,14 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.14.0 — 2026-12-22
+
+### Changed
+- My teams game cards now use the same two team rows as All sports. Each team has its logo and name, with the score for a live or finished game, or the team record for a game that has not started.
+- The matchup no longer shows as one line of text on My teams cards.
+- Version 1.14.0 (versionCode 21). APK output is `dist/FieldOfStreams-1.14.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.14.0.
+
 ## 1.13.0 — 2026-12-22
 
 ### Changed
