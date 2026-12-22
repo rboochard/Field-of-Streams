@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.11.0.apk](dist/FieldOfStreams-1.11.0.apk).
+1. Download [FieldOfStreams-1.12.0.apk](dist/FieldOfStreams-1.12.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -72,7 +72,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.11.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.12.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

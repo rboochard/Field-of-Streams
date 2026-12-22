@@ -693,10 +693,18 @@ final class SportsPane {
         chip.setPadding(dp(8), dp(4), dp(8), dp(4));
         chip.setBackground(Ui.rounded(7, Ui.withAlpha(stateColor, 0.16f), 0, 0));
         top.addView(chip, new LinearLayout.LayoutParams(WRAP, WRAP));
-        View spacer = new View(activity);
-        top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        top.addView(tv(event.leagueLabel.toUpperCase(Locale.US), 10.5f, Ui.DIM, true),
-                new LinearLayout.LayoutParams(WRAP, WRAP));
+        TextView league = tv(event.leagueLabel.toUpperCase(Locale.US), 10.5f, Ui.DIM, true);
+        league.setSingleLine(true);
+        league.setEllipsize(TextUtils.TruncateAt.END);
+        league.setGravity(Gravity.END);
+        LinearLayout.LayoutParams leagueParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        leagueParams.leftMargin = dp(8);
+        top.addView(league, leagueParams);
+
+        int watchCount = Math.min(2, event.watchServices.size());
+        for (int i = 0; i < watchCount; i++) {
+            addOpenButton(top, event.watchServices.get(i), i == 0, i == 0);
+        }
         card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         TextView matchup = tv(event.awayName + " at " + event.homeName, 15, Ui.TEXT, true);
@@ -740,29 +748,23 @@ final class SportsPane {
             }
             add(card, tv("Watch on: " + names, 11.5f, Ui.GREEN, true),
                     MATCH, WRAP, 0, 3, 0, 0);
-
-            int count = Math.min(2, event.watchServices.size());
-            LinearLayout actions = new LinearLayout(activity);
-            actions.setOrientation(LinearLayout.HORIZONTAL);
-            actions.setGravity(Gravity.END);
-            for (int i = 0; i < count; i++) {
-                final ServiceCatalog.Service service = event.watchServices.get(i);
-                boolean primary = i == 0;
-                TextView button = Ui.button(activity, "Open " + service.name, 11.5f,
-                        primary ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-                button.setOnClickListener(v -> openService(service));
-                LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(WRAP, dp(38));
-                if (i > 0) {
-                    buttonParams.leftMargin = dp(8);
-                }
-                actions.addView(button, buttonParams);
-            }
-            add(card, actions, MATCH, WRAP, 0, 8, 0, 0);
         } else {
             add(card, tv("No streaming app is listed for this game.", 11.5f, Ui.DIM, false),
                     MATCH, WRAP, 0, 3, 0, 0);
         }
         return card;
+    }
+
+    /** Small Open button for the top row of a game card. */
+    private void addOpenButton(LinearLayout row, final ServiceCatalog.Service service,
+                               boolean primary, boolean first) {
+        TextView button = Ui.button(activity, "Open " + service.name, 11,
+                primary ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        button.setPadding(dp(10), 0, dp(10), 0);
+        button.setOnClickListener(v -> openService(service));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(34));
+        params.leftMargin = dp(first ? 10 : 6);
+        row.addView(button, params);
     }
 
     private void addTeamSection() {
@@ -1014,9 +1016,6 @@ final class SportsPane {
         chip.setBackground(Ui.rounded(7, Ui.withAlpha(stateColor, 0.16f), 0, 0));
         top.addView(chip, new LinearLayout.LayoutParams(WRAP, WRAP));
 
-        View spacer = new View(activity);
-        top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-
         String detail = "";
         if (event.isLive() || event.isFinal()) {
             if (!event.shortDetail.isEmpty()
@@ -1029,9 +1028,25 @@ final class SportsPane {
             TextView detailView = tv(detail, 11.5f, event.isLive() ? Ui.RED : Ui.MUTED, true);
             detailView.setSingleLine(true);
             detailView.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+            LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
             detailParams.leftMargin = dp(8);
             top.addView(detailView, detailParams);
+        } else {
+            View spacer = new View(activity);
+            top.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        }
+
+        TextView league = tv(event.leagueLabel.toUpperCase(Locale.US), 10.5f, Ui.DIM, true);
+        league.setSingleLine(true);
+        league.setEllipsize(TextUtils.TruncateAt.END);
+        league.setMaxWidth(dp(78));
+        LinearLayout.LayoutParams leagueParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+        leagueParams.leftMargin = dp(8);
+        top.addView(league, leagueParams);
+
+        int watchCount = Math.min(2, event.watchServices.size());
+        for (int i = 0; i < watchCount; i++) {
+            addOpenButton(top, event.watchServices.get(i), i == 0, i == 0);
         }
         card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
 
@@ -1046,43 +1061,7 @@ final class SportsPane {
         broadcastView.setSingleLine(true);
         broadcastView.setEllipsize(TextUtils.TruncateAt.END);
 
-        int count = Math.min(2, event.watchServices.size());
-        if (count == 1) {
-            // One watch button: keep the TV line on the left and the button on the right.
-            LinearLayout footer = new LinearLayout(activity);
-            footer.setOrientation(LinearLayout.HORIZONTAL);
-            footer.setGravity(Gravity.CENTER_VERTICAL);
-            footer.addView(broadcastView, new LinearLayout.LayoutParams(0, WRAP, 1f));
-
-            final ServiceCatalog.Service service = event.watchServices.get(0);
-            TextView button = Ui.button(activity, "Open " + service.name, 11.5f, Ui.BTN_PRIMARY);
-            button.setOnClickListener(v -> openService(service));
-            LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(WRAP, dp(38));
-            buttonParams.leftMargin = dp(10);
-            footer.addView(button, buttonParams);
-            add(card, footer, MATCH, WRAP, 0, 8, 0, 0);
-        } else {
-            add(card, broadcastView, MATCH, WRAP, 0, 9, 0, 0);
-        }
-
-        if (count == 2) {
-            LinearLayout actions = new LinearLayout(activity);
-            actions.setOrientation(LinearLayout.HORIZONTAL);
-            actions.setGravity(Gravity.END);
-            for (int i = 0; i < 2; i++) {
-                final ServiceCatalog.Service service = event.watchServices.get(i);
-                boolean primary = i == 0;
-                TextView button = Ui.button(activity, "Open " + service.name, 11.5f,
-                        primary ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-                button.setOnClickListener(v -> openService(service));
-                LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(WRAP, dp(38));
-                if (i > 0) {
-                    buttonParams.leftMargin = dp(8);
-                }
-                actions.addView(button, buttonParams);
-            }
-            add(card, actions, MATCH, WRAP, 0, 8, 0, 0);
-        }
+        add(card, broadcastView, MATCH, WRAP, 0, 9, 0, 0);
         return card;
     }
 
