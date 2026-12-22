@@ -457,13 +457,13 @@ final class SportsPane {
         TextView leagueButton = SportsMenu.button(activity, "League", leagueValue, openMenu == MENU_LEAGUE);
         leagueButton.setContentDescription("League menu. Current choice: " + leagueValue);
         leagueButton.setOnClickListener(v -> toggleMenu(MENU_LEAGUE));
-        buttons.addView(leagueButton, new LinearLayout.LayoutParams(0, dp(54), 1f));
+        buttons.addView(leagueButton, new LinearLayout.LayoutParams(0, dp(40), 1f));
 
         String teamValue = selectedTeamId.isEmpty() ? "All teams" : selectedTeamName;
         TextView teamButton = SportsMenu.button(activity, "Team", teamValue, openMenu == MENU_TEAM);
         teamButton.setContentDescription("Team menu. Current choice: " + teamValue);
         teamButton.setOnClickListener(v -> toggleMenu(MENU_TEAM));
-        LinearLayout.LayoutParams teamParams = new LinearLayout.LayoutParams(0, dp(54), 1f);
+        LinearLayout.LayoutParams teamParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
         teamParams.leftMargin = dp(8);
         buttons.addView(teamButton, teamParams);
         box.addView(buttons, new LinearLayout.LayoutParams(MATCH, WRAP));

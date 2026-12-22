@@ -24,21 +24,18 @@ final class SportsMenu {
 
     private SportsMenu() {}
 
-    /** Two-line classic button: small caption and caret above the current choice. */
+    /** Single-line classic button: small caption, the current choice, and a caret, all inline. */
     static TextView button(Activity activity, String caption, String value, boolean open) {
         SpannableStringBuilder label = new SpannableStringBuilder();
-        label.append(caption).append(open ? "  \u25B4\n" : "  \u25BE\n");
-        label.setSpan(new RelativeSizeSpan(0.78f), 0, label.length(),
+        label.append(caption).append(": ");
+        label.setSpan(new RelativeSizeSpan(0.82f), 0, label.length(),
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        label.append(value);
-        TextView button = Ui.button(activity, label, 12,
+        label.append(value).append(open ? "  \u25B4" : "  \u25BE");
+        TextView button = Ui.button(activity, label, 11.5f,
                 open ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-        button.setSingleLine(false);
-        button.setMaxLines(2);
+        button.setSingleLine(true);
         button.setEllipsize(TextUtils.TruncateAt.END);
-        button.setMinHeight(Ui.dp(54));
-        button.setPadding(Ui.dp(8), Ui.dp(4), Ui.dp(8), Ui.dp(4));
-        button.setLineSpacing(0, 1.05f);
+        button.setPadding(Ui.dp(8), 0, Ui.dp(8), 0);
         return button;
     }
 

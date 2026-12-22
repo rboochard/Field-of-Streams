@@ -51,9 +51,8 @@ foreach ($d in $densities) {
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     Set-HighQuality $g
     $g.Clear($bgColor)
-    $art = [int][math]::Round($size * 264 / 432)
-    $off = [int][math]::Floor(($size - $art) / 2)
-    $rect = New-Object System.Drawing.Rectangle($off, $off, $art, $art)
+    # The art has its own full-bleed background, so fill the whole tile.
+    $rect = New-Object System.Drawing.Rectangle(0, 0, $size, $size)
     $g.DrawImage($src, $rect, 0, 0, $src.Width, $src.Height, [System.Drawing.GraphicsUnit]::Pixel, $attr)
     $g.Dispose()
     $out = Join-Path $resRoot ("mipmap-{0}\ic_launcher.png" -f $d.name)

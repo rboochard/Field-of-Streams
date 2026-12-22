@@ -1143,7 +1143,7 @@ final class FavoritesPane {
             pickerLeagueMenuOpen = !pickerLeagueMenuOpen;
             render(true);
         });
-        add(parent, leagueButton, MATCH, dp(54), 0, 12, 0, 0);
+        add(parent, leagueButton, MATCH, dp(40), 0, 12, 0, 0);
 
         if (pickerLeagueMenuOpen) {
             LinearLayout panel = SportsMenu.panel(activity);

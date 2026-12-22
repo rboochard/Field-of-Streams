@@ -2,6 +2,20 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.7.2 — 2026-12-22
+
+### Changed
+- New app icon: three screens with play buttons between corn stalks at sunrise, with the words **FIELD OF STREAMS** in large gold letters. The old corn field with five screens and the ribbon is gone.
+- Version 1.7.2 (versionCode 12). APK output is `dist/FieldOfStreams-1.7.2.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.7.2 and the new icon.
+
+## 1.7.1 — 2026-12-22
+
+### Changed
+- The League and Team menu buttons now use one line: the caption, the current choice, and the caret sit inline, for example **League: All leagues ▾**. The buttons are shorter, so the list starts higher on the screen. This applies to Sports and the Favorites team picker.
+- Version 1.7.1 (versionCode 11). APK output is `dist/FieldOfStreams-1.7.1.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.7.1.
+
 ## 1.7.0 — 2026-12-21
 
 ### Added
