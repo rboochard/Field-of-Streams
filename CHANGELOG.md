@@ -2,6 +2,34 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.17.0 — 2026-12-22
+
+### Added
+- Movies in theaters now show in Search with an **In theaters** badge. Open a title to see theater chains and ticket sellers (for example Fandango, AMC Theatres, and Atom Tickets), with a **Tickets** button that opens the official site.
+- The new **In theaters** chip shows movies with showtimes in your region. With words in the search box, it searches only movies in theaters.
+- **In theaters** offers still show when you filter results by your streaming services.
+- The Favorites tab shows an **In theaters** badge for favorite movies with showtimes.
+
+### Fixed
+- A search can now find older films such as Jumanji (1995) and Jumanji: Welcome to the Jungle (2017) again. JustWatch returns them, but the app could show "No results" when JustWatch sent an empty list on a brief error. The app now tries the search one more time when it gets an empty list.
+
+### Note
+- Cinema listings come from JustWatch. Ticket links open the theater chain or ticket seller site; Field of Streams does not sell tickets.
+- Version 1.17.0 (versionCode 24). APK output is `dist/FieldOfStreams-1.17.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.17.0.
+
+## 1.16.0 — 2026-12-22
+
+### Added
+- Sports cards now show the US network for soccer games that ESPN leaves blank. When ESPN sends no channel, the app reads the public daily TV schedule from LiveSoccerTV. For example, Premier League games on Dec 26 now show **USA Network · Telemundo · Universo** or **Peacock**, and Primeira Liga games show **beIN Sports**.
+- The same fallback fills **My teams** and team schedules for soccer.
+
+### Note
+- A game can still show no network when LiveSoccerTV has no US listing for it, for example EFL games that only air in other countries.
+- TV listings from LiveSoccerTV are credited on the Sports tab, the Favorites tab, and the About dialog.
+- Version 1.16.0 (versionCode 23). APK output is `dist/FieldOfStreams-1.16.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.16.0.
+
 ## 1.15.0 — 2026-12-22
 
 ### Added

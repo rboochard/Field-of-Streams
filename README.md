@@ -4,13 +4,13 @@
 
 # Field of Streams
 
-Find a movie or show, see where to watch it, follow sports and favorite teams, and play your own Plex library. Field of Streams searches across streaming services for your region and groups offers as Free, Subscription, Rent, or Buy. When you pick an offer, it opens the official service app or website.
+Find a movie or show, see where to watch it, follow sports and favorite teams, and play your own Plex library. Field of Streams searches across streaming services for your region and groups offers as Free, Subscription, Rent, Buy, or In theaters. When you pick an offer, it opens the official service app or website.
 
 Paid streaming services still play in their official app or site. Field of Streams does not collect streaming passwords and does not bypass DRM. Videos from your Plex server play inside the app.
 
 ## Install
 
-1. Download [FieldOfStreams-1.15.0.apk](dist/FieldOfStreams-1.15.0.apk).
+1. Download [FieldOfStreams-1.17.0.apk](dist/FieldOfStreams-1.17.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -21,7 +21,9 @@ The APK is signed for local sideloading. It is not on Google Play.
 ### Search
 
 - Search movies and TV shows by title.
-- Compare offers as Free, Subscription, Rent, or Buy.
+- Compare offers as Free, Subscription, Rent, Buy, or In theaters.
+- Movies in theaters show an **In theaters** badge and ticket links for theater chains and ticket sellers (for example Fandango, AMC Theatres, and Atom Tickets). In-theater movies still show when you filter by your streaming services.
+- The **In theaters** chip shows movies with showtimes in your region, or searches only in-theater movies when you type a title. If JustWatch sends an empty list on a brief error, the app tries the search one more time.
 - When your Plex server is connected, Search also shows matches from your Plex library in an "On your Plex" section. Tap a Plex result to open it in the Plex tab.
 - Mark your services on the Services tab. Search and title details then show offers from those services only. With none marked, all services show.
 - Switch the availability region (for example, US or GB).
@@ -34,7 +36,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Filter chips: **All sports** shows the scoreboard, leagues, and teams. **My teams** shows upcoming games for your favorite teams, with dates, times, TV listings, and "Open" buttons for the matching service apps. Soccer teams use league fixtures from the current and next month. Favorite teams are picked in Favorites.
 - Covers NFL, NBA, NHL, MLB, College Football, and College Basketball.
 - Covers soccer: Premier League, LaLiga, Serie A, Bundesliga, Ligue 1, Champions League, Europa League, Conference League, MLS, Liga MX, Primeira Liga, Eredivisie, Scottish Premiership, EFL Championship, Super Lig, Belgian Pro League, Austrian Bundesliga, Swiss Super League, Brazil Serie A, Argentina Liga, Saudi Pro League, NWSL, Women's Super League, FIFA World Cup, and FIFA Women's World Cup. Soccer leagues show fixtures for the next 8 days.
-- Shows team records, scores, status, and US broadcasters.
+- Shows team records, scores, status, and US broadcasters. When ESPN has no channel for a soccer game, the app looks up the US network in the public daily TV schedule from LiveSoccerTV. A game can still show no network when no US listing exists.
 - Filter chips keep the selected option in view when you pick one.
 - Watch buttons open the matching official service app or website.
 
@@ -62,7 +64,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 - The Plex token stays on this phone. Local Plex servers often use plain HTTP on a home network, so the app allows cleartext traffic for those connections.
 - Direct play only: Plex does not convert video for this app. If the phone cannot decode a file, the player shows an error with an "Open in Plex" button.
 
-Availability data comes from JustWatch. Sports data comes from ESPN. Plex library data comes from your own Plex server. Some links may be affiliate links. Availability, prices, and schedules can change. Field of Streams is not affiliated with any streaming service, Plex, or ESPN. Plex is a trademark of Plex, Inc.
+Availability data comes from JustWatch. Sports data comes from ESPN, and soccer TV listings for games that ESPN leaves blank come from LiveSoccerTV. Plex library data comes from your own Plex server. Some links may be affiliate links. Availability, prices, and schedules can change. Field of Streams is not affiliated with any streaming service, Plex, or ESPN. Plex is a trademark of Plex, Inc.
 
 ## Build the APK
 
@@ -72,7 +74,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.15.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.17.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

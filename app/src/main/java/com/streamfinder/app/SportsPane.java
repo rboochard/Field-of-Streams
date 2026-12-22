@@ -46,6 +46,9 @@ final class SportsPane {
     private static final int MENU_NONE = 0;
     private static final int MENU_LEAGUE = 1;
     private static final int MENU_TEAM = 2;
+    private static final int LIST_MAIN = 0;
+    private static final int LIST_MY = 1;
+    private static final int LIST_TEAM = 2;
     private static final int MAX_MY_GAMES = 15;
 
     private final Activity activity;
@@ -278,6 +281,7 @@ final class SportsPane {
                             if (myTeamsView) {
                                 render(true);
                             }
+                            fillListings(result, mySeq, LIST_MY);
                         }
                     });
                 }
@@ -358,6 +362,7 @@ final class SportsPane {
                                 events.addAll(found);
                             }
                             render();
+                            fillListings(found, mySeq, LIST_MAIN);
                             if (loaded && !selectedTeamId.isEmpty()) {
                                 SportsClient.League league = leagueForLabel(selectedLeague);
                                 if (league != null) {
@@ -459,6 +464,9 @@ final class SportsPane {
                                 teamEvents.addAll(result);
                             }
                             render();
+                            if (failed == null && result != null) {
+                                fillListings(result, mySeq, LIST_TEAM);
+                            }
                         }
                     });
                 }
@@ -467,6 +475,55 @@ final class SportsPane {
             teamLoading = false;
             teamError = "Couldn't load games for " + selectedTeamName + ". Try again.";
             render();
+        }
+    }
+
+    /**
+     * Looks up US TV listings for soccer games that have no network, then fills the
+     * cards on the UI thread. Runs after the scores show, so slow listings never hold up
+     * the Sports tab.
+     */
+    private void fillListings(final List<SportsClient.Event> list, final int expectedSeq,
+                              final int target) {
+        if (list == null || list.isEmpty()) {
+            return;
+        }
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    final List<TvListingsClient.Listing> found = TvListingsClient.lookup(list);
+                    if (found.isEmpty()) {
+                        return;
+                    }
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (target == LIST_MAIN) {
+                                if (expectedSeq != seq || !loaded || myTeamsView) {
+                                    return;
+                                }
+                            } else if (target == LIST_MY) {
+                                if (expectedSeq != myGamesSeq) {
+                                    return;
+                                }
+                            } else if (expectedSeq != teamSeq) {
+                                return;
+                            }
+                            TvListingsClient.apply(found);
+                            if (target == LIST_MY) {
+                                if (myTeamsView) {
+                                    render(true);
+                                }
+                            } else {
+                                render(true);
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (Exception ignored) {
+            // TV listings are optional; ESPN data stays on the cards.
         }
     }
 
@@ -1096,7 +1153,7 @@ final class SportsPane {
     }
 
     private void addFooter() {
-        TextView footer = tv("Scores and schedules from ESPN. Team names and logos belong to their owners.",
+        TextView footer = tv("Scores and schedules from ESPN. TV listings from LiveSoccerTV when ESPN has no channel. Team names and logos belong to their owners.",
                 11, Ui.DIM, false);
         footer.setGravity(Gravity.CENTER);
         footer.setLineSpacing(0, 1.18f);

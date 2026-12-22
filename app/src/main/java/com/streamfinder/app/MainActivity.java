@@ -711,7 +711,12 @@ public class MainActivity extends Activity {
         addFilterChip(filterRow, "All", "");
         addFilterChip(filterRow, "Movies", "MOVIE");
         addFilterChip(filterRow, "TV shows", "SHOW");
-        add(body, filterRow, MATCH, WRAP, 0, 12, 0, 0);
+        addFilterChip(filterRow, "In theaters", "CINEMA");
+        HorizontalScrollView filterScroll = new HorizontalScrollView(this);
+        filterScroll.setHorizontalScrollBarEnabled(false);
+        filterScroll.setClipToPadding(false);
+        filterScroll.addView(filterRow, new FrameLayout.LayoutParams(WRAP, WRAP));
+        add(body, filterScroll, MATCH, WRAP, 0, 12, 0, 0);
 
         recentContainer = new LinearLayout(this);
         recentContainer.setOrientation(LinearLayout.VERTICAL);
@@ -772,7 +777,11 @@ public class MainActivity extends Activity {
         String query = normalizedInput();
         if (query.isEmpty()) {
             currentQuery = "";
-            renderDiscover();
+            if ("CINEMA".equals(type)) {
+                loadTheaters();
+            } else {
+                renderDiscover();
+            }
             hideKeyboard();
             return;
         }
@@ -790,6 +799,10 @@ public class MainActivity extends Activity {
     private void startSearchFromInput() {
         String query = normalizedInput();
         if (query.isEmpty()) {
+            if ("CINEMA".equals(typeFilter)) {
+                loadTheaters();
+                return;
+            }
             Toast.makeText(this, "Type a movie or show name.", Toast.LENGTH_SHORT).show();
             searchInput.requestFocus();
             return;
@@ -835,6 +848,64 @@ public class MainActivity extends Activity {
                 onSearchFinished(query, found, failure, remember, usedCountry);
             });
         });
+    }
+
+    private void loadTheaters() {
+        currentQuery = "";
+        final int sequence = ++searchSeq;
+        searchLoading = true;
+        hideKeyboard();
+        searchInput.clearFocus();
+        plexResults = null;
+        plexLoading = false;
+        plexError = "";
+
+        resultsSummary.setVisibility(View.VISIBLE);
+        resultsSummary.setText("Loading movies in theaters in " + regionPhrase() + "\u2026");
+        resultsContainer.removeAllViews();
+        showLoading();
+
+        final String usedCountry = country;
+        final String usedLanguage = language;
+        netPool.execute(() -> {
+            List<JustWatchClient.Title> result = null;
+            Exception error = null;
+            try {
+                result = JustWatchClient.inTheaters(usedCountry, usedLanguage);
+            } catch (Exception e) {
+                error = e;
+                Log.w(TAG, "Theaters load failed", e);
+            }
+            final List<JustWatchClient.Title> found = result;
+            final Exception failure = error;
+            main.post(() -> {
+                if (sequence != searchSeq) {
+                    return;
+                }
+                onTheatersFinished(found, failure, usedCountry);
+            });
+        });
+    }
+
+    private void onTheatersFinished(List<JustWatchClient.Title> results, Exception error, String usedCountry) {
+        searchLoading = false;
+        if (error != null || results == null) {
+            resultsSummary.setVisibility(View.VISIBLE);
+            resultsSummary.setText("Couldn't load movies in theaters");
+            renderError();
+            return;
+        }
+        String where = regionPhraseFor(usedCountry);
+        resultsSummary.setVisibility(View.VISIBLE);
+        if (results.isEmpty()) {
+            resultsSummary.setText("No movies in theaters in " + where + " right now");
+        } else {
+            resultsSummary.setText(results.size() + (results.size() == 1 ? " movie" : " movies")
+                    + " in theaters in " + where);
+        }
+        lastResults = results;
+        lastCountry = usedCountry;
+        renderResults(results, usedCountry);
     }
 
     private void startPlexSearch(String query, final int sequence) {
@@ -901,6 +972,9 @@ public class MainActivity extends Activity {
         resultsSummary.setVisibility(View.VISIBLE);
         if (results.isEmpty()) {
             resultsSummary.setText("No results for \u201C" + query + "\u201D in " + where);
+        } else if ("CINEMA".equals(typeFilter)) {
+            String count = results.size() + (results.size() == 1 ? " movie" : " movies");
+            resultsSummary.setText(count + " in theaters for \u201C" + query + "\u201D in " + where);
         } else {
             String count = results.size() + (results.size() == 1 ? " result" : " results");
             resultsSummary.setText(count + " for \u201C" + query + "\u201D in " + where);
@@ -913,7 +987,9 @@ public class MainActivity extends Activity {
     private void renderError() {
         lastResults = null;
         resultsContainer.removeAllViews();
-        addPlexSection(resultsContainer);
+        if (!currentQuery.isEmpty()) {
+            addPlexSection(resultsContainer);
+        }
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE));
@@ -928,7 +1004,9 @@ public class MainActivity extends Activity {
 
         TextView retry = Ui.button(this, "Try again", 13, Ui.BTN_PRIMARY);
         retry.setOnClickListener(v -> {
-            if (!currentQuery.isEmpty()) {
+            if ("CINEMA".equals(typeFilter) && currentQuery.isEmpty()) {
+                loadTheaters();
+            } else if (!currentQuery.isEmpty()) {
                 performSearch(currentQuery, false);
             }
         });
@@ -940,24 +1018,30 @@ public class MainActivity extends Activity {
         resultsContainer.removeAllViews();
         if (!myServices.isEmpty()) {
             TextView note = tv("Showing only your services: " + myServicesNames()
-                            + ". Change this on the Services tab.",
+                            + ". Movies in theaters still show. Change this on the Services tab.",
                     12, Ui.MUTED, false);
             note.setLineSpacing(0, 1.15f);
             add(resultsContainer, note, MATCH, WRAP, 0, 0, 0, 8);
         }
-        addPlexSection(resultsContainer);
+        if (!currentQuery.isEmpty()) {
+            addPlexSection(resultsContainer);
+        }
         if (results.isEmpty()) {
-            if (plexLoading || !filteredPlexItems().isEmpty()) {
+            if (plexLoading || (!currentQuery.isEmpty() && !filteredPlexItems().isEmpty())) {
                 return;
             }
+            boolean theaters = "CINEMA".equals(typeFilter) && currentQuery.isEmpty();
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setBackground(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE));
             card.setPadding(dp(16), dp(16), dp(16), dp(16));
-            card.addView(tv("No matches", 16, Ui.TEXT, true),
+            card.addView(tv(theaters ? "Nothing in theaters right now" : "No matches",
+                            16, Ui.TEXT, true),
                     new LinearLayout.LayoutParams(MATCH, WRAP));
-            TextView body = tv("Check the spelling, try a shorter title, or choose All instead of Movies or TV shows. "
-                            + "Streaming availability also differs by region.",
+            TextView body = tv(theaters
+                            ? "JustWatch has no movies in theaters for this region. Try another region or check again later."
+                            : "Check the spelling, try a shorter title, or choose All instead of Movies or TV shows. "
+                                    + "Streaming availability also differs by region.",
                     13, Ui.MUTED, false);
             body.setLineSpacing(0, 1.15f);
             add(card, body, MATCH, WRAP, 0, 6, 0, 0);
@@ -1176,12 +1260,53 @@ public class MainActivity extends Activity {
 
         Set<String> uniqueTech = new LinkedHashSet<>();
         List<JustWatchClient.Offer> offers = visibleOffers(title);
+        boolean inTheaters = false;
+        List<JustWatchClient.Offer> streaming = new ArrayList<>();
         for (JustWatchClient.Offer offer : offers) {
-            uniqueTech.add(ServiceCatalog.brandFor(offer.service));
+            if (offer.isInTheaters()) {
+                inTheaters = true;
+            } else {
+                uniqueTech.add(ServiceCatalog.brandFor(offer.service));
+                streaming.add(offer);
+            }
         }
         int totalServices = uniqueTech.size();
 
-        if (offers.isEmpty()) {
+        List<TextView> badgeViews = new ArrayList<>();
+        List<Integer> badgeColors = new ArrayList<>();
+        if (inTheaters) {
+            badgeViews.add(tv("In theaters", 10, Ui.RED, true));
+            badgeColors.add(categoryColor(JustWatchClient.CAT_CINEMA));
+        }
+        List<JustWatchClient.Offer> summary = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (JustWatchClient.Offer offer : streaming) {
+            if (seen.add(ServiceCatalog.brandFor(offer.service))) {
+                summary.add(offer);
+                if (summary.size() == 2) {
+                    break;
+                }
+            }
+        }
+        for (JustWatchClient.Offer offer : summary) {
+            int color = categoryColor(offer.rank);
+            badgeViews.add(tv(offer.badgeLabel(), 10, color, true));
+            badgeColors.add(color);
+        }
+        int shown = badgeViews.size();
+        for (int i = 0; i < shown; i++) {
+            TextView badge = badgeViews.get(i);
+            int color = badgeColors.get(i);
+            badge.setSingleLine(true);
+            badge.setEllipsize(TextUtils.TruncateAt.END);
+            badge.setMaxWidth(dp(160));
+            badge.setPadding(dp(7), dp(4), dp(7), dp(4));
+            badge.setBackground(Ui.rounded(7, Ui.withAlpha(color, 0.16f), 0, 0));
+            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+            badgeParams.rightMargin = dp(5);
+            badges.addView(badge, badgeParams);
+        }
+        if (badgeViews.isEmpty()) {
             String label = title.offers.isEmpty()
                     ? "Not streaming in " + usedCountry
                     : "Not on your services";
@@ -1191,33 +1316,9 @@ public class MainActivity extends Activity {
             none.setPadding(dp(8), dp(4), dp(8), dp(4));
             none.setBackground(Ui.rounded(7, Ui.SURFACE_2, 0, 0));
             badges.addView(none, new LinearLayout.LayoutParams(WRAP, WRAP));
-        } else {
-            List<JustWatchClient.Offer> summary = new ArrayList<>();
-            Set<String> seen = new HashSet<>();
-            for (JustWatchClient.Offer offer : offers) {
-                if (seen.add(ServiceCatalog.brandFor(offer.service))) {
-                    summary.add(offer);
-                    if (summary.size() == 2) {
-                        break;
-                    }
-                }
-            }
-            for (JustWatchClient.Offer offer : summary) {
-                int color = categoryColor(offer.rank);
-                TextView badge = tv(offer.badgeLabel(), 10, color, true);
-                badge.setSingleLine(true);
-                badge.setEllipsize(TextUtils.TruncateAt.END);
-                badge.setMaxWidth(dp(160));
-                badge.setPadding(dp(7), dp(4), dp(7), dp(4));
-                badge.setBackground(Ui.rounded(7, Ui.withAlpha(color, 0.16f), 0, 0));
-                LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(WRAP, WRAP);
-                badgeParams.rightMargin = dp(5);
-                badges.addView(badge, badgeParams);
-            }
-            if (totalServices > summary.size()) {
-                TextView more = tv("+" + (totalServices - summary.size()), 10, Ui.DIM, true);
-                badges.addView(more, new LinearLayout.LayoutParams(WRAP, WRAP));
-            }
+        } else if (totalServices > summary.size()) {
+            TextView more = tv("+" + (totalServices - summary.size()), 10, Ui.DIM, true);
+            badges.addView(more, new LinearLayout.LayoutParams(WRAP, WRAP));
         }
         add(right, badges, MATCH, WRAP, 0, 9, 0, 0);
 
@@ -1483,7 +1584,7 @@ public class MainActivity extends Activity {
         List<JustWatchClient.Offer> list = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (JustWatchClient.Offer offer : title.offers) {
-            if (!isMyService(offer.tech, offer.service)) {
+            if (!offer.isInTheaters() && !isMyService(offer.tech, offer.service)) {
                 continue;
             }
             // Merge channel add-ons (for example Apple TV on Amazon) with the direct service.
@@ -1619,9 +1720,10 @@ public class MainActivity extends Activity {
         add(body, tv("Where to watch", 19, Ui.TEXT, true), MATCH, WRAP, 0, 20, 0, 0);
         List<JustWatchClient.Offer> offers = visibleOffers(title);
         String explainText = myServices.isEmpty()
-                ? "Streaming options in " + regionPhrase() + ". Buttons open the official app or website."
+                ? "Streaming and theater options in " + regionPhrase()
+                        + ". Buttons open the official app or website."
                 : "Showing only your services in " + regionPhrase()
-                        + ". Buttons open the official app or website.";
+                        + ". Movies in theaters also show. Buttons open the official app or website.";
         TextView explain = tv(explainText, 12.5f, Ui.MUTED, false);
         explain.setLineSpacing(0, 1.15f);
         add(body, explain, MATCH, WRAP, 0, 4, 0, 0);
@@ -1631,7 +1733,8 @@ public class MainActivity extends Activity {
             notice.setOrientation(LinearLayout.VERTICAL);
             notice.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
             notice.setPadding(dp(16), dp(16), dp(16), dp(16));
-            notice.addView(tv("Not streaming in " + regionPhrase() + " right now", 14.5f, Ui.TEXT, true),
+            notice.addView(tv("Not streaming or in theaters in " + regionPhrase() + " right now",
+                            14.5f, Ui.TEXT, true),
                     new LinearLayout.LayoutParams(MATCH, WRAP));
             TextView note = tv("Availability changes often. Open JustWatch to check for updates.",
                     12.5f, Ui.MUTED, false);
@@ -1665,7 +1768,7 @@ public class MainActivity extends Activity {
             add(body, notice, MATCH, WRAP, 0, 14, 0, 0);
         } else {
             int[] ranks = {
-                    JustWatchClient.CAT_FREE, JustWatchClient.CAT_SUB,
+                    JustWatchClient.CAT_CINEMA, JustWatchClient.CAT_FREE, JustWatchClient.CAT_SUB,
                     JustWatchClient.CAT_RENT, JustWatchClient.CAT_BUY
             };
             for (int rank : ranks) {
@@ -1786,7 +1889,7 @@ public class MainActivity extends Activity {
             add(column, note, MATCH, WRAP, 0, 2, 0, 0);
         }
 
-        TextView open = Ui.button(this, "Open", 12, Ui.BTN_PRIMARY);
+        TextView open = Ui.button(this, offer.isInTheaters() ? "Tickets" : "Open", 12, Ui.BTN_PRIMARY);
         open.setOnClickListener(v -> openOffer(offer));
         LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(WRAP, dp(38));
         openParams.leftMargin = dp(8);
@@ -1798,7 +1901,10 @@ public class MainActivity extends Activity {
         if (offer.url.isEmpty()) {
             return;
         }
-        Toast.makeText(this, "Opening " + offer.service + ". Sign in there to watch.", Toast.LENGTH_SHORT).show();
+        String message = offer.isInTheaters()
+                ? "Opening " + offer.service + " for showtimes and tickets."
+                : "Opening " + offer.service + ". Sign in there to watch.";
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
         openExternal(offer.url, "Could not open " + offer.service + ".");
     }
 
@@ -1811,6 +1917,9 @@ public class MainActivity extends Activity {
             case JustWatchClient.CAT_RENT:
                 return Ui.ACCENT;
             case JustWatchClient.CAT_BUY:
+                return Ui.PURPLE;
+            case JustWatchClient.CAT_CINEMA:
+                return Ui.RED;
             default:
                 return Ui.PURPLE;
         }
@@ -1825,6 +1934,9 @@ public class MainActivity extends Activity {
             case JustWatchClient.CAT_RENT:
                 return "Rent";
             case JustWatchClient.CAT_BUY:
+                return "Buy";
+            case JustWatchClient.CAT_CINEMA:
+                return "In theaters";
             default:
                 return "Buy";
         }
@@ -2036,7 +2148,11 @@ public class MainActivity extends Activity {
         String query = normalizedInput();
         if (query.isEmpty()) {
             currentQuery = "";
-            renderDiscover();
+            if ("CINEMA".equals(typeFilter)) {
+                loadTheaters();
+            } else {
+                renderDiscover();
+            }
             updateFilterStyles();
             return;
         }
@@ -2051,7 +2167,7 @@ public class MainActivity extends Activity {
                         + "Field of Streams does not bypass DRM.\n"
                         + "\u2022 Plex uses your own Plex sign-in. The Plex token stays on this phone. "
                         + "Local videos play in the app with direct play.\n"
-                        + "\u2022 Sports data comes from ESPN. Availability data comes from JustWatch. Some links may be affiliate links.\n"
+                        + "\u2022 Sports data comes from ESPN, and TV listings for some soccer games come from LiveSoccerTV. Availability data comes from JustWatch. Some links may be affiliate links.\n"
                         + "\u2022 Field of Streams is not affiliated with any streaming service.")
                 .setPositiveButton("Close", null)
                 .show();
@@ -2063,7 +2179,7 @@ public class MainActivity extends Activity {
             regionButton.setContentDescription("Change availability region. Current region: " + regionName());
         }
         if (searchSubtitle != null) {
-            searchSubtitle.setText("Search movies and shows. See where to stream, rent, or buy in "
+            searchSubtitle.setText("Search movies and shows. See where to stream, rent, buy, or see it in theaters in "
                     + regionPhrase() + ".");
         }
     }

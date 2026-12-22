@@ -405,7 +405,7 @@ final class FavoritesPane {
         final int oldScrollY = scroll.getScrollY();
         content.removeAllViews();
         renderMain(content);
-        TextView footer = tv("Schedules come from ESPN. Availability data comes from JustWatch. Some links may be affiliate links.",
+        TextView footer = tv("Schedules come from ESPN and TV listings from LiveSoccerTV. Availability data comes from JustWatch. Some links may be affiliate links.",
                 11, Ui.DIM, false);
         footer.setGravity(Gravity.CENTER);
         footer.setLineSpacing(0, 1.18f);
@@ -725,7 +725,8 @@ final class FavoritesPane {
             return;
         }
         if (match.offers.isEmpty()) {
-            add(column, tv("Not streaming in " + regionPhrase + " right now.", 11.5f, Ui.MUTED, false),
+            add(column, tv("Not streaming or in theaters in " + regionPhrase + " right now.",
+                            11.5f, Ui.MUTED, false),
                     MATCH, WRAP, 0, 6, 0, 0);
             return;
         }
@@ -1040,6 +1041,9 @@ final class FavoritesPane {
             case JustWatchClient.CAT_RENT:
                 return Ui.ACCENT;
             case JustWatchClient.CAT_BUY:
+                return Ui.PURPLE;
+            case JustWatchClient.CAT_CINEMA:
+                return Ui.RED;
             default:
                 return Ui.PURPLE;
         }

@@ -61,6 +61,7 @@ public final class JustWatchClient {
     public static final int CAT_SUB = 1;
     public static final int CAT_RENT = 2;
     public static final int CAT_BUY = 3;
+    public static final int CAT_CINEMA = 4;
 
     public static final class Offer {
         public String service = "";
@@ -78,8 +79,16 @@ public final class JustWatchClient {
             return rank == CAT_RENT || rank == CAT_BUY;
         }
 
-        /** Badge label. A $ marks rent and buy offers; subscription and free offers have none. */
+        /** True when the offer is a cinema showtime or ticket link, not a stream. */
+        public boolean isInTheaters() {
+            return rank == CAT_CINEMA;
+        }
+
+        /** Badge label. A $ marks rent and buy offers; cinema offers say where to see the film. */
         public String badgeLabel() {
+            if (isInTheaters()) {
+                return "In theaters";
+            }
             String label = ServiceCatalog.tagName(service);
             return isPaid() ? "$ " + label : label;
         }
@@ -105,19 +114,63 @@ public final class JustWatchClient {
 
     public static List<Title> search(String query, String country, String language, String objectType)
             throws IOException {
+        JSONObject filter = new JSONObject();
         try {
-            JSONObject filter = new JSONObject();
             filter.put("searchQuery", query);
-            if ("MOVIE".equals(objectType) || "SHOW".equals(objectType)) {
-                JSONArray types = new JSONArray();
-                types.put(objectType);
-                filter.put("objectTypes", types);
+            if ("CINEMA".equals(objectType)) {
+                filter.put("objectTypes", arrayOf("MOVIE"));
+                filter.put("monetizationTypes", arrayOf("CINEMA"));
+            } else if ("MOVIE".equals(objectType) || "SHOW".equals(objectType)) {
+                filter.put("objectTypes", arrayOf(objectType));
             }
+        } catch (JSONException e) {
+            throw new IOException("Could not prepare the availability request.", e);
+        }
+        return fetchTitles(country, language, filter, 12);
+    }
 
+    /** Movies with a cinema offer in the region, most popular first. */
+    public static List<Title> inTheaters(String country, String language) throws IOException {
+        JSONObject filter = new JSONObject();
+        try {
+            filter.put("objectTypes", arrayOf("MOVIE"));
+            filter.put("monetizationTypes", arrayOf("CINEMA"));
+        } catch (JSONException e) {
+            throw new IOException("Could not prepare the availability request.", e);
+        }
+        return fetchTitles(country, language, filter, 24);
+    }
+
+    private static JSONArray arrayOf(String value) throws JSONException {
+        JSONArray array = new JSONArray();
+        array.put(value);
+        return array;
+    }
+
+    private static List<Title> fetchTitles(String country, String language, JSONObject filter, int first)
+            throws IOException {
+        List<Title> titles = fetchTitlesOnce(country, language, filter, first);
+        if (titles.isEmpty()) {
+            // JustWatch can send an empty list on a transient error. Try one more time.
+            try {
+                Thread.sleep(600);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return titles;
+            }
+            titles = fetchTitlesOnce(country, language, filter, first);
+        }
+        return titles;
+    }
+
+    private static List<Title> fetchTitlesOnce(String country, String language, JSONObject filter, int first)
+            throws IOException {
+        String text;
+        try {
             JSONObject variables = new JSONObject();
             variables.put("country", country);
             variables.put("language", language);
-            variables.put("first", 12);
+            variables.put("first", first);
             variables.put("filter", filter);
 
             JSONObject request = new JSONObject();
@@ -125,13 +178,19 @@ public final class JustWatchClient {
             request.put("variables", variables);
             request.put("query", QUERY);
 
-            String text = post(request.toString());
+            text = post(request.toString());
+        } catch (JSONException e) {
+            throw new IOException("Could not prepare the availability request.", e);
+        }
+
+        try {
             JSONObject root = new JSONObject(text);
 
             JSONArray errors = root.optJSONArray("errors");
             if (errors != null && errors.length() > 0) {
-                JSONObject first = errors.optJSONObject(0);
-                String message = first != null ? first.optString("message", "Availability error") : "Availability error";
+                JSONObject firstError = errors.optJSONObject(0);
+                String message = firstError != null
+                        ? firstError.optString("message", "Availability error") : "Availability error";
                 throw new IOException(message);
             }
 
@@ -249,9 +308,10 @@ public final class JustWatchClient {
             }
             String monetization = value(raw, "monetizationType");
             int rank = rankOf(monetization);
-            if (rank < CAT_FREE || rank > CAT_BUY) {
-                continue; // Skip cinema tickets, physical discs and other non-streaming types.
+            if (rank < CAT_FREE || rank > CAT_CINEMA) {
+                continue; // Skip physical discs and other non-watch types.
             }
+            boolean cinema = rank == CAT_CINEMA;
 
             JSONObject pkg = raw.optJSONObject("package");
             if (pkg == null) {
@@ -268,8 +328,8 @@ public final class JustWatchClient {
             if (tech.isEmpty()) {
                 tech = name.toLowerCase(Locale.US);
             }
-            if (tech.contains("dvd") || tech.contains("barnesnoble") || tech.contains("barnesandnoble")
-                    || tech.equals("fandango")) {
+            if (!cinema && (tech.contains("dvd") || tech.contains("barnesnoble")
+                    || tech.contains("barnesandnoble") || tech.equals("fandango"))) {
                 continue;
             }
 
@@ -329,6 +389,8 @@ public final class JustWatchClient {
                 return CAT_RENT;
             case "BUY":
                 return CAT_BUY;
+            case "CINEMA":
+                return CAT_CINEMA;
             default:
                 return -1;
         }
@@ -344,6 +406,8 @@ public final class JustWatchClient {
                 return "rent";
             case CAT_BUY:
                 return "buy";
+            case CAT_CINEMA:
+                return "cinema";
             default:
                 return "other";
         }
@@ -359,6 +423,8 @@ public final class JustWatchClient {
                 return price.isEmpty() ? "Rent" : price + " rental";
             case CAT_BUY:
                 return price.isEmpty() ? "Buy" : price + " to buy";
+            case CAT_CINEMA:
+                return "Showtimes and tickets";
             default:
                 return "Available";
         }
