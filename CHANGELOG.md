@@ -2,6 +2,15 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.11.0 — 2026-12-22
+
+### Changed
+- Sports game cards show scores right next to the team names. Both scores line up. The team rows are a little tighter.
+- The **Open** watch button on a game card now sits on the right side. With one watch service, the button shares the TV line, so the card is shorter.
+- My teams game cards also put their **Open** buttons on the right.
+- Version 1.11.0 (versionCode 18). APK output is `dist/FieldOfStreams-1.11.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.11.0.
+
 ## 1.10.0 — 2026-12-22
 
 ### Changed
