@@ -16,6 +16,7 @@ public final class Favorites {
 
     private static final String PREF_TEAMS = "fav_teams";
     private static final String PREF_TITLES = "fav_titles";
+    private static final String PREF_THEATERS = "fav_theaters";
 
     public static final class Team {
         public String id = "";
@@ -27,6 +28,15 @@ public final class Favorites {
 
         public String key() {
             return leaguePath + ":" + id;
+        }
+    }
+
+    public static final class Theater {
+        public String name = "";
+        public String url = "";
+
+        public String key() {
+            return ServiceCatalog.theaterKey("", name);
         }
     }
 
@@ -268,6 +278,95 @@ public final class Favorites {
             }
         }
         saveTitles(prefs, titles);
+    }
+
+    public static List<Theater> loadTheaters(SharedPreferences prefs) {
+        List<Theater> theaters = new ArrayList<>();
+        String raw = prefs.getString(PREF_THEATERS, "");
+        if (raw.isEmpty()) {
+            return theaters;
+        }
+        try {
+            JSONArray array = new JSONArray(raw);
+            for (int i = 0; i < array.length(); i++) {
+                Theater theater = new Theater();
+                Object item = array.opt(i);
+                if (item instanceof JSONObject) {
+                    JSONObject object = (JSONObject) item;
+                    theater.name = object.optString("name", "").trim();
+                    theater.url = object.optString("url", "").trim();
+                } else if (item != null) {
+                    theater.name = String.valueOf(item).trim();
+                }
+                if (theater.name.isEmpty()) {
+                    continue;
+                }
+                boolean duplicate = false;
+                for (Theater saved : theaters) {
+                    if (saved.key().equals(theater.key())) {
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (!duplicate) {
+                    theaters.add(theater);
+                }
+            }
+        } catch (JSONException ignored) {
+            // Start with an empty list if the stored value is damaged.
+        }
+        return theaters;
+    }
+
+    public static void saveTheaters(SharedPreferences prefs, List<Theater> theaters) {
+        JSONArray array = new JSONArray();
+        for (Theater theater : theaters) {
+            if (theater == null || theater.name == null || theater.name.trim().isEmpty()) {
+                continue;
+            }
+            JSONObject object = new JSONObject();
+            try {
+                object.put("name", theater.name.trim());
+                object.put("url", theater.url == null ? "" : theater.url.trim());
+                array.put(object);
+            } catch (JSONException ignored) {
+                // Skip an item that cannot be written.
+            }
+        }
+        prefs.edit().putString(PREF_THEATERS, array.toString()).apply();
+    }
+
+    public static boolean isTheaterFavorite(SharedPreferences prefs, String tech, String name) {
+        String key = ServiceCatalog.theaterKey(tech, name);
+        for (Theater saved : loadTheaters(prefs)) {
+            if (saved.key().equals(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Returns true when the theater is now a favorite, false when it was removed. */
+    public static boolean toggleTheater(SharedPreferences prefs, String name, String url) {
+        if (name == null || name.trim().isEmpty()) {
+            return false;
+        }
+        String wantedName = name.trim();
+        String wantedKey = ServiceCatalog.theaterKey("", wantedName);
+        List<Theater> theaters = loadTheaters(prefs);
+        for (int i = theaters.size() - 1; i >= 0; i--) {
+            if (theaters.get(i).key().equals(wantedKey)) {
+                theaters.remove(i);
+                saveTheaters(prefs, theaters);
+                return false;
+            }
+        }
+        Theater theater = new Theater();
+        theater.name = wantedName;
+        theater.url = url == null ? "" : url.trim();
+        theaters.add(theater);
+        saveTheaters(prefs, theaters);
+        return true;
     }
 
     private static String keyFor(String id, String title, int year) {

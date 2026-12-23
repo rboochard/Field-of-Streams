@@ -40,6 +40,8 @@ import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -1781,6 +1783,22 @@ public class MainActivity extends Activity {
                 if (group.isEmpty()) {
                     continue;
                 }
+                if (rank == JustWatchClient.CAT_CINEMA) {
+                    final List<Favorites.Theater> favoriteTheaters = Favorites.loadTheaters(prefs);
+                    if (!favoriteTheaters.isEmpty()) {
+                        Collections.sort(group, new Comparator<JustWatchClient.Offer>() {
+                            @Override
+                            public int compare(JustWatchClient.Offer a, JustWatchClient.Offer b) {
+                                boolean aFav = isFavoriteTheater(favoriteTheaters, a);
+                                boolean bFav = isFavoriteTheater(favoriteTheaters, b);
+                                if (aFav != bFav) {
+                                    return aFav ? -1 : 1;
+                                }
+                                return a.service.compareToIgnoreCase(b.service);
+                            }
+                        });
+                    }
+                }
 
                 int color = categoryColor(rank);
                 LinearLayout sectionHeader = new LinearLayout(this);
@@ -1807,6 +1825,29 @@ public class MainActivity extends Activity {
             TextView more = Ui.button(this, "More options on JustWatch", 12.5f, Ui.BTN_SECONDARY);
             more.setOnClickListener(v -> openExternal(title.justWatchUrl, "Could not open JustWatch."));
             add(body, more, MATCH, dp(46), 0, 20, 0, 0);
+        }
+
+        boolean hasCinemaOffer = false;
+        for (JustWatchClient.Offer offer : offers) {
+            if (offer.isInTheaters()) {
+                hasCinemaOffer = true;
+                break;
+            }
+        }
+        if (!title.isShow() && !hasCinemaOffer) {
+            add(body, buildShowtimeFallback(title), MATCH, WRAP, 0, 20, 0, 0);
+        }
+
+        if (!title.isShow()) {
+            List<Favorites.Theater> linkedTheaters = new ArrayList<>();
+            for (Favorites.Theater theater : Favorites.loadTheaters(prefs)) {
+                if (!theater.url.isEmpty()) {
+                    linkedTheaters.add(theater);
+                }
+            }
+            if (!linkedTheaters.isEmpty()) {
+                add(body, buildYourTheaters(linkedTheaters), MATCH, WRAP, 0, 20, 0, 0);
+            }
         }
 
         TextView footnote = tv("Availability data from JustWatch. Some links may be affiliate links.",
@@ -1841,6 +1882,61 @@ public class MainActivity extends Activity {
             plexScreen.setVisibility(activeTab == TAB_PLEX ? View.VISIBLE : View.GONE);
             servicesScreen.setVisibility(activeTab == TAB_SERVICES ? View.VISIBLE : View.GONE);
         }
+    }
+
+    private LinearLayout buildShowtimeFallback(final JustWatchClient.Title title) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setOrientation(LinearLayout.HORIZONTAL);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(this);
+        GradientDrawable dotBackground = new GradientDrawable();
+        dotBackground.setShape(GradientDrawable.OVAL);
+        dotBackground.setColor(Ui.RED);
+        dot.setBackground(dotBackground);
+        LinearLayout.LayoutParams dotParams = new LinearLayout.LayoutParams(dp(8), dp(8));
+        dotParams.rightMargin = dp(7);
+        heading.addView(dot, dotParams);
+        heading.addView(tv("In theaters", 13, Ui.RED, true),
+                new LinearLayout.LayoutParams(WRAP, WRAP));
+        card.addView(heading, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView note = tv("JustWatch lists no theater for this movie in " + regionPhrase()
+                        + ". Search showtimes for \"" + title.title + "\" on Fandango or Atom Tickets.",
+                12.5f, Ui.MUTED, false);
+        note.setLineSpacing(0, 1.15f);
+        add(card, note, MATCH, WRAP, 0, 6, 0, 0);
+
+        final String titleQuery = Uri.encode(title.title);
+        TextView find = Ui.button(this, "Find showtimes", 12.5f, Ui.BTN_PRIMARY);
+        find.setContentDescription("Find showtimes for " + title.title + " on Fandango");
+        find.setOnClickListener(v -> {
+            Toast.makeText(this, "Opening Fandango for showtimes.", Toast.LENGTH_SHORT).show();
+            openExternal("https://www.fandango.com/search?q=" + titleQuery,
+                    "Could not open Fandango.");
+        });
+        add(card, find, MATCH, dp(42), 0, 12, 0, 0);
+
+        TextView atom = Ui.button(this, "Atom Tickets", 12.5f, Ui.BTN_SECONDARY);
+        atom.setContentDescription("Find showtimes for " + title.title + " on Atom Tickets");
+        atom.setOnClickListener(v -> {
+            Toast.makeText(this, "Opening Atom Tickets for showtimes.", Toast.LENGTH_SHORT).show();
+            openExternal("https://www.atomtickets.com/search?query=" + titleQuery,
+                    "Could not open Atom Tickets.");
+        });
+        add(card, atom, MATCH, dp(40), 0, 8, 0, 0);
+
+        TextView credit = tv("Showtime search opens Fandango or Atom Tickets. "
+                        + "Both list theaters in the United States. Field of Streams does not sell tickets "
+                        + "and is not affiliated with either site.",
+                11, Ui.DIM, false);
+        credit.setLineSpacing(0, 1.18f);
+        add(card, credit, MATCH, WRAP, 0, 10, 0, 0);
+        return card;
     }
 
     private LinearLayout buildOfferRow(final JustWatchClient.Offer offer) {
@@ -1884,6 +1980,11 @@ public class MainActivity extends Activity {
         name.setEllipsize(TextUtils.TruncateAt.END);
         column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
 
+        if (offer.isInTheaters() && isFavoriteTheater(Favorites.loadTheaters(prefs), offer)) {
+            TextView favorite = tv("\u2605 Favorite theater", 11.5f, Ui.ACCENT, true);
+            add(column, favorite, MATCH, WRAP, 0, 2, 0, 0);
+        }
+
         if (!offer.note.isEmpty()) {
             TextView note = tv(offer.note, 12, Ui.MUTED, false);
             add(column, note, MATCH, WRAP, 0, 2, 0, 0);
@@ -1895,6 +1996,55 @@ public class MainActivity extends Activity {
         openParams.leftMargin = dp(8);
         row.addView(open, openParams);
         return row;
+    }
+
+    private LinearLayout buildYourTheaters(final List<Favorites.Theater> theaters) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.addView(tv("Your theaters", 13, Ui.ACCENT, true),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
+        TextView note = tv("Open a theater's own showtimes page to check this movie.",
+                12.5f, Ui.MUTED, false);
+        note.setLineSpacing(0, 1.15f);
+        add(card, note, MATCH, WRAP, 0, 5, 0, 0);
+
+        for (final Favorites.Theater theater : theaters) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(10), 0, 0);
+            TextView name = tv(theater.name, 14.5f, Ui.TEXT, true);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            row.addView(name, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+            TextView showtimes = Ui.button(this, "Showtimes", 12, Ui.BTN_PRIMARY);
+            showtimes.setContentDescription("Open showtimes for " + theater.name);
+            showtimes.setOnClickListener(v -> {
+                Toast.makeText(this, "Opening " + theater.name + " showtimes.", Toast.LENGTH_SHORT).show();
+                openExternal(theater.url, "Could not open " + theater.name + ".");
+            });
+            LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(WRAP, dp(38));
+            buttonParams.leftMargin = dp(8);
+            row.addView(showtimes, buttonParams);
+            card.addView(row, new LinearLayout.LayoutParams(MATCH, WRAP));
+        }
+        return card;
+    }
+
+    private static boolean isFavoriteTheater(List<Favorites.Theater> favoriteTheaters, JustWatchClient.Offer offer) {
+        if (favoriteTheaters == null || favoriteTheaters.isEmpty() || offer == null) {
+            return false;
+        }
+        String key = ServiceCatalog.theaterKey(offer.tech, offer.service);
+        for (Favorites.Theater saved : favoriteTheaters) {
+            if (saved.key().equals(key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void openOffer(JustWatchClient.Offer offer) {
@@ -2168,6 +2318,7 @@ public class MainActivity extends Activity {
                         + "\u2022 Plex uses your own Plex sign-in. The Plex token stays on this phone. "
                         + "Local videos play in the app with direct play.\n"
                         + "\u2022 Sports data comes from ESPN, and TV listings for some soccer games come from LiveSoccerTV. Availability data comes from JustWatch. Some links may be affiliate links.\n"
+                        + "\u2022 When JustWatch lists no theater for a movie, Find showtimes opens the Fandango or Atom Tickets search page. Field of Streams is not affiliated with either site.\n"
                         + "\u2022 Field of Streams is not affiliated with any streaming service.")
                 .setPositiveButton("Close", null)
                 .show();

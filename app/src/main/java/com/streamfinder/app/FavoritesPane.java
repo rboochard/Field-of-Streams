@@ -20,6 +20,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -42,6 +43,7 @@ final class FavoritesPane {
     private static final int PICKER_LIMIT = 60;
     private static final int VIEW_TEAMS = 0;
     private static final int VIEW_TITLES = 1;
+    private static final int VIEW_THEATERS = 2;
 
     interface Listener {
         void openTitle(JustWatchClient.Title title);
@@ -64,6 +66,7 @@ final class FavoritesPane {
 
     private final List<Favorites.Team> favTeams = new ArrayList<>();
     private final List<Favorites.Title> favTitles = new ArrayList<>();
+    private final List<Favorites.Theater> favTheaters = new ArrayList<>();
     private final Map<String, JustWatchClient.Title> availability = new HashMap<>();
     private final Set<String> availLoading = new HashSet<>();
     private final Set<String> availError = new HashSet<>();
@@ -210,6 +213,8 @@ final class FavoritesPane {
         favTeams.addAll(Favorites.loadTeams(prefs));
         favTitles.clear();
         favTitles.addAll(Favorites.loadTitles(prefs));
+        favTheaters.clear();
+        favTheaters.addAll(Favorites.loadTheaters(prefs));
     }
 
     private void loadAvailability() {
@@ -422,6 +427,8 @@ final class FavoritesPane {
             } else {
                 renderTeamsView(parent);
             }
+        } else if (favView == VIEW_THEATERS) {
+            renderTheatersView(parent);
         } else {
             renderTitlesView(parent);
         }
@@ -438,6 +445,8 @@ final class FavoritesPane {
                 () -> setFavView(VIEW_TEAMS));
         addSelectableChip(scroller, row, "Movies & shows", favView == VIEW_TITLES,
                 () -> setFavView(VIEW_TITLES));
+        addSelectableChip(scroller, row, "Theaters", favView == VIEW_THEATERS,
+                () -> setFavView(VIEW_THEATERS));
         scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
         parent.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
@@ -546,6 +555,174 @@ final class FavoritesPane {
         params.rightMargin = dp(8);
         row.addView(chip, params);
         return chip;
+    }
+
+    private void renderTheatersView(LinearLayout parent) {
+        TextView intro = tv("Pick the theaters you go to. Their showtimes show first on a movie page. Local theaters open their own showtimes page from each movie.",
+                13, Ui.MUTED, false);
+        intro.setLineSpacing(0, 1.15f);
+        add(parent, intro, MATCH, WRAP, 0, 12, 0, 0);
+
+        if (favTheaters.isEmpty()) {
+            LinearLayout card = cardBox();
+            card.addView(tv("No favorite theaters yet", 15.5f, Ui.TEXT, true),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            TextView body = tv("Add a theater below, or add your own at the bottom. When a movie has showtimes there, that theater shows first with a Favorite theater label.",
+                    12.5f, Ui.MUTED, false);
+            body.setLineSpacing(0, 1.15f);
+            add(card, body, MATCH, WRAP, 0, 5, 0, 0);
+            add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
+        } else {
+            LinearLayout card = cardBox();
+            card.setPadding(dp(12), dp(8), dp(12), dp(8));
+            for (final Favorites.Theater theater : favTheaters) {
+                LinearLayout rowView = new LinearLayout(activity);
+                rowView.setOrientation(LinearLayout.HORIZONTAL);
+                rowView.setGravity(Gravity.CENTER_VERTICAL);
+                rowView.setPadding(0, dp(6), 0, dp(6));
+                LinearLayout textColumn = new LinearLayout(activity);
+                textColumn.setOrientation(LinearLayout.VERTICAL);
+                TextView name = tv(theater.name, 14.5f, Ui.TEXT, true);
+                name.setSingleLine(true);
+                name.setEllipsize(TextUtils.TruncateAt.END);
+                textColumn.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
+                if (!theater.url.isEmpty()) {
+                    textColumn.addView(tv("Local theater \u00B7 opens its showtimes page", 11.5f, Ui.MUTED, false),
+                            new LinearLayout.LayoutParams(MATCH, WRAP));
+                }
+                rowView.addView(textColumn, new LinearLayout.LayoutParams(0, WRAP, 1f));
+                TextView remove = Ui.button(activity, "Remove", 10, Ui.BTN_SECONDARY);
+                remove.setContentDescription("Remove " + theater.name + " from favorite theaters");
+                remove.setOnClickListener(v -> {
+                    Favorites.toggleTheater(prefs, theater.name, theater.url);
+                    reloadFavorites();
+                    render(true);
+                });
+                LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+                removeParams.leftMargin = dp(8);
+                rowView.addView(remove, removeParams);
+                card.addView(rowView, new LinearLayout.LayoutParams(MATCH, WRAP));
+            }
+            add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
+        }
+
+        add(parent, heading("ADD A THEATER"), MATCH, WRAP, 0, 18, 0, 0);
+        LinearLayout list = cardBox();
+        list.setPadding(dp(12), dp(8), dp(12), dp(8));
+        int remaining = 0;
+        for (final String theater : ServiceCatalog.THEATERS) {
+            if (isFavoriteTheater(theater)) {
+                continue;
+            }
+            remaining++;
+            final String showtimesUrl = ServiceCatalog.theaterUrl(theater);
+            LinearLayout rowView = new LinearLayout(activity);
+            rowView.setOrientation(LinearLayout.HORIZONTAL);
+            rowView.setGravity(Gravity.CENTER_VERTICAL);
+            rowView.setPadding(0, dp(6), 0, dp(6));
+            LinearLayout textColumn = new LinearLayout(activity);
+            textColumn.setOrientation(LinearLayout.VERTICAL);
+            TextView name = tv(theater, 14.5f, Ui.TEXT, true);
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            textColumn.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
+            if (!showtimesUrl.isEmpty()) {
+                textColumn.addView(tv("Local theater \u00B7 opens its showtimes page", 11.5f, Ui.MUTED, false),
+                        new LinearLayout.LayoutParams(MATCH, WRAP));
+            }
+            rowView.addView(textColumn, new LinearLayout.LayoutParams(0, WRAP, 1f));
+            TextView addButton = Ui.button(activity, "Add", 10, Ui.BTN_PRIMARY);
+            addButton.setContentDescription("Add " + theater + " as a favorite theater");
+            addButton.setOnClickListener(v -> {
+                Favorites.toggleTheater(prefs, theater, showtimesUrl);
+                reloadFavorites();
+                render(true);
+            });
+            LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+            buttonParams.leftMargin = dp(8);
+            rowView.addView(addButton, buttonParams);
+            list.addView(rowView, new LinearLayout.LayoutParams(MATCH, WRAP));
+        }
+        if (remaining == 0) {
+            list.addView(tv("All listed theaters are in your favorites.", 12.5f, Ui.MUTED, false),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+        }
+        add(parent, list, MATCH, WRAP, 0, 8, 0, 0);
+
+        add(parent, heading("ADD YOUR OWN THEATER"), MATCH, WRAP, 0, 18, 0, 0);
+        TextView customIntro = tv("For a small local theater that is not in the list. Enter its name and its showtimes web page. A Showtimes button then shows on movie pages.",
+                12.5f, Ui.MUTED, false);
+        customIntro.setLineSpacing(0, 1.15f);
+        add(parent, customIntro, MATCH, WRAP, 0, 6, 0, 0);
+
+        LinearLayout customCard = cardBox();
+        final EditText theaterNameInput = new EditText(activity);
+        theaterNameInput.setHint("Theater name");
+        theaterNameInput.setHintTextColor(Ui.DIM);
+        theaterNameInput.setTextColor(Ui.TEXT);
+        theaterNameInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        theaterNameInput.setSingleLine(true);
+        theaterNameInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        theaterNameInput.setImeOptions(EditorInfo.IME_ACTION_NEXT);
+        theaterNameInput.setBackground(Ui.rounded(14, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        theaterNameInput.setPadding(dp(14), 0, dp(10), 0);
+        theaterNameInput.setContentDescription("Local theater name");
+        add(customCard, theaterNameInput, MATCH, dp(48), 0, 0, 0, 0);
+
+        final EditText theaterUrlInput = new EditText(activity);
+        theaterUrlInput.setHint("Showtimes link (for example bigrapidsmovies.com/movies)");
+        theaterUrlInput.setHintTextColor(Ui.DIM);
+        theaterUrlInput.setTextColor(Ui.TEXT);
+        theaterUrlInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
+        theaterUrlInput.setSingleLine(true);
+        theaterUrlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        theaterUrlInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        theaterUrlInput.setBackground(Ui.rounded(14, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        theaterUrlInput.setPadding(dp(14), 0, dp(10), 0);
+        theaterUrlInput.setContentDescription("Local theater showtimes link");
+        add(customCard, theaterUrlInput, MATCH, dp(48), 0, 8, 0, 0);
+
+        TextView addCustom = pillButton("Add theater", true);
+        addCustom.setOnClickListener(v -> {
+            String name = theaterNameInput.getText().toString().trim();
+            String url = normalizeTheaterUrl(theaterUrlInput.getText().toString());
+            if (name.isEmpty() || url.isEmpty()) {
+                Toast.makeText(activity, "Enter a theater name and showtimes link.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Favorites.toggleTheater(prefs, name, url);
+            hideKeyboard(theaterNameInput);
+            reloadFavorites();
+            render();
+        });
+        add(customCard, addCustom, MATCH, dp(42), 0, 10, 0, 0);
+        add(parent, customCard, MATCH, WRAP, 0, 8, 0, 0);
+
+        TextView credit = tv("Theater names come from JustWatch listings. Favorite theaters stay on this phone.",
+                11, Ui.DIM, false);
+        credit.setLineSpacing(0, 1.18f);
+        add(parent, credit, MATCH, WRAP, 0, 14, 0, 0);
+    }
+
+    private static String normalizeTheaterUrl(String raw) {
+        String url = raw == null ? "" : raw.trim();
+        if (url.isEmpty()) {
+            return "";
+        }
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            url = "https://" + url;
+        }
+        return url;
+    }
+
+    private boolean isFavoriteTheater(String theaterName) {
+        String key = ServiceCatalog.theaterKey("", theaterName);
+        for (Favorites.Theater saved : favTheaters) {
+            if (saved.key().equals(key)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void renderTitlesView(LinearLayout parent) {

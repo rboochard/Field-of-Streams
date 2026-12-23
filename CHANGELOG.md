@@ -2,6 +2,40 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.20.0 — 2026-12-22
+
+### Added
+- The **Theaters** list in Favorites now includes **Big Rapids Theater**. It opens the theater's own showtimes page at bigrapidsmovies.com/movies.
+- **Add your own theater** in Favorites for a small local theater that is not in the list. Enter a name and a showtimes link.
+- A **Your theaters** card on movie detail screens lists favorite theaters that have a showtimes link, each with a **Showtimes** button.
+
+### Note
+- Local theaters such as Big Rapids Theater are not in JustWatch, so they do not sort the JustWatch theater offers. Their own showtimes page opens instead.
+- Version 1.20.0 (versionCode 27). APK output is `dist/FieldOfStreams-1.20.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.20.0.
+
+## 1.19.0 — 2026-12-22
+
+### Added
+- A new **Theaters** chip in Favorites lets you pick favorite theater chains and ticket sites (for example AMC Theatres, Cinemark, Regal Cinemas, and Atom Tickets).
+- On a movie detail screen, favorite theaters show first in the **In theaters** section with a **Favorite theater** label.
+
+### Note
+- The theater list matches the cinemas that JustWatch lists. Favorite theaters stay on the phone.
+- Version 1.19.0 (versionCode 26). APK output is `dist/FieldOfStreams-1.19.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.19.0.
+
+## 1.18.0 — 2026-12-22
+
+### Added
+- A movie detail screen now has a **Find showtimes** button when JustWatch lists no theater for the movie. The button opens the Fandango search page for the title, and an **Atom Tickets** button opens the Atom Tickets search page.
+- The showtime card shows a credit for Fandango and Atom Tickets, and the About dialog lists them too.
+
+### Note
+- Fandango and Atom Tickets list theaters in the United States.
+- Version 1.18.0 (versionCode 25). APK output is `dist/FieldOfStreams-1.18.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.18.0.
+
 ## 1.17.0 — 2026-12-22
 
 ### Added

@@ -160,6 +160,36 @@ public final class ServiceCatalog {
         return (name == null ? "" : name).trim().toLowerCase(Locale.US);
     }
 
+    /** Movie theater chains and ticket sites that JustWatch lists, in display order. */
+    public static final String[] THEATERS = {
+            "AMC Theatres", "Regal Cinemas", "Cinemark", "B&B Theatres", "Harkins Theatres",
+            "Marcus Theatres", "Cin\u00e9polis Cinemas", "Fandango", "Atom Tickets", "Big Rapids Theater"
+    };
+
+    /** Showtimes page for a local theater, or empty for chains that JustWatch links directly. */
+    public static String theaterUrl(String name) {
+        if (name != null && name.trim().equalsIgnoreCase("Big Rapids Theater")) {
+            return "https://bigrapidsmovies.com/movies/";
+        }
+        return "";
+    }
+
+    /** A stable key for a movie theater chain or ticket site. */
+    public static String theaterKey(String tech, String name) {
+        String key = ((tech == null ? "" : tech) + " " + (name == null ? "" : name))
+                .toLowerCase(Locale.US).replace('_', ' ');
+        if (key.contains("amc")) return "amc";
+        if (key.contains("regal")) return "regal";
+        if (key.contains("cinemark")) return "cinemark";
+        if (key.contains("b&b") || key.contains("bb theatres") || key.contains("bbtheatres")) return "bb";
+        if (key.contains("harkins")) return "harkins";
+        if (key.contains("marcus")) return "marcus";
+        if (key.contains("cinepolis") || key.contains("cin\u00e9polis")) return "cinepolis";
+        if (key.contains("fandango")) return "fandango";
+        if (key.contains("atom")) return "atom";
+        return (name == null ? "" : name).trim().toLowerCase(Locale.US);
+    }
+
     /** The display name for a service key. */
     public static String nameForKey(String key) {
         if (key == null || key.isEmpty()) {
