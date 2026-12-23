@@ -143,6 +143,7 @@ public class MainActivity extends Activity {
         country = prefs.getString(PREF_COUNTRY, defaultCountry());
         language = languageFor(country);
         loadMyServices();
+        GameReminders.rescheduleAll(this);
         netPool = Executors.newCachedThreadPool();
 
         setupWindow();
@@ -187,6 +188,11 @@ public class MainActivity extends Activity {
         String action = intent.getAction();
         // Mark the intent as handled so a recreated activity does not repeat the share.
         intent.setAction(null);
+        // A game reminder notification was tapped: show the Sports tab.
+        if (GameReminders.ACTION_OPEN_SPORTS.equals(action)) {
+            showTab(TAB_SPORTS);
+            return;
+        }
         String type = intent.getType() == null ? "" : intent.getType();
         if (Intent.ACTION_SEND.equals(action)) {
             Object streamExtra = intent.getParcelableExtra(Intent.EXTRA_STREAM);
@@ -347,6 +353,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // Sets game reminders again. This also picks up the exact alarm setting
+        // when the user returns from Android settings.
+        GameReminders.rescheduleAll(this);
         if (showingDetail) {
             return;
         }

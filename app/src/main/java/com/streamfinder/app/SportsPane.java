@@ -1,11 +1,18 @@
 package com.streamfinder.app;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.graphics.PorterDuff;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
+import android.provider.CalendarContract;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -22,6 +29,7 @@ import android.widget.Toast;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -50,6 +58,7 @@ final class SportsPane {
     private static final int LIST_MY = 1;
     private static final int LIST_TEAM = 2;
     private static final int MAX_MY_GAMES = 15;
+    private static final int REQUEST_NOTIFY = 4101;
 
     private final Activity activity;
     private final SharedPreferences prefs;
@@ -87,6 +96,7 @@ final class SportsPane {
     private String myGamesError = "";
     private int myGamesSeq = 0;
     private String favTeamsKey = "";
+    private String reminderSignature = "";
 
     SportsPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main) {
         this.activity = activity;
@@ -137,6 +147,19 @@ final class SportsPane {
             myGamesError = "";
             loadMyTeamsGames();
         }
+        // A reminder may have fired or changed while the app was in the background.
+        if (!currentReminderSignature().equals(reminderSignature)) {
+            render(true);
+        }
+    }
+
+    /** A short text that changes when a saved game reminder changes. */
+    private String currentReminderSignature() {
+        StringBuilder key = new StringBuilder();
+        for (GameReminders.Reminder reminder : GameReminders.load(activity)) {
+            key.append(reminder.key).append(':').append(reminder.leadMinutes).append(';');
+        }
+        return key.toString();
     }
 
     private void refresh() {
@@ -579,6 +602,7 @@ final class SportsPane {
 
     private void render(boolean keepScroll) {
         final int oldScrollY = scroll.getScrollY();
+        reminderSignature = currentReminderSignature();
         content.removeAllViews();
 
         TextView intro = tv(myTeamsView
@@ -1080,8 +1104,227 @@ final class SportsPane {
             add(column, tv("No watch app listed", 11.5f, Ui.DIM, false),
                     MATCH, WRAP, 0, 2, 0, 0);
         }
+        if (isUpcoming(event)) {
+            addGameActions(column, event);
+        }
         addWatchButtons(card, event);
         return card;
+    }
+
+    /** True for a game that has not started and is not final yet. */
+    private static boolean isUpcoming(SportsClient.Event event) {
+        return !event.isLive() && !event.isFinal()
+                && event.startMillis > System.currentTimeMillis();
+    }
+
+    /** Reminder and calendar buttons under an upcoming game. */
+    private void addGameActions(LinearLayout column, final SportsClient.Event event) {
+        final String key = GameReminders.keyFor(event);
+        GameReminders.Reminder saved = GameReminders.find(activity, key);
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+
+        TextView remind = Ui.button(activity, saved != null ? "Reminder on" : "Remind me", 10.5f,
+                saved != null ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        remind.setPadding(dp(4), 0, dp(4), 0);
+        remind.setContentDescription(saved != null
+                ? "Reminder on, " + GameReminders.leadText(saved.leadMinutes)
+                        + " before the game. Tap to change or remove."
+                : "Remind me before this game");
+        remind.setOnClickListener(v -> showReminderDialog(event));
+        row.addView(remind, new LinearLayout.LayoutParams(0, dp(32), 1f));
+
+        TextView calendar = Ui.button(activity, "Calendar", 10.5f, Ui.BTN_SECONDARY);
+        calendar.setPadding(dp(4), 0, dp(4), 0);
+        calendar.setContentDescription("Add this game to your calendar");
+        calendar.setOnClickListener(v -> addToCalendar(event));
+        LinearLayout.LayoutParams calendarParams = new LinearLayout.LayoutParams(0, dp(32), 1f);
+        calendarParams.leftMargin = dp(6);
+        row.addView(calendar, calendarParams);
+
+        add(column, row, MATCH, WRAP, 0, 8, 0, 0);
+    }
+
+    private void showReminderDialog(final SportsClient.Event event) {
+        final String key = GameReminders.keyFor(event);
+        final GameReminders.Reminder existing = GameReminders.find(activity, key);
+        ensureNotificationPermission();
+        long now = System.currentTimeMillis();
+        final int[] leadChoices = {5, 15, 30, 60};
+        final List<String> labels = new ArrayList<>();
+        final List<Integer> values = new ArrayList<>();
+        for (int lead : leadChoices) {
+            if (event.startMillis - lead * 60_000L > now + 15_000L) {
+                labels.add("Reminder " + GameReminders.leadText(lead) + " before");
+                values.add(lead);
+            }
+        }
+        if (existing != null) {
+            labels.add("Remove reminder");
+            values.add(-1);
+        }
+        if (labels.isEmpty()) {
+            Toast.makeText(activity, "This game starts too soon for a reminder.",
+                    Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle(GameReminders.matchupFor(event))
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                    int value = values.get(which);
+                    if (value < 0) {
+                        removeReminder(event);
+                    } else {
+                        saveReminder(event, value);
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) {
+            return;
+        }
+        if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                == PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        try {
+            activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                    REQUEST_NOTIFY);
+        } catch (Exception ignored) {
+            // The save step checks the permission again.
+        }
+    }
+
+    private void saveReminder(final SportsClient.Event event, int leadMinutes) {
+        if (Build.VERSION.SDK_INT >= 33
+                && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(activity,
+                    "Allow notifications so the reminder can show. Tap Remind me again after you allow them.",
+                    Toast.LENGTH_LONG).show();
+            ensureNotificationPermission();
+            return;
+        }
+        GameReminders.put(activity, GameReminders.fromEvent(event, leadMinutes));
+        render(true);
+        Toast.makeText(activity,
+                "Reminder set: " + GameReminders.leadText(leadMinutes) + " before the game.",
+                Toast.LENGTH_SHORT).show();
+        maybeAskExactAlarm();
+    }
+
+    /**
+     * Android 12 and newer can delay an inexact alarm by up to an hour. Ask once
+     * to open the Alarms & reminders setting so the reminder arrives on time.
+     */
+    private void maybeAskExactAlarm() {
+        if (Build.VERSION.SDK_INT < 31) {
+            return;
+        }
+        AlarmManager alarms;
+        try {
+            alarms = (AlarmManager) activity.getSystemService(Activity.ALARM_SERVICE);
+        } catch (Exception e) {
+            return;
+        }
+        if (alarms == null || alarms.canScheduleExactAlarms()) {
+            return;
+        }
+        if (prefs.getBoolean(GameReminders.PREF_EXACT_ASKED, false)) {
+            return;
+        }
+        prefs.edit().putBoolean(GameReminders.PREF_EXACT_ASKED, true).apply();
+        new AlertDialog.Builder(activity)
+                .setTitle("Get reminders on time")
+                .setMessage("Android can send a game reminder late, even after the game starts, "
+                        + "unless Field of Streams can set exact alarms. On the next screen, "
+                        + "allow Alarms & reminders.\n\nWithout it, Android may delay the reminder "
+                        + "by up to an hour.")
+                .setPositiveButton("Open settings", (dialog, which) -> {
+                    try {
+                        Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                Uri.parse("package:" + activity.getPackageName()));
+                        activity.startActivity(intent);
+                    } catch (Exception e) {
+                        Toast.makeText(activity, "Could not open settings.", Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .setNegativeButton("Not now", null)
+                .show();
+    }
+
+    private void removeReminder(final SportsClient.Event event) {
+        GameReminders.remove(activity, GameReminders.keyFor(event));
+        render(true);
+        Toast.makeText(activity, "Reminder removed.", Toast.LENGTH_SHORT).show();
+    }
+
+    /** Opens the phone's calendar app with the game filled in, or Google Calendar on the web. */
+    private void addToCalendar(final SportsClient.Event event) {
+        String title = GameReminders.matchupFor(event);
+        String description = calendarDescription(event);
+        long begin = event.startMillis;
+        long end = begin + 3L * 60 * 60 * 1000;
+        Intent insert = new Intent(Intent.ACTION_INSERT);
+        insert.setData(CalendarContract.Events.CONTENT_URI);
+        insert.putExtra(CalendarContract.Events.TITLE, title);
+        insert.putExtra(CalendarContract.Events.DESCRIPTION, description);
+        insert.putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin);
+        insert.putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end);
+        insert.putExtra(CalendarContract.Events.ALL_DAY, false);
+        insert.putExtra(CalendarContract.Events.EVENT_TIMEZONE, ZoneId.systemDefault().getId());
+        try {
+            activity.startActivity(insert);
+        } catch (Exception e) {
+            openGoogleCalendarTemplate(title, description, begin, end);
+        }
+    }
+
+    /** Calendar note: matchup, time, TV, and a link that opens the service app or site. */
+    private String calendarDescription(final SportsClient.Event event) {
+        StringBuilder text = new StringBuilder();
+        text.append(GameReminders.matchupFor(event));
+        if (!event.leagueLabel.isEmpty()) {
+            text.append('\n').append(event.leagueLabel);
+        }
+        text.append('\n').append("Starts ")
+                .append(relativeDay(event.startMillis)).append(", ").append(timeOfDay(event.startMillis));
+        if (!event.broadcasts.isEmpty()) {
+            text.append(" \u00B7 ").append(TextUtils.join(" \u00B7 ", event.broadcasts));
+        }
+        ServiceCatalog.Service service = GameReminders.firstWatchService(event);
+        text.append('\n').append('\n');
+        if (service != null) {
+            text.append("Watch on ").append(service.name).append(": ").append(service.webUrl);
+            text.append('\n').append("Tap the link on your phone to open it in the ")
+                    .append(service.name).append(" app when the app is installed, or in your browser.");
+        } else {
+            text.append("No watch app is listed for this game. Look it up in Field of Streams under Sports.");
+        }
+        text.append('\n').append('\n').append("Added from Field of Streams.");
+        return text.toString();
+    }
+
+    private void openGoogleCalendarTemplate(String title, String description, long begin, long end) {
+        DateTimeFormatter utc = DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC);
+        String url = "https://calendar.google.com/calendar/render?action=TEMPLATE"
+                + "&text=" + Uri.encode(title)
+                + "&dates=" + utc.format(Instant.ofEpochMilli(begin))
+                + "/" + utc.format(Instant.ofEpochMilli(end))
+                + "&details=" + Uri.encode(description);
+        try {
+            Toast.makeText(activity,
+                    "No calendar app found. Opening Google Calendar in the browser.",
+                    Toast.LENGTH_LONG).show();
+            Intent view = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            view.addCategory(Intent.CATEGORY_BROWSABLE);
+            activity.startActivity(view);
+        } catch (Exception e) {
+            Toast.makeText(activity, "Could not open a calendar app.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     /** Width of the longer team name, so both scores line up right next to the names. */

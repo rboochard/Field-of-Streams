@@ -2,6 +2,22 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.21.0 — 2026-12-23
+
+### Added
+- **Remind me** on an upcoming game card sets a phone notification before the game starts. Pick 5 minutes, 15 minutes, 30 minutes, or 1 hour before. Tap **Reminder on** to change or remove it.
+- The reminder notification opens Field of Streams on the Sports tab when you tap it. Its **Open** button starts the service app directly (for example **Open ESPN**), or the service website when the app is not installed. Reminders stay on the phone and are set again after a reboot.
+- When the phone does not allow exact alarms, the app asks once to open the **Alarms & reminders** setting. After you allow it, reminders arrive at the chosen time.
+- **Calendar** on an upcoming game card adds the game to the phone's calendar app. When no calendar app is found, it opens Google Calendar in the browser with the details filled in.
+- The calendar note shows the game time, the league, the TV channels, and a link to the service. On the phone, that link opens the service app when the app is installed and supports app links, or the service website when it does not.
+
+### Note
+- With **Alarms & reminders** off, Android may delay a reminder by up to an hour when the phone is in deep sleep.
+- Android 13 and newer asks for notification permission the first time you set a reminder. Reminders do not show when notifications are off.
+- Field of Streams does not set an alert inside the calendar event. Set a calendar alert in the calendar app if you want one.
+- Version 1.21.0 (versionCode 28). APK output is `dist/FieldOfStreams-1.21.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.21.0.
+
 ## 1.20.0 — 2026-12-22
 
 ### Added

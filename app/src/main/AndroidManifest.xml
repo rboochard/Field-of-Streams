@@ -3,6 +3,11 @@
     package="com.streamfinder.app">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Game reminders: post a notification and set it again after a reboot. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Exact alarms are used only when the phone allows them; otherwise the reminder is inexact. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <!-- Let the app see these official streaming apps on Android 11+ so it can
          open them directly. No broad package visibility is requested. -->
@@ -79,6 +84,21 @@
             android:screenOrientation="sensorLandscape"
             android:supportsPictureInPicture="true"
             android:theme="@style/PlayerTheme" />
+
+        <!-- Shows the notification for a saved game reminder. -->
+        <receiver
+            android:name=".GameReminderReceiver"
+            android:exported="false" />
+
+        <!-- Sets saved game reminders again after a reboot or an app update. -->
+        <receiver
+            android:name=".ReminderBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
