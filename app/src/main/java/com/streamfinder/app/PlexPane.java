@@ -633,7 +633,7 @@ final class PlexPane {
         urlInput.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
         urlInput.setSingleLine(true);
         urlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        urlInput.setBackground(Ui.rounded(12, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        urlInput.setBackground(Ui.field());
         urlInput.setPadding(dp(12), 0, dp(12), 0);
         LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(MATCH, dp(48));
         inputParams.topMargin = dp(5);
@@ -649,7 +649,7 @@ final class PlexPane {
         tokenInput.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
         tokenInput.setSingleLine(true);
         tokenInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        tokenInput.setBackground(Ui.rounded(12, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        tokenInput.setBackground(Ui.field());
         tokenInput.setPadding(dp(12), 0, dp(12), 0);
         LinearLayout.LayoutParams tokenParams = new LinearLayout.LayoutParams(MATCH, dp(48));
         tokenParams.topMargin = dp(5);
@@ -1303,7 +1303,7 @@ final class PlexPane {
             for (final PlexClient.Server server : servers) {
                 LinearLayout card = new LinearLayout(activity);
                 card.setOrientation(LinearLayout.VERTICAL);
-                card.setBackground(Ui.ripple(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+                card.setBackground(Ui.cardRipple());
                 card.setPadding(dp(14), dp(12), dp(14), dp(12));
                 card.setClickable(true);
                 card.setFocusable(true);
@@ -1485,7 +1485,7 @@ final class PlexPane {
         input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_TEXT);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        input.setBackground(Ui.rounded(14, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        input.setBackground(Ui.field());
         input.setPadding(dp(12), 0, dp(10), 0);
         input.setContentDescription("Search your Plex");
         input.setOnEditorActionListener((view, actionId, event) -> {
@@ -1616,7 +1616,7 @@ final class PlexPane {
         LinearLayout cell = new LinearLayout(activity);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setPadding(dp(3), dp(3), dp(3), dp(5));
-        cell.setBackground(Ui.ripple(Ui.rounded(14, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
+        cell.setBackground(Ui.ripple(Ui.rounded(Ui.R_CONTROL, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
         cell.setClickable(true);
         cell.setFocusable(true);
         cell.setOnClickListener(v -> onItemTap(item));
@@ -1637,7 +1637,7 @@ final class PlexPane {
         FrameLayout box = new FrameLayout(activity);
         String name = item.title.isEmpty() ? item.showTitle : item.title;
         int color = POSTER_COLORS[(name.hashCode() & 0x7fffffff) % POSTER_COLORS.length];
-        box.setBackground(Ui.rounded(11, color, 0, 0));
+        box.setBackground(Ui.rounded(Ui.R_CONTROL, color, 0, 0));
         box.setClipToOutline(true);
 
         TextView placeholder = tv(initials(name), 17, 0x99FFFFFF, true);
@@ -1667,7 +1667,7 @@ final class PlexPane {
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setBackground(Ui.ripple(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+            row.setBackground(Ui.cardRipple());
             row.setPadding(dp(10), dp(10), dp(10), dp(10));
             row.setClickable(true);
             row.setFocusable(true);
@@ -1754,7 +1754,7 @@ final class PlexPane {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(Ui.ripple(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        card.setBackground(Ui.cardRipple());
         card.setPadding(dp(10), dp(10), dp(10), dp(10));
         card.setClickable(true);
         card.setFocusable(true);
@@ -2176,7 +2176,7 @@ final class PlexPane {
     private LinearLayout cardBox() {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setBackground(Ui.card());
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
         return card;
     }
@@ -2199,7 +2199,7 @@ final class PlexPane {
     private LinearLayout banner(String message, int color) {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(Ui.rounded(13, Ui.withAlpha(color, 0.10f), 1, Ui.withAlpha(color, 0.38f)));
+        box.setBackground(Ui.rounded(Ui.R_CARD, Ui.withAlpha(color, 0.10f), 1, Ui.withAlpha(color, 0.38f)));
         box.setPadding(dp(13), dp(11), dp(13), dp(11));
         TextView text = tv(message, 12.5f, color == Ui.RED ? 0xFFFFB3B3 : 0xFFFFD896, false);
         text.setLineSpacing(0, 1.15f);

@@ -495,7 +495,7 @@ public class PlayerActivity extends Activity {
         errorPanel = new LinearLayout(this);
         errorPanel.setOrientation(LinearLayout.VERTICAL);
         errorPanel.setGravity(Gravity.CENTER_HORIZONTAL);
-        errorPanel.setBackground(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE));
+        errorPanel.setBackground(Ui.card());
         errorPanel.setPadding(dp(22), dp(20), dp(22), dp(20));
         errorPanel.setVisibility(View.GONE);
 
@@ -534,7 +534,7 @@ public class PlayerActivity extends Activity {
         // Resume panel: asks whether to continue from the saved position.
         resumePanel = new LinearLayout(this);
         resumePanel.setOrientation(LinearLayout.VERTICAL);
-        resumePanel.setBackground(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE));
+        resumePanel.setBackground(Ui.card());
         resumePanel.setPadding(dp(22), dp(20), dp(22), dp(20));
         resumePanel.setVisibility(View.GONE);
 
@@ -572,7 +572,7 @@ public class PlayerActivity extends Activity {
         endPanel = new LinearLayout(this);
         endPanel.setOrientation(LinearLayout.VERTICAL);
         endPanel.setGravity(Gravity.CENTER_HORIZONTAL);
-        endPanel.setBackground(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE));
+        endPanel.setBackground(Ui.card());
         endPanel.setPadding(dp(22), dp(18), dp(22), dp(18));
         endPanel.setVisibility(View.GONE);
 

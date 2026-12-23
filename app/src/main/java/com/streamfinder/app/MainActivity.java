@@ -632,7 +632,7 @@ public class MainActivity extends Activity {
         }
         if (item != null) {
             item.setBackground(Ui.ripple(
-                    Ui.rounded(5, selected ? Ui.SURFACE_2 : Color.TRANSPARENT,
+                    Ui.rounded(Ui.R_CONTROL, selected ? Ui.SURFACE_2 : Color.TRANSPARENT,
                             selected ? 1 : 0, Ui.OUTLINE), 0x22FFFFFF));
         }
     }
@@ -700,7 +700,7 @@ public class MainActivity extends Activity {
         searchInput.setInputType(InputType.TYPE_CLASS_TEXT);
         searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         searchInput.setSelectAllOnFocus(false);
-        searchInput.setBackground(Ui.rounded(15, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        searchInput.setBackground(Ui.field());
         searchInput.setPadding(dp(14), 0, dp(10), 0);
         searchInput.setContentDescription("Search movies and shows");
         searchInput.setOnEditorActionListener((view, actionId, event) -> {
@@ -1011,7 +1011,7 @@ public class MainActivity extends Activity {
         }
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setBackground(Ui.card());
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
 
         card.addView(tv("Couldn't load results", 16, Ui.TEXT, true),
@@ -1052,7 +1052,7 @@ public class MainActivity extends Activity {
             boolean theaters = "CINEMA".equals(typeFilter) && currentQuery.isEmpty();
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackground(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE));
+            card.setBackground(Ui.card());
             card.setPadding(dp(16), dp(16), dp(16), dp(16));
             card.addView(tv(theaters ? "Nothing in theaters right now" : "No matches",
                             16, Ui.TEXT, true),
@@ -1140,14 +1140,14 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(Ui.ripple(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        row.setBackground(Ui.cardRipple());
         row.setPadding(dp(10), dp(10), dp(10), dp(10));
         row.setClickable(true);
         row.setFocusable(true);
         row.setOnClickListener(v -> openPlexSearchResult(item));
 
         FrameLayout posterBox = new FrameLayout(this);
-        posterBox.setBackground(Ui.rounded(10, Ui.SURFACE_2, 0, 0));
+        posterBox.setBackground(Ui.rounded(Ui.R_CONTROL, Ui.SURFACE_2, 0, 0));
         posterBox.setClipToOutline(true);
         TextView placeholder = tv(initials(item.title), 16, 0x99FFFFFF, true);
         placeholder.setGravity(Gravity.CENTER);
@@ -1228,7 +1228,7 @@ public class MainActivity extends Activity {
     private LinearLayout buildResultCard(final JustWatchClient.Title title, String usedCountry) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setBackground(Ui.ripple(Ui.rounded(18, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        card.setBackground(Ui.cardRipple());
         card.setPadding(dp(12), dp(12), dp(12), dp(12));
         card.setClickable(true);
         card.setFocusable(true);
@@ -1236,7 +1236,7 @@ public class MainActivity extends Activity {
 
         FrameLayout posterBox = new FrameLayout(this);
         int posterColor = POSTER_COLORS[(title.title.hashCode() & 0x7fffffff) % POSTER_COLORS.length];
-        posterBox.setBackground(Ui.rounded(12, posterColor, 0, 0));
+        posterBox.setBackground(Ui.rounded(Ui.R_CONTROL, posterColor, 0, 0));
         posterBox.setClipToOutline(true);
 
         TextView placeholder = tv(initials(title.title), 23, 0x99FFFFFF, true);
@@ -1320,7 +1320,7 @@ public class MainActivity extends Activity {
             badge.setEllipsize(TextUtils.TruncateAt.END);
             badge.setMaxWidth(dp(160));
             badge.setPadding(dp(7), dp(4), dp(7), dp(4));
-            badge.setBackground(Ui.rounded(7, Ui.withAlpha(color, 0.16f), 0, 0));
+            badge.setBackground(Ui.rounded(Ui.R_SMALL, Ui.withAlpha(color, 0.16f), 0, 0));
             LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(WRAP, WRAP);
             badgeParams.rightMargin = dp(5);
             badges.addView(badge, badgeParams);
@@ -1333,7 +1333,7 @@ public class MainActivity extends Activity {
             none.setSingleLine(true);
             none.setEllipsize(TextUtils.TruncateAt.END);
             none.setPadding(dp(8), dp(4), dp(8), dp(4));
-            none.setBackground(Ui.rounded(7, Ui.SURFACE_2, 0, 0));
+            none.setBackground(Ui.rounded(Ui.R_SMALL, Ui.SURFACE_2, 0, 0));
             badges.addView(none, new LinearLayout.LayoutParams(WRAP, WRAP));
         } else if (totalServices > summary.size()) {
             TextView more = tv("+" + (totalServices - summary.size()), 10, Ui.DIM, true);
@@ -1400,7 +1400,7 @@ public class MainActivity extends Activity {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.rounded(20, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setBackground(Ui.card());
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
 
         TextView eyebrow = tv("HOW IT WORKS", 11, Ui.ACCENT, true);
@@ -1750,7 +1750,7 @@ public class MainActivity extends Activity {
         if (title.offers.isEmpty()) {
             LinearLayout notice = new LinearLayout(this);
             notice.setOrientation(LinearLayout.VERTICAL);
-            notice.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+            notice.setBackground(Ui.card());
             notice.setPadding(dp(16), dp(16), dp(16), dp(16));
             notice.addView(tv("Not streaming or in theaters in " + regionPhrase() + " right now",
                             14.5f, Ui.TEXT, true),
@@ -1767,7 +1767,7 @@ public class MainActivity extends Activity {
         } else if (offers.isEmpty()) {
             LinearLayout notice = new LinearLayout(this);
             notice.setOrientation(LinearLayout.VERTICAL);
-            notice.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+            notice.setBackground(Ui.card());
             notice.setPadding(dp(16), dp(16), dp(16), dp(16));
             notice.addView(tv("Not on your services", 14.5f, Ui.TEXT, true),
                     new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -1904,7 +1904,7 @@ public class MainActivity extends Activity {
     private LinearLayout buildShowtimeFallback(final JustWatchClient.Title title) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setBackground(Ui.card());
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
 
         LinearLayout heading = new LinearLayout(this);
@@ -1961,14 +1961,14 @@ public class MainActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(10), dp(10), dp(10), dp(10));
-        row.setBackground(Ui.ripple(Ui.rounded(15, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        row.setBackground(Ui.cardRipple());
         row.setClickable(true);
         row.setFocusable(true);
         row.setOnClickListener(v -> openOffer(offer));
 
         FrameLayout iconBox = new FrameLayout(this);
         int color = ServiceCatalog.colorFor(offer.tech, offer.service);
-        iconBox.setBackground(Ui.rounded(11, color, 0, 0));
+        iconBox.setBackground(Ui.rounded(Ui.R_CONTROL, color, 0, 0));
         iconBox.setClipToOutline(true);
 
         String monogram = ServiceCatalog.monogramFor(offer.tech, offer.service);
@@ -2018,7 +2018,7 @@ public class MainActivity extends Activity {
     private LinearLayout buildYourTheaters(final List<Favorites.Theater> theaters) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setBackground(Ui.card());
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
         card.addView(tv("Your theaters", 13, Ui.ACCENT, true),
                 new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -2155,7 +2155,7 @@ public class MainActivity extends Activity {
 
         LinearLayout banner = new LinearLayout(this);
         banner.setOrientation(LinearLayout.VERTICAL);
-        banner.setBackground(Ui.rounded(14, Ui.withAlpha(Ui.ACCENT, 0.10f), 1,
+        banner.setBackground(Ui.rounded(Ui.R_CARD, Ui.withAlpha(Ui.ACCENT, 0.10f), 1,
                 Ui.withAlpha(Ui.ACCENT, 0.38f)));
         banner.setPadding(dp(14), dp(12), dp(14), dp(12));
         TextView bannerText = tv("Sign in inside the official app or on its website. "
@@ -2324,7 +2324,7 @@ public class MainActivity extends Activity {
     private LinearLayout buildServiceCard(final ServiceCatalog.Service service, boolean installed) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setBackground(Ui.card());
         card.setPadding(dp(13), dp(12), dp(13), dp(12));
 
         LinearLayout top = new LinearLayout(this);
@@ -2335,7 +2335,7 @@ public class MainActivity extends Activity {
                 service.monogramColor, true);
         tile.setGravity(Gravity.CENTER);
         tile.setLetterSpacing(-0.02f);
-        tile.setBackground(Ui.rounded(12, service.color, 0, 0));
+        tile.setBackground(Ui.rounded(Ui.R_CONTROL, service.color, 0, 0));
         top.addView(tile, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
         LinearLayout names = new LinearLayout(this);

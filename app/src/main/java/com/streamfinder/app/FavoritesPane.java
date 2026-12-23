@@ -493,7 +493,7 @@ final class FavoritesPane {
             rowView.setPadding(0, dp(6), 0, dp(6));
 
             FrameLayout logoBox = new FrameLayout(activity);
-            logoBox.setBackground(Ui.rounded(13, Ui.SURFACE_2, 0, 0));
+            logoBox.setBackground(Ui.rounded(Ui.R_CONTROL, Ui.SURFACE_2, 0, 0));
             if (team.logo != null && !team.logo.isEmpty()) {
                 ImageView logo = new ImageView(activity);
                 logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -652,7 +652,7 @@ final class FavoritesPane {
         theaterNameInput.setSingleLine(true);
         theaterNameInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         theaterNameInput.setImeOptions(EditorInfo.IME_ACTION_NEXT);
-        theaterNameInput.setBackground(Ui.rounded(14, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        theaterNameInput.setBackground(Ui.field());
         theaterNameInput.setPadding(dp(14), 0, dp(10), 0);
         theaterNameInput.setContentDescription("Local theater name");
         add(customCard, theaterNameInput, MATCH, dp(48), 0, 0, 0, 0);
@@ -665,7 +665,7 @@ final class FavoritesPane {
         theaterUrlInput.setSingleLine(true);
         theaterUrlInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         theaterUrlInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        theaterUrlInput.setBackground(Ui.rounded(14, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        theaterUrlInput.setBackground(Ui.field());
         theaterUrlInput.setPadding(dp(14), 0, dp(10), 0);
         theaterUrlInput.setContentDescription("Local theater showtimes link");
         add(customCard, theaterUrlInput, MATCH, dp(48), 0, 8, 0, 0);
@@ -733,7 +733,7 @@ final class FavoritesPane {
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         input.setSelectAllOnFocus(false);
         input.setText(addSearchQuery);
-        input.setBackground(Ui.rounded(15, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        input.setBackground(Ui.field());
         input.setPadding(dp(14), 0, dp(10), 0);
         input.setContentDescription("Search a movie or show to add as a favorite");
         input.setOnEditorActionListener((view, actionId, event) -> {
@@ -795,7 +795,7 @@ final class FavoritesPane {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(Ui.ripple(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        row.setBackground(Ui.cardRipple());
         row.setPadding(dp(10), dp(10), dp(10), dp(10));
         row.setClickable(true);
         row.setFocusable(true);
@@ -833,7 +833,7 @@ final class FavoritesPane {
     private LinearLayout buildFavoriteTitleCard(final Favorites.Title fav) {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setBackground(Ui.ripple(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE), 0x22FFFFFF));
+        card.setBackground(Ui.cardRipple());
         card.setPadding(dp(11), dp(11), dp(11), dp(11));
         card.setClickable(true);
         card.setFocusable(true);
@@ -914,7 +914,7 @@ final class FavoritesPane {
             badge.setEllipsize(TextUtils.TruncateAt.END);
             badge.setMaxWidth(dp(108));
             badge.setPadding(dp(8), dp(4), dp(8), dp(4));
-            badge.setBackground(Ui.rounded(7, Ui.withAlpha(color, 0.16f), 0, 0));
+            badge.setBackground(Ui.rounded(Ui.R_SMALL, Ui.withAlpha(color, 0.16f), 0, 0));
             LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(WRAP, WRAP);
             badgeParams.rightMargin = dp(5);
             badges.addView(badge, badgeParams);
@@ -954,7 +954,7 @@ final class FavoritesPane {
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         input.setSelectAllOnFocus(false);
         input.setText(pickerFilter);
-        input.setBackground(Ui.rounded(15, Ui.SURFACE_2, 1, Ui.OUTLINE));
+        input.setBackground(Ui.field());
         input.setPadding(dp(14), 0, dp(10), 0);
         input.setContentDescription("Find a team by name");
         input.setOnEditorActionListener((view, actionId, event) -> {
@@ -1055,11 +1055,11 @@ final class FavoritesPane {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setBackground(Ui.rounded(15, Ui.SURFACE, 1, Ui.OUTLINE));
+        row.setBackground(Ui.card());
         row.setPadding(dp(10), dp(8), dp(10), dp(8));
 
         FrameLayout logoBox = new FrameLayout(activity);
-        logoBox.setBackground(Ui.rounded(12, Ui.SURFACE_2, 0, 0));
+        logoBox.setBackground(Ui.rounded(Ui.R_CONTROL, Ui.SURFACE_2, 0, 0));
         if (team.logo != null && !team.logo.isEmpty()) {
             ImageView logo = new ImageView(activity);
             logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -1170,7 +1170,7 @@ final class FavoritesPane {
                 0xFF23395B, 0xFF3A2E5C, 0xFF1F4A4A, 0xFF5A2E3D, 0xFF2F4858, 0xFF4B3F2A
         };
         int color = colors[(title == null ? 0 : (title.hashCode() & 0x7fffffff)) % colors.length];
-        box.setBackground(Ui.rounded(11, color, 0, 0));
+        box.setBackground(Ui.rounded(Ui.R_CONTROL, color, 0, 0));
         box.setClipToOutline(true);
 
         TextView placeholder = tv(initials(title), 17, 0x99FFFFFF, true);
@@ -1238,7 +1238,7 @@ final class FavoritesPane {
     private LinearLayout cardBox() {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setBackground(Ui.card());
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
         return card;
     }

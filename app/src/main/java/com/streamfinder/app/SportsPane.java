@@ -747,7 +747,7 @@ final class SportsPane {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setBackground(Ui.card());
         card.setPadding(dp(10), dp(10), dp(10), dp(10));
         return card;
     }
@@ -1346,7 +1346,7 @@ final class SportsPane {
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         FrameLayout logoBox = new FrameLayout(activity);
-        logoBox.setBackground(Ui.rounded(13, Ui.SURFACE_2, 0, 0));
+        logoBox.setBackground(Ui.rounded(Ui.R_CONTROL, Ui.SURFACE_2, 0, 0));
         String logoUrl = home ? event.homeLogo : event.awayLogo;
         if (logoUrl != null && !logoUrl.isEmpty()) {
             ImageView logo = new ImageView(activity);
@@ -1457,7 +1457,7 @@ final class SportsPane {
     private LinearLayout cardBox() {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.rounded(16, Ui.SURFACE, 1, Ui.OUTLINE));
+        card.setBackground(Ui.card());
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
         return card;
     }

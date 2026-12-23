@@ -37,6 +37,13 @@ public final class Ui {
     /** Classic raised button with a dark blue face. */
     public static final int BTN_SECONDARY = 1;
 
+    /** Corner radius for cards, panels, list rows, and notices. */
+    public static final float R_CARD = 16f;
+    /** Corner radius for buttons, chips, inputs, and small tiles. */
+    public static final float R_CONTROL = 12f;
+    /** Corner radius for small tags and badges. */
+    public static final float R_SMALL = 8f;
+
     public static int dp(float value) {
         return Math.round(value * Resources.getSystem().getDisplayMetrics().density);
     }
@@ -56,11 +63,26 @@ public final class Ui {
         return new RippleDrawable(ColorStateList.valueOf(rippleColor), content, null);
     }
 
+    /** Standard card, panel, list row, or notice: a rounded box with a thin outline. */
+    public static GradientDrawable card() {
+        return rounded(R_CARD, SURFACE, 1, OUTLINE);
+    }
+
+    /** Card background that shows a press ripple. */
+    public static Drawable cardRipple() {
+        return ripple(card(), 0x22FFFFFF);
+    }
+
+    /** Text field or search box: a darker well with a thin outline, so it does not look like a card. */
+    public static GradientDrawable field() {
+        return rounded(R_CONTROL, BG, 1, OUTLINE);
+    }
+
     private static GradientDrawable classicFace(int top, int bottom, int border) {
         GradientDrawable drawable = new GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
         drawable.setShape(GradientDrawable.RECTANGLE);
-        drawable.setCornerRadius(dp(4));
+        drawable.setCornerRadius(dp(R_CONTROL));
         drawable.setStroke(Math.max(2, dp(1.5f)), border);
         return drawable;
     }

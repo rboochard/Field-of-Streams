@@ -2,6 +2,17 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.24.0 — 2026-12-23
+
+### Changed
+- The app now uses one set of corner shapes: **16** for cards, list rows, and menus, **12** for buttons, chips, search boxes, and small tiles, and **8** for small tags. Before, buttons had square corners while cards had round corners.
+- **Search boxes and text fields** have a darker, recessed fill and a thin outline, so they no longer look like the result cards below them. This applies to the Search tab, the Favorites team picker, the Favorites theater form, and the Plex server form.
+- The **Sports** League and Team menu panel uses the same card shape as other cards.
+
+### Note
+- Version 1.24.0 (versionCode 31). APK output is `dist/FieldOfStreams-1.24.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.24.0.
+
 ## 1.23.0 — 2026-12-23
 
 ### Changed

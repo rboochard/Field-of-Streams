@@ -42,7 +42,7 @@ final class SportsMenu {
     static LinearLayout panel(Activity activity) {
         LinearLayout panel = new LinearLayout(activity);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackground(Ui.rounded(10, Ui.SURFACE, 1, Ui.OUTLINE));
+        panel.setBackground(Ui.card());
         panel.setPadding(Ui.dp(10), Ui.dp(10), Ui.dp(10), Ui.dp(10));
         return panel;
     }
