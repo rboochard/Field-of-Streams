@@ -2,6 +2,35 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.29.0 — 2026-12-23
+
+### Changed
+- **Services**: the service list is now a grid of small tiles at the top of the Services tab, 4 to a row. Each tile has the service icon and name, and shows **Installed**, **In plan**, or **Not installed**. Tiles in your plan have an amber edge.
+- Tap a tile to open a card with the service description and the **Open app** (or **Install**), **Website**, and **Add to my plan** (or **✓ In my plan**) buttons.
+- The sign-in note and the **Plex** setup moved below the service grid.
+
+### Note
+- Version 1.29.0 (versionCode 37). APK output is `dist/FieldOfStreams-1.29.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.29.0.
+
+## 1.28.0 — 2026-12-23
+
+### Changed
+- **Four tabs**: the bottom bar now has **Search**, **Sports**, **Favorites**, and **Services**. The Plex tab is gone.
+- **Plex setup** (sign in with Plex, choose a server, server URL and token, change server, sign out) is now on the **Services** tab, in a **Plex** section above the service list. With a server connected, the card has an **Open Plex** button.
+- **Plex in Search**: the Search filter row has a **Plex** chip that opens your Plex library screen (poster grid, library chips, Plex search). That screen has a **Back** button. Plex search matches still show under **On your Plex** in normal results.
+- **Watch list is in Search**: the **Watch list** chip in Search shows your Watch list. It holds streaming titles and Plex items. Streaming titles have buttons for the services where you can watch them; a button opens that service app or site. Plex items have **On your Plex** and an **Open** button. Every row has **Remove**, and the Watch list has its own search field to add titles.
+- **Favorites** no longer holds the Watch list. Its chip is **Movies & shows** again, and it lists the movies and shows you mark as favorites.
+- Title detail screens now have two buttons: **Add to Watch list** and **Add to favorites**.
+
+### Added
+- **Suggested for you** in Favorites > Movies & shows. It lists titles that JustWatch marks as similar to your favorite movies and shows, with a "Because you like ..." line, where to watch each one, and an **Add to Watch list** button. Suggestions come from JustWatch similar titles.
+
+### Note
+- Existing saved titles stay on the Watch list, which is now in Search. Favorites start empty.
+- Version 1.28.0 (versionCode 36). APK output is `dist/FieldOfStreams-1.28.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.28.0.
+
 ## 1.27.0 — 2026-12-23
 
 ### Added

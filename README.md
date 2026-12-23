@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.27.0.apk](dist/FieldOfStreams-1.27.0.apk).
+1. Download [FieldOfStreams-1.28.0.apk](dist/FieldOfStreams-1.28.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -27,12 +27,16 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Pick favorite theaters in Favorites under **Theaters**. On a movie detail screen, favorite theaters show first in the **In theaters** section with a **Favorite theater** label.
 - Local theaters with a showtimes link, such as Big Rapids Theater, show in a **Your theaters** card on movie detail screens with a **Showtimes** button that opens the theater's own showtimes page.
 - The **In theaters** chip shows movies with showtimes in your region, or searches only in-theater movies when you type a title. If JustWatch sends an empty list on a brief error, the app tries the search one more time.
-- When your Plex server is connected, Search also shows matches from your Plex library in an "On your Plex" section. Tap a Plex result to open it in the Plex tab.
+- Filter chips: **All**, **Movies**, **TV shows**, **In theaters**, **Watch list**, and **Plex**.
+- **Watch list** shows the movies and shows you want to watch. Streaming titles show buttons for the services where you can watch them; tap a button to open that service app or website. Plex items show **On your Plex** with an **Open** button. Every row has a **Remove** button. Use the search field inside the Watch list to add a title.
+- **Plex** opens your Plex library screen: a poster grid, library chips, and Plex search. The screen has a **Back** button to return to the tab you came from.
+- When your Plex server is connected, Search also shows matches from your Plex library in an "On your Plex" section. Tap a Plex result to open it in Plex.
 - Mark your services on the Services tab. Search and title details then show offers from those services only. With none marked, all services show.
 - Switch the availability region (for example, US or GB) in the **About** dialog. Tap the **i** button in the top bar of any tab.
-- Every tab has the same top bar: the tab name, a **Refresh** button, and the **i** (About) button.
+- The bottom bar has four tabs: **Search**, **Sports**, **Favorites**, and **Services**. Every tab has the same top bar: the tab name, a **Refresh** button, and the **i** (About) button.
 - Open official service apps and websites from the Services tab.
-- Sort the service list: pick **A to Z** or **Z to A**, then switch **Installed first** or **My plan first** on to move those services to the top. You can pick only one of the two. The sort stays on the phone.
+- The service list is a grid of small tiles at the top of the Services tab, 4 to a row. Each tile shows the service icon and name, and **Installed**, **In plan**, or **Not installed**. Tiles in your plan have an amber edge. Tap a tile for its description and the **Open app** (or **Install**), **Website**, and **Add to my plan** (or **✓ In my plan**) buttons.
+- Sort the service grid: pick **A to Z** or **Z to A**, then switch **Installed first** or **My plan first** on to move those services to the top. You can pick only one of the two. The sort stays on the phone.
 - Lists 23 services: Netflix, Disney+, ESPN, Peacock, Apple TV, Hulu, HBO Max, Prime Video, Paramount+, Plex, FOX One, TNT, YouTube, YouTube TV, Tubi, Pluto TV, Crunchyroll, Fubo, Starz, Fandango at Home, Discovery+, beIN Sports, and Sky Sports.
 
 ### Sports
@@ -49,22 +53,24 @@ The APK is signed for local sideloading. It is not on Google Play.
 
 ### Favorites
 
-- Filter chips at the top: **Teams** (default), **Watch list**, and **Theaters**.
+- Filter chips at the top: **Teams** (default), **Movies & shows**, and **Theaters**.
 - The **Theaters** view lists the theater chains and ticket sites from JustWatch listings (for example AMC Theatres, Cinemark, Regal Cinemas, and Atom Tickets), plus **Big Rapids Theater** with a link to its own showtimes page. Add or remove favorites; they stay on the phone.
 - **Add your own theater** takes a theater name and a showtimes link, so a small local theater can be a favorite too. Its **Showtimes** button then shows on movie detail screens.
 - The Teams view lists your favorite teams and has an **Add teams** button that opens the team picker. Their upcoming games show on the Sports tab in the Team menu under **My teams**.
 - The team picker has a name search and the same League menu as Sports, with all leagues, including soccer.
-- The **Watch list** holds the movies and shows you want to watch, from streaming services and from your Plex server. Streaming titles show where they can be watched in your region, with service badges. Plex items show **On your Plex**. Tap a streaming title to see all offers. Tap a Plex item to open it in the Plex tab. Every row has a **Remove** button.
-- Add streaming titles from the Watch list search, or tap **Add to Watch list** on any title detail screen. Add Plex items with **Add to Watch list** on a Plex item screen. The Watch list stays on the phone.
+- The **Movies & shows** view lists the movies and shows you like as favorites. Add one with the search field there, or tap **Add to favorites** on any title detail screen. Every row has a **Remove** button.
+- Under your favorites, **Suggested for you** lists titles that JustWatch marks as similar to your favorites, with the reason (for example "Because you like Dune") and where to watch each one. Tap a suggestion for details, or tap **Add to Watch list** to save it to your Watch list in Search. Suggestions skip titles that are already favorites.
+- Your favorites stay on the phone. They help you find new things to watch.
 
 ### Plex
 
+- Plex sign-in and server setup are on the **Services** tab, in the **Plex** section below the service grid. Open your Plex library from the **Plex** chip in Search, or with **Open Plex** on the Services tab.
 - Sign in with Plex on plex.tv using a PIN. Field of Streams never sees your Plex password.
 - Finds your Plex Media Server, preferring a local connection first, then remote, then relay.
 - Local-only servers: the app keeps your saved server. When it is not reachable, it says the server may be local only and asks you to connect to your home Wi-Fi. With Plex sign-in, it also looks up the server again and tries remote and relay connections when you are away. Manual URL and token setup stays on that address and works at home only.
 - Lists your Movies and TV Shows, with a poster grid and search across your server.
 - Opens TV shows to show their episodes.
-- **Add to Watch list** on a Plex movie, show, or episode screen adds it to the Watch list in Favorites. Tap the same button again to remove it.
+- **Add to Watch list** on a Plex movie, show, or episode screen adds it to the Watch list in Search. Tap the same button again to remove it.
 - Plays direct-play video in a full-screen player inside the app, with play, pause, replay, and seek controls.
 - Saves the playback position for each video on the phone. When you open a video again, the player asks **Resume from 12:34?** or **Start over**. The saved position is cleared when the video finishes or is near its start or end.
 - Shows a **Next episode** button when an episode ends and another episode follows in the show. The next episode plays in the same player.
@@ -84,7 +90,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.27.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.28.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

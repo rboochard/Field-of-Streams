@@ -33,8 +33,8 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 
 /**
- * Favorites tab: the Watch list (movies and shows), teams, and theaters. Shows
- * where Watch list titles can be watched and lists Plex items added to it.
+ * Favorites tab: teams, favorite movies and shows, and theaters. Favorite
+ * movies and shows suggest other titles to watch. The Watch list is in Search.
  * Upcoming games for the picked teams are on the Sports tab under My teams.
  */
 final class FavoritesPane {
@@ -48,11 +48,8 @@ final class FavoritesPane {
     interface Listener {
         void openTitle(JustWatchClient.Title title);
 
-        /** Opens a Plex item from the Watch list in the Plex tab. */
-        void openPlex(Favorites.Title fav);
-
-        /** Loads a Plex poster with the Plex token, into the given image view. */
-        void loadPlexImage(Favorites.Title fav, ImageView target);
+        /** The Watch list changed here (a suggestion was added to it). */
+        void watchChanged();
     }
 
     private final Activity activity;
@@ -74,18 +71,23 @@ final class FavoritesPane {
     private String regionPhrase;
 
     private final List<Favorites.Team> favTeams = new ArrayList<>();
-    private final List<Favorites.Title> favTitles = new ArrayList<>();
+    private final List<Favorites.Title> favoriteTitles = new ArrayList<>();
     private final List<Favorites.Theater> favTheaters = new ArrayList<>();
-    private final Map<String, JustWatchClient.Title> availability = new HashMap<>();
-    private final Set<String> availLoading = new HashSet<>();
-    private final Set<String> availError = new HashSet<>();
-    private final Set<String> availMissing = new HashSet<>();
+
+    private static final class Suggestion {
+        JustWatchClient.Title title;
+        String because;
+    }
+
+    private final List<Suggestion> suggestions = new ArrayList<>();
+    private boolean suggestionsLoading = false;
+    private String suggestionsError = "";
+    private int suggestSeq = 0;
 
     private boolean loaded = false;
     private boolean favoritesDirty = false;
     private boolean regionDirty = false;
     private int favView = VIEW_TEAMS;
-    private int availSeq = 0;
 
     private String addSearchQuery = "";
     private List<JustWatchClient.Title> addResults = null;
@@ -174,11 +176,11 @@ final class FavoritesPane {
             favoritesDirty = false;
             loaded = true;
             regionDirty = false;
-            loadAvailability();
+            loadSuggestions();
             render();
         } else if (regionDirty) {
             regionDirty = false;
-            loadAvailability();
+            loadSuggestions();
             render(true);
         } else {
             render(true);
@@ -212,7 +214,7 @@ final class FavoritesPane {
     }
 
     void shutdown() {
-        availSeq++;
+        suggestSeq++;
         addSeq++;
     }
 
@@ -225,7 +227,7 @@ final class FavoritesPane {
             render(true);
             return;
         }
-        loadAvailability();
+        loadSuggestions();
         render(true);
     }
 
@@ -236,101 +238,103 @@ final class FavoritesPane {
     private void reloadFavorites() {
         favTeams.clear();
         favTeams.addAll(Favorites.loadTeams(prefs));
-        favTitles.clear();
-        favTitles.addAll(Favorites.loadTitles(prefs));
+        favoriteTitles.clear();
+        favoriteTitles.addAll(Favorites.loadFavoriteTitles(prefs));
         favTheaters.clear();
         favTheaters.addAll(Favorites.loadTheaters(prefs));
     }
 
-    private void loadAvailability() {
-        availSeq++;
-        final int mySeq = availSeq;
-        availability.clear();
-        availLoading.clear();
-        availError.clear();
-        availMissing.clear();
-        final String usedCountry = country;
-        final String usedLanguage = language;
-        // Plex items are on the user's own server. Only JustWatch titles need offers.
-        final List<Favorites.Title> titles = new ArrayList<>();
-        for (Favorites.Title fav : favTitles) {
+    /** Finds titles like the user's favorite movies and shows, with JustWatch similar titles. */
+    private void loadSuggestions() {
+        suggestSeq++;
+        final int mySeq = suggestSeq;
+        suggestions.clear();
+        suggestionsError = "";
+        suggestionsLoading = false;
+        final List<Favorites.Title> seeds = new ArrayList<>();
+        for (Favorites.Title fav : favoriteTitles) {
             if (!fav.isPlex()) {
-                titles.add(fav);
+                seeds.add(fav);
             }
         }
-        if (titles.isEmpty()) {
+        if (seeds.isEmpty()) {
             return;
         }
-        for (Favorites.Title fav : titles) {
-            availLoading.add(fav.key());
-        }
-        if (!pickerOpen && favView == VIEW_TITLES) {
-            render(true);
-        }
-        for (final Favorites.Title fav : titles) {
-            final String key = fav.key();
+        suggestionsLoading = true;
+        render(true);
+        final String usedCountry = country;
+        final String usedLanguage = language;
+        final int total = Math.min(3, seeds.size());
+        final int[] pending = {total};
+        final int[] failures = {0};
+        for (int i = 0; i < total; i++) {
+            final Favorites.Title seed = seeds.get(i);
             try {
                 pool.execute(() -> {
-                    JustWatchClient.Title match = null;
+                    List<JustWatchClient.Title> found = null;
                     boolean failed = false;
                     try {
-                        List<JustWatchClient.Title> results =
-                                JustWatchClient.search(fav.title, usedCountry, usedLanguage, "");
-                        match = bestMatch(results, fav);
+                        found = JustWatchClient.similar(seed.title, seed.type, usedCountry,
+                                usedLanguage, 6);
                     } catch (Exception e) {
                         failed = true;
                     }
-                    final JustWatchClient.Title found = match;
+                    final List<JustWatchClient.Title> result = found;
                     final boolean error = failed;
                     main.post(() -> {
-                        if (mySeq != availSeq) {
+                        if (mySeq != suggestSeq) {
                             return;
                         }
-                        availLoading.remove(key);
+                        pending[0]--;
                         if (error) {
-                            availError.add(key);
-                        } else if (found != null) {
-                            availability.put(key, found);
-                        } else {
-                            availMissing.add(key);
+                            failures[0]++;
+                        } else if (result != null) {
+                            for (JustWatchClient.Title title : result) {
+                                addSuggestion(title, seed.title);
+                            }
                         }
-                        if (!pickerOpen && favView == VIEW_TITLES) {
+                        if (pending[0] <= 0) {
+                            suggestionsLoading = false;
+                            if (suggestions.isEmpty() && failures[0] >= total) {
+                                suggestionsError = "Couldn't load suggestions. Check your internet connection and try again.";
+                            }
                             render(true);
                         }
                     });
                 });
             } catch (Exception e) {
-                availLoading.remove(key);
-                availError.add(key);
+                pending[0]--;
+                failures[0]++;
             }
         }
     }
 
-    private static JustWatchClient.Title bestMatch(List<JustWatchClient.Title> results,
-                                                   Favorites.Title fav) {
-        if (results == null) {
-            return null;
+    private void addSuggestion(JustWatchClient.Title title, String because) {
+        if (title == null || suggestions.size() >= 8) {
+            return;
         }
-        String wanted = normalize(fav.title);
-        JustWatchClient.Title loose = null;
-        for (JustWatchClient.Title item : results) {
-            if (item.id != null && !item.id.isEmpty() && item.id.equals(fav.id)) {
-                return item;
-            }
-            if (normalize(item.title).equals(wanted)) {
-                if (item.year == 0 || fav.year == 0 || item.year == fav.year) {
-                    return item;
-                }
-                if (loose == null) {
-                    loose = item;
-                }
+        String key = suggestionKey(title);
+        for (Favorites.Title fav : favoriteTitles) {
+            if (fav.key().equals(key)) {
+                return;
             }
         }
-        return loose;
+        for (Suggestion saved : suggestions) {
+            if (suggestionKey(saved.title).equals(key)) {
+                return;
+            }
+        }
+        Suggestion suggestion = new Suggestion();
+        suggestion.title = title;
+        suggestion.because = because;
+        suggestions.add(suggestion);
     }
 
-    private static String normalize(String value) {
-        return value == null ? "" : value.toLowerCase(Locale.US).replaceAll("[^a-z0-9]", "");
+    private static String suggestionKey(JustWatchClient.Title title) {
+        if (title.id != null && !title.id.isEmpty()) {
+            return title.id;
+        }
+        return (title.title + "|" + title.year).toLowerCase(Locale.US);
     }
 
     private void loadAllTeams() {
@@ -416,17 +420,6 @@ final class FavoritesPane {
             addError = "Couldn't search titles. Try again.";
             render(true);
         }
-    }
-
-    private void pruneAvailability() {
-        Set<String> keys = new HashSet<>();
-        for (Favorites.Title fav : favTitles) {
-            keys.add(fav.key());
-        }
-        availability.keySet().retainAll(keys);
-        availLoading.retainAll(keys);
-        availError.retainAll(keys);
-        availMissing.retainAll(keys);
     }
 
     // ---------------------------------------------------------------------
@@ -524,7 +517,7 @@ final class FavoritesPane {
         row.setPadding(0, dp(6), 0, dp(4));
         addSelectableChip(scroller, row, "Teams", favView == VIEW_TEAMS,
                 () -> setFavView(VIEW_TEAMS));
-        addSelectableChip(scroller, row, "Watch list", favView == VIEW_TITLES,
+        addSelectableChip(scroller, row, "Movies & shows", favView == VIEW_TITLES,
                 () -> setFavView(VIEW_TITLES));
         addSelectableChip(scroller, row, "Theaters", favView == VIEW_THEATERS,
                 () -> setFavView(VIEW_THEATERS));
@@ -795,7 +788,7 @@ final class FavoritesPane {
     }
 
     private void renderTitlesView(LinearLayout parent) {
-        TextView intro = tv("Your Watch list: movies and shows you want to watch. Add streaming titles here or on any detail screen, and add Plex items from the Plex tab. Streaming titles show where they play in your region.",
+        TextView intro = tv("Movies and shows you like. They help suggest what to watch next. Add a favorite from a title page, or search below. Your Watch list is now in Search.",
                 13.5f, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
         add(parent, intro, MATCH, WRAP, 0, 12, 0, 0);
@@ -805,7 +798,7 @@ final class FavoritesPane {
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
 
         final EditText input = new EditText(activity);
-        input.setHint("Add a movie or show");
+        input.setHint("Add a favorite movie or show");
         input.setHintTextColor(Ui.DIM);
         input.setTextColor(Ui.TEXT);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -816,7 +809,7 @@ final class FavoritesPane {
         input.setText(addSearchQuery);
         input.setBackground(Ui.field());
         input.setPadding(dp(14), 0, dp(10), 0);
-        input.setContentDescription("Search a movie or show to add to your Watch list");
+        input.setContentDescription("Search a movie or show to add to your favorites");
         input.setOnEditorActionListener((view, actionId, event) -> {
             boolean enter = event != null
                     && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
@@ -861,15 +854,135 @@ final class FavoritesPane {
             }
         }
 
-        if (favTitles.isEmpty()) {
-            add(parent, tv("Your Watch list is empty. Search above to add a movie or show, or tap Add to Watch list on a title or a Plex item.",
+        if (favoriteTitles.isEmpty()) {
+            add(parent, tv("No favorite movies or shows yet. Search above to add one, or tap Add to favorites on any title page.",
                     12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 12, 0, 0);
         } else {
-            add(parent, heading("YOUR WATCH LIST"), MATCH, WRAP, 0, 16, 0, 0);
-            for (final Favorites.Title fav : favTitles) {
+            add(parent, heading("YOUR FAVORITE MOVIES & SHOWS"), MATCH, WRAP, 0, 16, 0, 0);
+            for (final Favorites.Title fav : favoriteTitles) {
                 add(parent, buildFavoriteTitleCard(fav), MATCH, WRAP, 0, 9, 0, 0);
             }
         }
+
+        renderSuggestions(parent);
+    }
+
+    /** Lists titles like the user's favorites, with a button to add each to the Watch list. */
+    private void renderSuggestions(LinearLayout parent) {
+        add(parent, heading("SUGGESTED FOR YOU"), MATCH, WRAP, 0, 20, 0, 0);
+        if (favoriteTitles.isEmpty()) {
+            TextView hint = tv("Add a favorite movie or show above. Then this section suggests other titles you might want to watch.",
+                    12.5f, Ui.MUTED, false);
+            hint.setLineSpacing(0, 1.15f);
+            add(parent, hint, MATCH, WRAP, 0, 8, 0, 0);
+            return;
+        }
+        if (suggestionsLoading && suggestions.isEmpty()) {
+            add(parent, tv("Finding titles you might like\u2026", 12.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 8, 0, 0);
+            return;
+        }
+        if (!suggestionsError.isEmpty() && suggestions.isEmpty()) {
+            add(parent, messageCard("Couldn't load suggestions", suggestionsError, "Try again",
+                    () -> loadSuggestions()), MATCH, WRAP, 0, 8, 0, 0);
+            return;
+        }
+        if (suggestions.isEmpty()) {
+            add(parent, tv("No suggestions right now. Tap Refresh to try again, or add more favorites.",
+                    12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 8, 0, 0);
+            return;
+        }
+        TextView note = tv("Based on your favorite movies and shows. Tap a suggestion for details and where to watch it.",
+                12, Ui.MUTED, false);
+        note.setLineSpacing(0, 1.15f);
+        add(parent, note, MATCH, WRAP, 0, 6, 0, 0);
+        for (final Suggestion suggestion : suggestions) {
+            add(parent, buildSuggestionCard(suggestion), MATCH, WRAP, 0, 9, 0, 0);
+        }
+        if (suggestionsLoading) {
+            add(parent, tv("Finding more titles\u2026", 11.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 8, 0, 0);
+        }
+    }
+
+    private LinearLayout buildSuggestionCard(final Suggestion suggestion) {
+        final JustWatchClient.Title title = suggestion.title;
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setBackground(Ui.cardRipple());
+        card.setPadding(dp(11), dp(11), dp(11), dp(11));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> {
+            if (listener != null) {
+                listener.openTitle(title);
+            }
+        });
+
+        card.addView(posterBox(title.posterUrl, title.title, dp(58), dp(86)),
+                new LinearLayout.LayoutParams(dp(58), dp(86)));
+
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        columnParams.leftMargin = dp(12);
+        card.addView(column, columnParams);
+
+        if (suggestion.because != null && !suggestion.because.isEmpty()) {
+            TextView reason = tv("Because you like " + suggestion.because, 11, Ui.DIM, true);
+            reason.setSingleLine(true);
+            reason.setEllipsize(TextUtils.TruncateAt.END);
+            column.addView(reason, new LinearLayout.LayoutParams(MATCH, WRAP));
+        }
+
+        TextView name = tv(title.title, 15, Ui.TEXT, true);
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        add(column, name, MATCH, WRAP, 0, 3, 0, 0);
+
+        add(column, tv(metaText(title), 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
+
+        String where = suggestionWhere(title);
+        if (!where.isEmpty()) {
+            add(column, tv(where, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 5, 0, 0);
+        }
+
+        final boolean onList = Favorites.isOnWatchList(prefs, title);
+        TextView watch = Ui.button(activity, onList ? "\u2605 In Watch list" : "\u2606 Add to Watch list",
+                10.5f, onList ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        watch.setContentDescription(onList
+                ? "Remove " + title.title + " from your Watch list"
+                : "Add " + title.title + " to your Watch list");
+        watch.setOnClickListener(v -> {
+            Favorites.toggleWatchTitle(prefs, title);
+            if (listener != null) {
+                listener.watchChanged();
+            }
+            render(true);
+        });
+        add(column, watch, WRAP, dp(34), 0, 8, 0, 0);
+        return card;
+    }
+
+    /** Short line that tells where a suggested title can be watched in the region. */
+    private static String suggestionWhere(JustWatchClient.Title title) {
+        Set<String> seen = new LinkedHashSet<>();
+        StringBuilder line = new StringBuilder();
+        for (JustWatchClient.Offer offer : title.offers) {
+            String label = offer.isInTheaters() ? "In theaters"
+                    : (offer.isPaid() ? "$ " : "") + ServiceCatalog.shortName(offer.service);
+            if (!seen.add(label)) {
+                continue;
+            }
+            if (line.length() > 0) {
+                line.append(", ");
+            }
+            line.append(label);
+            if (seen.size() >= 3) {
+                break;
+            }
+        }
+        return line.length() == 0 ? "" : "Where to watch: " + line;
     }
 
     private LinearLayout buildAddRow(final JustWatchClient.Title title) {
@@ -901,9 +1014,12 @@ final class FavoritesPane {
         column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
         add(column, tv(metaText(title), 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
 
-        final boolean favorite = Favorites.isTitleFavorite(prefs, title);
+        final boolean favorite = Favorites.isFavoriteTitle(prefs, title);
         TextView toggle = Ui.button(activity, favorite ? "\u2713 Added" : "Add", 11,
                 favorite ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        toggle.setContentDescription(favorite
+                ? "Remove " + title.title + " from your favorites"
+                : "Add " + title.title + " to your favorites");
         toggle.setOnClickListener(v -> toggleFavoriteTitle(title));
         LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(WRAP, dp(36));
         toggleParams.leftMargin = dp(8);
@@ -918,30 +1034,10 @@ final class FavoritesPane {
         card.setPadding(dp(11), dp(11), dp(11), dp(11));
         card.setClickable(true);
         card.setFocusable(true);
-        card.setOnClickListener(v -> {
-            if (fav.isPlex()) {
-                if (listener != null) {
-                    listener.openPlex(fav);
-                }
-            } else {
-                openFavorite(fav);
-            }
-        });
+        card.setOnClickListener(v -> openFavorite(fav));
 
-        if (fav.isPlex()) {
-            FrameLayout box = posterBox("", fav.title, dp(58), dp(86));
-            card.addView(box, new LinearLayout.LayoutParams(dp(58), dp(86)));
-            if (listener != null && !fav.thumb.isEmpty()) {
-                ImageView poster = new ImageView(activity);
-                poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                poster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                box.addView(poster, new FrameLayout.LayoutParams(MATCH, MATCH));
-                listener.loadPlexImage(fav, poster);
-            }
-        } else {
-            card.addView(posterBox(fav.posterUrl, fav.title, dp(58), dp(86)),
-                    new LinearLayout.LayoutParams(dp(58), dp(86)));
-        }
+        card.addView(posterBox(fav.posterUrl, fav.title, dp(58), dp(86)),
+                new LinearLayout.LayoutParams(dp(58), dp(86)));
 
         LinearLayout column = new LinearLayout(activity);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -954,85 +1050,15 @@ final class FavoritesPane {
         name.setEllipsize(TextUtils.TruncateAt.END);
         column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        String kind = fav.isEpisode() ? "Episode" : (fav.isShow() ? "TV show" : "Movie");
+        String kind = fav.isShow() ? "TV show" : "Movie";
         String meta = (fav.year > 0 ? fav.year + " \u00B7 " : "") + kind;
         add(column, tv(meta, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
 
-        if (fav.isPlex()) {
-            add(column, tv("On your Plex", 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 6, 0, 0);
-        } else {
-            addAvailability(column, fav);
-        }
-
         TextView remove = Ui.button(activity, "Remove", 10, Ui.BTN_SECONDARY);
-        remove.setContentDescription("Remove " + fav.title + " from your Watch list");
+        remove.setContentDescription("Remove " + fav.title + " from your favorites");
         remove.setOnClickListener(v -> removeFavoriteTitle(fav));
-        add(column, remove, WRAP, dp(34), 0, 6, 0, 0);
+        add(column, remove, WRAP, dp(34), 0, 8, 0, 0);
         return card;
-    }
-
-    private void addAvailability(LinearLayout column, Favorites.Title fav) {
-        if (fav.isPlex()) {
-            return;
-        }
-        String key = fav.key();
-        if (availLoading.contains(key) || (!availability.containsKey(key)
-                && !availError.contains(key) && !availMissing.contains(key))) {
-            add(column, tv("Checking where to watch\u2026", 11.5f, Ui.MUTED, false),
-                    MATCH, WRAP, 0, 6, 0, 0);
-            return;
-        }
-        if (availError.contains(key)) {
-            add(column, tv("Couldn't check where to watch.", 11.5f, Ui.MUTED, false),
-                    MATCH, WRAP, 0, 6, 0, 0);
-            return;
-        }
-        if (availMissing.contains(key)) {
-            add(column, tv("Not found in " + regionPhrase + ".", 11.5f, Ui.MUTED, false),
-                    MATCH, WRAP, 0, 6, 0, 0);
-            return;
-        }
-        JustWatchClient.Title match = availability.get(key);
-        if (match == null) {
-            add(column, tv("Checking where to watch\u2026", 11.5f, Ui.MUTED, false),
-                    MATCH, WRAP, 0, 6, 0, 0);
-            return;
-        }
-        if (match.offers.isEmpty()) {
-            add(column, tv("Not streaming or in theaters in " + regionPhrase + " right now.",
-                            11.5f, Ui.MUTED, false),
-                    MATCH, WRAP, 0, 6, 0, 0);
-            return;
-        }
-        Set<String> unique = new LinkedHashSet<>();
-        List<JustWatchClient.Offer> summary = new ArrayList<>();
-        for (JustWatchClient.Offer offer : match.offers) {
-            if (unique.add(offer.service)) {
-                summary.add(offer);
-            }
-        }
-        LinearLayout badges = new LinearLayout(activity);
-        badges.setOrientation(LinearLayout.HORIZONTAL);
-        badges.setGravity(Gravity.CENTER_VERTICAL);
-        int shown = Math.min(3, summary.size());
-        for (int i = 0; i < shown; i++) {
-            JustWatchClient.Offer offer = summary.get(i);
-            int color = categoryColor(offer.rank);
-            TextView badge = tv(offer.badgeLabel(), 10, color, true);
-            badge.setSingleLine(true);
-            badge.setEllipsize(TextUtils.TruncateAt.END);
-            badge.setMaxWidth(dp(108));
-            badge.setPadding(dp(8), dp(4), dp(8), dp(4));
-            badge.setBackground(Ui.rounded(Ui.R_SMALL, Ui.withAlpha(color, 0.16f), 0, 0));
-            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(WRAP, WRAP);
-            badgeParams.rightMargin = dp(5);
-            badges.addView(badge, badgeParams);
-        }
-        if (summary.size() > shown) {
-            badges.addView(tv("+" + (summary.size() - shown), 10, Ui.DIM, true),
-                    new LinearLayout.LayoutParams(WRAP, WRAP));
-        }
-        add(column, badges, MATCH, WRAP, 0, 7, 0, 0);
     }
 
     private void renderPicker(LinearLayout parent) {
@@ -1232,20 +1258,16 @@ final class FavoritesPane {
     }
 
     private void toggleFavoriteTitle(JustWatchClient.Title title) {
-        boolean added = Favorites.toggleTitle(prefs, title);
+        Favorites.toggleFavoriteTitle(prefs, title);
         reloadFavorites();
-        if (added) {
-            loadAvailability();
-        } else {
-            pruneAvailability();
-        }
+        loadSuggestions();
         render(true);
     }
 
     private void removeFavoriteTitle(Favorites.Title fav) {
-        Favorites.removeTitle(prefs, fav);
+        Favorites.removeFavoriteTitle(prefs, fav);
         reloadFavorites();
-        pruneAvailability();
+        loadSuggestions();
         render(true);
     }
 
@@ -1253,11 +1275,7 @@ final class FavoritesPane {
         if (listener == null) {
             return;
         }
-        JustWatchClient.Title match = availability.get(fav.key());
-        if (match == null) {
-            match = fav.toTitle();
-        }
-        listener.openTitle(match);
+        listener.openTitle(fav.toTitle());
     }
 
     // ---------------------------------------------------------------------

@@ -1,0 +1,747 @@
+package com.streamfinder.app;
+
+import android.app.Activity;
+import android.content.SharedPreferences;
+import android.os.Handler;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ExecutorService;
+
+/**
+ * Watch list view inside the Search tab. It holds movies and shows the user
+ * wants to watch: streaming titles (with links to where to watch them) and
+ * Plex items (which open in Plex).
+ */
+final class WatchListPane {
+    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
+    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+
+    interface Listener {
+        /** Opens a streaming title detail screen. */
+        void openTitle(JustWatchClient.Title title);
+
+        /** Opens a Plex item on the Watch list in Plex. */
+        void openPlex(Favorites.Title fav);
+
+        /** Loads a Plex poster with the Plex token, into the given image view. */
+        void loadPlexImage(Favorites.Title fav, ImageView target);
+
+        /** Opens a watch link in the service app or website. */
+        void openExternal(String url, String errorMessage);
+    }
+
+    private final Activity activity;
+    private final SharedPreferences prefs;
+    private final ExecutorService pool;
+    private final Handler main;
+    private final Listener listener;
+    private final ImageLoader images = ImageLoader.get();
+    private final LinearLayout content;
+
+    private String country;
+    private String language;
+    private String regionPhrase;
+
+    private final List<Favorites.Title> watchTitles = new ArrayList<>();
+    private final Map<String, JustWatchClient.Title> availability = new HashMap<>();
+    private final Set<String> availLoading = new HashSet<>();
+    private final Set<String> availError = new HashSet<>();
+    private final Set<String> availMissing = new HashSet<>();
+
+    private boolean loaded = false;
+    private boolean dirty = false;
+    private boolean regionDirty = false;
+    private int availSeq = 0;
+
+    private String addSearchQuery = "";
+    private List<JustWatchClient.Title> addResults = null;
+    private boolean addSearching = false;
+    private String addError = "";
+    private int addSeq = 0;
+
+    WatchListPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main,
+                  String country, String language, String regionPhrase, Listener listener) {
+        this.activity = activity;
+        this.prefs = prefs;
+        this.pool = pool;
+        this.main = main;
+        this.country = country;
+        this.language = language;
+        this.regionPhrase = regionPhrase;
+        this.listener = listener;
+
+        content = new LinearLayout(activity);
+        content.setOrientation(LinearLayout.VERTICAL);
+    }
+
+    View getView() {
+        return content;
+    }
+
+    void onShown() {
+        reloadWatchList();
+        if (!loaded || dirty) {
+            dirty = false;
+            loaded = true;
+            regionDirty = false;
+            loadAvailability();
+            render();
+        } else if (regionDirty) {
+            regionDirty = false;
+            loadAvailability();
+            render();
+        } else {
+            render();
+        }
+    }
+
+    /** Marks the list as changed by another screen (detail screen, Plex, Favorites). */
+    void notifyChanged() {
+        dirty = true;
+    }
+
+    void setRegion(String newCountry, String newLanguage, String newRegionPhrase) {
+        if (newCountry == null) {
+            return;
+        }
+        boolean changed = !newCountry.equals(country) || !newLanguage.equals(language);
+        country = newCountry;
+        language = newLanguage;
+        regionPhrase = newRegionPhrase;
+        if (changed) {
+            regionDirty = true;
+        }
+    }
+
+    void refresh() {
+        reloadWatchList();
+        loadAvailability();
+        render();
+    }
+
+    void shutdown() {
+        availSeq++;
+        addSeq++;
+    }
+
+    // ---------------------------------------------------------------------
+    // Data loading
+    // ---------------------------------------------------------------------
+
+    private void reloadWatchList() {
+        watchTitles.clear();
+        watchTitles.addAll(Favorites.loadWatchList(prefs));
+    }
+
+    private void loadAvailability() {
+        availSeq++;
+        final int mySeq = availSeq;
+        availability.clear();
+        availLoading.clear();
+        availError.clear();
+        availMissing.clear();
+        final String usedCountry = country;
+        final String usedLanguage = language;
+        // Plex items are on the user's own server. Only JustWatch titles need offers.
+        final List<Favorites.Title> titles = new ArrayList<>();
+        for (Favorites.Title fav : watchTitles) {
+            if (!fav.isPlex()) {
+                titles.add(fav);
+            }
+        }
+        if (titles.isEmpty()) {
+            return;
+        }
+        for (Favorites.Title fav : titles) {
+            availLoading.add(fav.key());
+        }
+        render();
+        for (final Favorites.Title fav : titles) {
+            final String key = fav.key();
+            try {
+                pool.execute(() -> {
+                    JustWatchClient.Title match = null;
+                    boolean failed = false;
+                    try {
+                        List<JustWatchClient.Title> results =
+                                JustWatchClient.search(fav.title, usedCountry, usedLanguage, "");
+                        match = bestMatch(results, fav);
+                    } catch (Exception e) {
+                        failed = true;
+                    }
+                    final JustWatchClient.Title found = match;
+                    final boolean error = failed;
+                    main.post(() -> {
+                        if (mySeq != availSeq) {
+                            return;
+                        }
+                        availLoading.remove(key);
+                        if (error) {
+                            availError.add(key);
+                        } else if (found != null) {
+                            availability.put(key, found);
+                        } else {
+                            availMissing.add(key);
+                        }
+                        render();
+                    });
+                });
+            } catch (Exception e) {
+                availLoading.remove(key);
+                availError.add(key);
+            }
+        }
+    }
+
+    private static JustWatchClient.Title bestMatch(List<JustWatchClient.Title> results,
+                                                   Favorites.Title fav) {
+        if (results == null) {
+            return null;
+        }
+        String wanted = normalize(fav.title);
+        JustWatchClient.Title loose = null;
+        for (JustWatchClient.Title item : results) {
+            if (item.id != null && !item.id.isEmpty() && item.id.equals(fav.id)) {
+                return item;
+            }
+            if (normalize(item.title).equals(wanted)) {
+                if (item.year == 0 || fav.year == 0 || item.year == fav.year) {
+                    return item;
+                }
+                if (loose == null) {
+                    loose = item;
+                }
+            }
+        }
+        return loose;
+    }
+
+    private static String normalize(String value) {
+        return value == null ? "" : value.toLowerCase(Locale.US).replaceAll("[^a-z0-9]", "");
+    }
+
+    private void pruneAvailability() {
+        Set<String> keys = new HashSet<>();
+        for (Favorites.Title fav : watchTitles) {
+            keys.add(fav.key());
+        }
+        availability.keySet().retainAll(keys);
+        availLoading.retainAll(keys);
+        availError.retainAll(keys);
+        availMissing.retainAll(keys);
+    }
+
+    private void searchToAdd(final String rawQuery) {
+        final String query = rawQuery == null ? "" : rawQuery.trim();
+        addSearchQuery = query;
+        addSeq++;
+        final int mySeq = addSeq;
+        if (query.isEmpty()) {
+            addSearching = false;
+            addError = "";
+            addResults = null;
+            render();
+            return;
+        }
+        addSearching = true;
+        addError = "";
+        addResults = null;
+        render();
+        try {
+            pool.execute(() -> {
+                List<JustWatchClient.Title> found = null;
+                boolean failed = false;
+                try {
+                    found = JustWatchClient.search(query, country, language, "");
+                } catch (Exception e) {
+                    failed = true;
+                }
+                final List<JustWatchClient.Title> result = found;
+                final boolean error = failed;
+                main.post(() -> {
+                    if (mySeq != addSeq) {
+                        return;
+                    }
+                    addSearching = false;
+                    if (error || result == null) {
+                        addError = "Couldn't search titles. Check your internet connection and try again.";
+                    } else {
+                        addError = "";
+                        addResults = result.size() > 6
+                                ? new ArrayList<>(result.subList(0, 6)) : result;
+                    }
+                    render();
+                });
+            });
+        } catch (Exception e) {
+            addSearching = false;
+            addError = "Couldn't search titles. Try again.";
+            render();
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Rendering
+    // ---------------------------------------------------------------------
+
+    private void render() {
+        content.removeAllViews();
+        renderContent(content);
+    }
+
+    private void renderContent(LinearLayout parent) {
+        TextView intro = tv("Your Watch list: movies and shows you want to watch. Tap a service button to open the place you can watch it. Search below to add a title, or tap Add to Watch list on any title page or Plex item.",
+                13.5f, Ui.MUTED, false);
+        intro.setLineSpacing(0, 1.15f);
+        add(parent, intro, MATCH, WRAP, 0, 12, 0, 0);
+
+        LinearLayout searchRow = new LinearLayout(activity);
+        searchRow.setOrientation(LinearLayout.HORIZONTAL);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+
+        final EditText input = new EditText(activity);
+        input.setHint("Add a movie or show");
+        input.setHintTextColor(Ui.DIM);
+        input.setTextColor(Ui.TEXT);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        input.setSingleLine(true);
+        input.setInputType(InputType.TYPE_CLASS_TEXT);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        input.setSelectAllOnFocus(false);
+        input.setText(addSearchQuery);
+        input.setBackground(Ui.field());
+        input.setPadding(dp(14), 0, dp(10), 0);
+        input.setContentDescription("Search a movie or show to add to your Watch list");
+        input.setOnEditorActionListener((view, actionId, event) -> {
+            boolean enter = event != null
+                    && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == KeyEvent.ACTION_DOWN;
+            if (actionId == EditorInfo.IME_ACTION_SEARCH
+                    || actionId == EditorInfo.IME_ACTION_DONE
+                    || enter) {
+                addSearchQuery = input.getText().toString().trim();
+                hideKeyboard(input);
+                searchToAdd(addSearchQuery);
+                return true;
+            }
+            return false;
+        });
+        searchRow.addView(input, new LinearLayout.LayoutParams(0, dp(48), 1f));
+
+        TextView searchButton = Ui.button(activity, "Search", 12.5f, Ui.BTN_PRIMARY);
+        searchButton.setOnClickListener(v -> {
+            addSearchQuery = input.getText().toString().trim();
+            hideKeyboard(input);
+            searchToAdd(addSearchQuery);
+        });
+        LinearLayout.LayoutParams searchButtonParams = new LinearLayout.LayoutParams(WRAP, dp(48));
+        searchButtonParams.leftMargin = dp(8);
+        searchRow.addView(searchButton, searchButtonParams);
+        add(parent, searchRow, MATCH, WRAP, 0, 9, 0, 0);
+
+        if (addSearching) {
+            add(parent, tv("Searching titles\u2026", 12.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 10, 0, 0);
+        } else if (!addError.isEmpty()) {
+            add(parent, messageCard("Couldn't search titles", addError, "Try again",
+                    () -> searchToAdd(addSearchQuery)), MATCH, WRAP, 0, 9, 0, 0);
+        } else if (addResults != null) {
+            if (addResults.isEmpty()) {
+                add(parent, tv("No titles found for \u201C" + addSearchQuery + "\u201D.", 12.5f, Ui.MUTED, false),
+                        MATCH, WRAP, 0, 10, 0, 0);
+            } else {
+                for (final JustWatchClient.Title result : addResults) {
+                    add(parent, buildAddRow(result), MATCH, WRAP, 0, 8, 0, 0);
+                }
+            }
+        }
+
+        if (watchTitles.isEmpty()) {
+            add(parent, tv("Your Watch list is empty. Search above to add a movie or show, or tap Add to Watch list on a title page or a Plex item.",
+                    12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 12, 0, 0);
+        } else {
+            add(parent, heading("YOUR WATCH LIST"), MATCH, WRAP, 0, 16, 0, 0);
+            for (final Favorites.Title fav : watchTitles) {
+                add(parent, buildWatchCard(fav), MATCH, WRAP, 0, 9, 0, 0);
+            }
+        }
+    }
+
+    private LinearLayout buildAddRow(final JustWatchClient.Title title) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(Ui.cardRipple());
+        row.setPadding(dp(10), dp(10), dp(10), dp(10));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setOnClickListener(v -> {
+            if (listener != null) {
+                listener.openTitle(title);
+            }
+        });
+
+        row.addView(posterBox(title.posterUrl, title.title),
+                new LinearLayout.LayoutParams(dp(46), dp(64)));
+
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        columnParams.leftMargin = dp(11);
+        row.addView(column, columnParams);
+
+        TextView name = tv(title.title, 14, Ui.TEXT, true);
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
+        add(column, tv(metaText(title), 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
+
+        final boolean onList = Favorites.isOnWatchList(prefs, title);
+        TextView toggle = Ui.button(activity, onList ? "\u2713 Added" : "Add", 11,
+                onList ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        toggle.setContentDescription(onList
+                ? "Remove " + title.title + " from your Watch list"
+                : "Add " + title.title + " to your Watch list");
+        toggle.setOnClickListener(v -> toggleWatchTitle(title));
+        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(WRAP, dp(36));
+        toggleParams.leftMargin = dp(8);
+        row.addView(toggle, toggleParams);
+        return row;
+    }
+
+    private LinearLayout buildWatchCard(final Favorites.Title fav) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setBackground(Ui.cardRipple());
+        card.setPadding(dp(11), dp(11), dp(11), dp(11));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> {
+            if (fav.isPlex()) {
+                if (listener != null) {
+                    listener.openPlex(fav);
+                }
+            } else {
+                openWatchTitle(fav);
+            }
+        });
+
+        if (fav.isPlex()) {
+            FrameLayout box = posterBox("", fav.title);
+            card.addView(box, new LinearLayout.LayoutParams(dp(58), dp(86)));
+            if (listener != null && !fav.thumb.isEmpty()) {
+                ImageView poster = new ImageView(activity);
+                poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                poster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                box.addView(poster, new FrameLayout.LayoutParams(MATCH, MATCH));
+                listener.loadPlexImage(fav, poster);
+            }
+        } else {
+            card.addView(posterBox(fav.posterUrl, fav.title),
+                    new LinearLayout.LayoutParams(dp(58), dp(86)));
+        }
+
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        columnParams.leftMargin = dp(12);
+        card.addView(column, columnParams);
+
+        TextView name = tv(fav.title, 15, Ui.TEXT, true);
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        String kind = fav.isEpisode() ? "Episode" : (fav.isShow() ? "TV show" : "Movie");
+        String meta = (fav.year > 0 ? fav.year + " \u00B7 " : "") + kind;
+        add(column, tv(meta, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
+
+        if (fav.isPlex()) {
+            add(column, tv("On your Plex", 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 6, 0, 0);
+
+            LinearLayout buttons = new LinearLayout(activity);
+            buttons.setOrientation(LinearLayout.HORIZONTAL);
+            TextView open = Ui.button(activity, "Open", 10.5f, Ui.BTN_PRIMARY);
+            open.setContentDescription("Open " + fav.title + " in Plex");
+            open.setOnClickListener(v -> {
+                if (listener != null) {
+                    listener.openPlex(fav);
+                }
+            });
+            buttons.addView(open, new LinearLayout.LayoutParams(WRAP, dp(34)));
+
+            TextView remove = Ui.button(activity, "Remove", 10.5f, Ui.BTN_SECONDARY);
+            remove.setContentDescription("Remove " + fav.title + " from your Watch list");
+            remove.setOnClickListener(v -> removeWatchTitle(fav));
+            LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+            removeParams.leftMargin = dp(8);
+            buttons.addView(remove, removeParams);
+            add(column, buttons, MATCH, WRAP, 0, 8, 0, 0);
+        } else {
+            addAvailability(column, fav);
+            TextView remove = Ui.button(activity, "Remove", 10.5f, Ui.BTN_SECONDARY);
+            remove.setContentDescription("Remove " + fav.title + " from your Watch list");
+            remove.setOnClickListener(v -> removeWatchTitle(fav));
+            add(column, remove, WRAP, dp(34), 0, 8, 0, 0);
+        }
+        return card;
+    }
+
+    /** Adds where-to-watch text and service buttons that open the watch link. */
+    private void addAvailability(LinearLayout column, Favorites.Title fav) {
+        if (fav.isPlex()) {
+            return;
+        }
+        String key = fav.key();
+        if (availLoading.contains(key) || (!availability.containsKey(key)
+                && !availError.contains(key) && !availMissing.contains(key))) {
+            add(column, tv("Checking where to watch\u2026", 11.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 6, 0, 0);
+            return;
+        }
+        if (availError.contains(key)) {
+            add(column, tv("Couldn't check where to watch.", 11.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 6, 0, 0);
+            return;
+        }
+        if (availMissing.contains(key)) {
+            add(column, tv("Not found in " + regionPhrase + ".", 11.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 6, 0, 0);
+            return;
+        }
+        JustWatchClient.Title match = availability.get(key);
+        if (match == null) {
+            add(column, tv("Checking where to watch\u2026", 11.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 6, 0, 0);
+            return;
+        }
+        if (match.offers.isEmpty()) {
+            add(column, tv("Not streaming or in theaters in " + regionPhrase + " right now.",
+                            11.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 6, 0, 0);
+            return;
+        }
+
+        // Best offers first. One button per service, so two HBO Max offers do not both show.
+        List<JustWatchClient.Offer> sorted = new ArrayList<>(match.offers);
+        Collections.sort(sorted, new Comparator<JustWatchClient.Offer>() {
+            @Override
+            public int compare(JustWatchClient.Offer a, JustWatchClient.Offer b) {
+                return Integer.compare(a.rank, b.rank);
+            }
+        });
+        Set<String> unique = new LinkedHashSet<>();
+        List<JustWatchClient.Offer> choices = new ArrayList<>();
+        for (JustWatchClient.Offer offer : sorted) {
+            if (offer.url.isEmpty()) {
+                continue;
+            }
+            if (unique.add(ServiceCatalog.brandFor(offer.service))) {
+                choices.add(offer);
+            }
+        }
+        int shown = Math.min(2, choices.size());
+        LinearLayout buttons = new LinearLayout(activity);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        for (int i = 0; i < shown; i++) {
+            final JustWatchClient.Offer offer = choices.get(i);
+            String label = watchLabel(offer);
+            TextView button = Ui.button(activity, label, 10.5f,
+                    i == 0 ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+            button.setContentDescription("Watch " + fav.title + " on " + ServiceCatalog.shortName(offer.service));
+            button.setOnClickListener(v -> openWatchLink(offer));
+            LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+            buttonParams.rightMargin = dp(6);
+            buttons.addView(button, buttonParams);
+        }
+        if (unique.size() > shown) {
+            buttons.addView(tv("+" + (unique.size() - shown), 10, Ui.DIM, true),
+                    new LinearLayout.LayoutParams(WRAP, WRAP));
+        }
+        add(column, buttons, MATCH, WRAP, 0, 8, 0, 0);
+    }
+
+    private static String watchLabel(JustWatchClient.Offer offer) {
+        if (offer.isInTheaters()) {
+            return "Tickets";
+        }
+        String name = ServiceCatalog.shortName(offer.service);
+        return offer.isPaid() ? "$ " + name : name;
+    }
+
+    private void openWatchLink(JustWatchClient.Offer offer) {
+        if (offer == null || offer.url.isEmpty()) {
+            return;
+        }
+        String message = offer.isInTheaters()
+                ? "Opening " + offer.service + " for showtimes and tickets."
+                : "Opening " + ServiceCatalog.shortName(offer.service) + ". Sign in there to watch.";
+        Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
+        if (listener != null) {
+            listener.openExternal(offer.url, "Could not open " + offer.service + ".");
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Actions
+    // ---------------------------------------------------------------------
+
+    private void toggleWatchTitle(JustWatchClient.Title title) {
+        boolean added = Favorites.toggleWatchTitle(prefs, title);
+        reloadWatchList();
+        if (added) {
+            loadAvailability();
+        } else {
+            pruneAvailability();
+        }
+        render();
+    }
+
+    private void removeWatchTitle(Favorites.Title fav) {
+        Favorites.removeFromWatchList(prefs, fav);
+        reloadWatchList();
+        pruneAvailability();
+        render();
+    }
+
+    private void openWatchTitle(Favorites.Title fav) {
+        if (listener == null) {
+            return;
+        }
+        JustWatchClient.Title match = availability.get(fav.key());
+        if (match == null) {
+            match = fav.toTitle();
+        }
+        listener.openTitle(match);
+    }
+
+    // ---------------------------------------------------------------------
+    // Small UI helpers
+    // ---------------------------------------------------------------------
+
+    private FrameLayout posterBox(String url, String title) {
+        FrameLayout box = new FrameLayout(activity);
+        final int[] colors = {
+                0xFF23395B, 0xFF3A2E5C, 0xFF1F4A4A, 0xFF5A2E3D, 0xFF2F4858, 0xFF4B3F2A
+        };
+        int color = colors[(title == null ? 0 : (title.hashCode() & 0x7fffffff)) % colors.length];
+        box.setBackground(Ui.rounded(Ui.R_CONTROL, color, 0, 0));
+        box.setClipToOutline(true);
+
+        TextView placeholder = tv(initials(title), 17, 0x99FFFFFF, true);
+        placeholder.setGravity(Gravity.CENTER);
+        placeholder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        box.addView(placeholder, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        if (url != null && !url.isEmpty()) {
+            ImageView image = new ImageView(activity);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            box.addView(image, new FrameLayout.LayoutParams(MATCH, MATCH));
+            images.load(url, image);
+        }
+        return box;
+    }
+
+    private static String metaText(JustWatchClient.Title title) {
+        StringBuilder builder = new StringBuilder();
+        if (title.year > 0) {
+            builder.append(title.year).append(" \u00B7 ");
+        }
+        builder.append(title.isShow() ? "TV show" : "Movie");
+        return builder.toString();
+    }
+
+    private static String initials(String value) {
+        String text = value == null ? "" : value.trim();
+        String[] words = text.split("\\s+");
+        StringBuilder builder = new StringBuilder();
+        for (String word : words) {
+            if (!word.isEmpty()) {
+                builder.append(Character.toUpperCase(word.charAt(0)));
+                if (builder.length() == 2) {
+                    break;
+                }
+            }
+        }
+        return builder.length() == 0 ? "?" : builder.toString();
+    }
+
+    private TextView heading(String text) {
+        return Ui.eyebrow(activity, text);
+    }
+
+    private LinearLayout cardBox() {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.card());
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        return card;
+    }
+
+    private LinearLayout messageCard(String titleText, String bodyText, String actionLabel,
+                                     final Runnable action) {
+        LinearLayout card = cardBox();
+        card.addView(tv(titleText, 16, Ui.TEXT, true),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
+        TextView body = tv(bodyText, 13, Ui.MUTED, false);
+        body.setLineSpacing(0, 1.15f);
+        add(card, body, MATCH, WRAP, 0, 6, 0, 0);
+        if (actionLabel != null && action != null) {
+            TextView button = Ui.button(activity, actionLabel, 12, Ui.BTN_PRIMARY);
+            button.setOnClickListener(v -> action.run());
+            add(card, button, WRAP, dp(Ui.BTN_HEIGHT), 0, 12, 0, 0);
+        }
+        return card;
+    }
+
+    private void hideKeyboard(View view) {
+        if (view == null) {
+            return;
+        }
+        InputMethodManager imm = (InputMethodManager) activity.getSystemService(Activity.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(view.getWindowToken(), 0);
+        }
+        view.clearFocus();
+    }
+
+    private TextView tv(CharSequence value, float sizeSp, int color, boolean bold) {
+        return Ui.text(activity, value, sizeSp, color, bold);
+    }
+
+    private void add(LinearLayout parent, View child, int width, int height,
+                     int leftDp, int topDp, int rightDp, int bottomDp) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, height);
+        params.setMargins(dp(leftDp), dp(topDp), dp(rightDp), dp(bottomDp));
+        parent.addView(child, params);
+    }
+
+    private static int dp(float value) {
+        return Ui.dp(value);
+    }
+}

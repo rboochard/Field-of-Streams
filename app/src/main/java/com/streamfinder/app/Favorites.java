@@ -10,12 +10,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Saves favorite sports teams, the Watch list (movies and shows), and theaters on the phone. */
+/** Saves favorite sports teams, the Watch list, favorite movies and shows, and theaters on the phone. */
 public final class Favorites {
     private Favorites() {}
 
     private static final String PREF_TEAMS = "fav_teams";
     private static final String PREF_TITLES = "fav_titles";
+    private static final String PREF_FAVORITE_TITLES = "favorite_titles";
     private static final String PREF_THEATERS = "fav_theaters";
 
     public static final class Team {
@@ -200,9 +201,17 @@ public final class Favorites {
         saveTeams(prefs, teams);
     }
 
-    public static List<Title> loadTitles(SharedPreferences prefs) {
+    public static List<Title> loadWatchList(SharedPreferences prefs) {
+        return loadTitleList(prefs, PREF_TITLES);
+    }
+
+    public static List<Title> loadFavoriteTitles(SharedPreferences prefs) {
+        return loadTitleList(prefs, PREF_FAVORITE_TITLES);
+    }
+
+    private static List<Title> loadTitleList(SharedPreferences prefs, String key) {
         List<Title> titles = new ArrayList<>();
-        String raw = prefs.getString(PREF_TITLES, "");
+        String raw = prefs.getString(key, "");
         if (raw.isEmpty()) {
             return titles;
         }
@@ -233,7 +242,15 @@ public final class Favorites {
         return titles;
     }
 
-    public static void saveTitles(SharedPreferences prefs, List<Title> titles) {
+    public static void saveWatchList(SharedPreferences prefs, List<Title> titles) {
+        saveTitleList(prefs, PREF_TITLES, titles);
+    }
+
+    public static void saveFavoriteTitles(SharedPreferences prefs, List<Title> titles) {
+        saveTitleList(prefs, PREF_FAVORITE_TITLES, titles);
+    }
+
+    private static void saveTitleList(SharedPreferences prefs, String key, List<Title> titles) {
         JSONArray array = new JSONArray();
         for (Title title : titles) {
             JSONObject object = new JSONObject();
@@ -252,15 +269,16 @@ public final class Favorites {
                 // Skip an item that cannot be written.
             }
         }
-        prefs.edit().putString(PREF_TITLES, array.toString()).apply();
+        prefs.edit().putString(key, array.toString()).apply();
     }
 
-    public static boolean isTitleFavorite(SharedPreferences prefs, JustWatchClient.Title title) {
+    /** True when the streaming title is on the Watch list. */
+    public static boolean isOnWatchList(SharedPreferences prefs, JustWatchClient.Title title) {
         if (title == null) {
             return false;
         }
         String key = keyFor(title.id, title.title, title.year);
-        for (Title saved : loadTitles(prefs)) {
+        for (Title saved : loadWatchList(prefs)) {
             if (saved.key().equals(key)) {
                 return true;
             }
@@ -268,17 +286,17 @@ public final class Favorites {
         return false;
     }
 
-    /** Returns true when the title is now a favorite, false when it was removed. */
-    public static boolean toggleTitle(SharedPreferences prefs, JustWatchClient.Title title) {
+    /** Returns true when the title is now on the Watch list, false when it was removed. */
+    public static boolean toggleWatchTitle(SharedPreferences prefs, JustWatchClient.Title title) {
         if (title == null) {
             return false;
         }
         String key = keyFor(title.id, title.title, title.year);
-        List<Title> titles = loadTitles(prefs);
+        List<Title> titles = loadWatchList(prefs);
         for (int i = titles.size() - 1; i >= 0; i--) {
             if (titles.get(i).key().equals(key)) {
                 titles.remove(i);
-                saveTitles(prefs, titles);
+                saveWatchList(prefs, titles);
                 return false;
             }
         }
@@ -291,8 +309,63 @@ public final class Favorites {
         saved.overview = title.overview;
         saved.justWatchUrl = title.justWatchUrl;
         titles.add(saved);
-        saveTitles(prefs, titles);
+        saveWatchList(prefs, titles);
         return true;
+    }
+
+    /** True when the streaming title is saved as a favorite movie or show. */
+    public static boolean isFavoriteTitle(SharedPreferences prefs, JustWatchClient.Title title) {
+        if (title == null) {
+            return false;
+        }
+        String key = keyFor(title.id, title.title, title.year);
+        for (Title saved : loadFavoriteTitles(prefs)) {
+            if (saved.key().equals(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Returns true when the title is now a favorite, false when it was removed. */
+    public static boolean toggleFavoriteTitle(SharedPreferences prefs, JustWatchClient.Title title) {
+        if (title == null) {
+            return false;
+        }
+        String key = keyFor(title.id, title.title, title.year);
+        List<Title> titles = loadFavoriteTitles(prefs);
+        for (int i = titles.size() - 1; i >= 0; i--) {
+            if (titles.get(i).key().equals(key)) {
+                titles.remove(i);
+                saveFavoriteTitles(prefs, titles);
+                return false;
+            }
+        }
+        Title saved = new Title();
+        saved.id = title.id;
+        saved.type = title.type;
+        saved.title = title.title;
+        saved.year = title.year;
+        saved.posterUrl = title.posterUrl;
+        saved.overview = title.overview;
+        saved.justWatchUrl = title.justWatchUrl;
+        titles.add(saved);
+        saveFavoriteTitles(prefs, titles);
+        return true;
+    }
+
+    public static void removeFavoriteTitle(SharedPreferences prefs, Title title) {
+        if (title == null) {
+            return;
+        }
+        String key = title.key();
+        List<Title> titles = loadFavoriteTitles(prefs);
+        for (int i = titles.size() - 1; i >= 0; i--) {
+            if (titles.get(i).key().equals(key)) {
+                titles.remove(i);
+            }
+        }
+        saveFavoriteTitles(prefs, titles);
     }
 
     /** Builds a Watch list entry from an item on the user's Plex server. */
@@ -319,12 +392,12 @@ public final class Favorites {
         }
     }
 
-    public static boolean isPlexTitleFavorite(SharedPreferences prefs, PlexClient.Item item) {
+    public static boolean isPlexOnWatchList(SharedPreferences prefs, PlexClient.Item item) {
         if (item == null || item.ratingKey == null || item.ratingKey.isEmpty()) {
             return false;
         }
         String key = plexTitle(item).key();
-        for (Title saved : loadTitles(prefs)) {
+        for (Title saved : loadWatchList(prefs)) {
             if (saved.key().equals(key)) {
                 return true;
             }
@@ -333,37 +406,37 @@ public final class Favorites {
     }
 
     /** Returns true when the Plex item is now on the Watch list, false when it was removed. */
-    public static boolean togglePlexTitle(SharedPreferences prefs, PlexClient.Item item) {
+    public static boolean togglePlexWatchTitle(SharedPreferences prefs, PlexClient.Item item) {
         if (item == null || item.ratingKey == null || item.ratingKey.isEmpty()) {
             return false;
         }
         Title saved = plexTitle(item);
         String key = saved.key();
-        List<Title> titles = loadTitles(prefs);
+        List<Title> titles = loadWatchList(prefs);
         for (int i = titles.size() - 1; i >= 0; i--) {
             if (titles.get(i).key().equals(key)) {
                 titles.remove(i);
-                saveTitles(prefs, titles);
+                saveWatchList(prefs, titles);
                 return false;
             }
         }
         titles.add(saved);
-        saveTitles(prefs, titles);
+        saveWatchList(prefs, titles);
         return true;
     }
 
-    public static void removeTitle(SharedPreferences prefs, Title title) {
+    public static void removeFromWatchList(SharedPreferences prefs, Title title) {
         if (title == null) {
             return;
         }
         String key = title.key();
-        List<Title> titles = loadTitles(prefs);
+        List<Title> titles = loadWatchList(prefs);
         for (int i = titles.size() - 1; i >= 0; i--) {
             if (titles.get(i).key().equals(key)) {
                 titles.remove(i);
             }
         }
-        saveTitles(prefs, titles);
+        saveWatchList(prefs, titles);
     }
 
     public static List<Theater> loadTheaters(SharedPreferences prefs) {

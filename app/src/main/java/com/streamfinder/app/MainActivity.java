@@ -69,8 +69,7 @@ public class MainActivity extends Activity {
     private static final int TAB_SEARCH = 0;
     private static final int TAB_SPORTS = 1;
     private static final int TAB_FAVORITES = 2;
-    private static final int TAB_PLEX = 3;
-    private static final int TAB_SERVICES = 4;
+    private static final int TAB_SERVICES = 3;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -104,16 +103,20 @@ public class MainActivity extends Activity {
     private SportsPane sportsPane;
     private FavoritesPane favoritesPane;
     private PlexPane plexPane;
+    private WatchListPane watchListPane;
     private FrameLayout detailHost;
     private ScrollView searchScroll;
     private ScrollView servicesScroll;
     private LinearLayout servicesBody;
     private LinearLayout resultsContainer;
+    private FrameLayout watchListHost;
     private LinearLayout recentContainer;
     private LinearLayout filterRow;
+    private View searchRow;
     private TextView resultsSummary;
     private TextView searchSubtitle;
     private EditText searchInput;
+    private boolean plexOpen = false;
     private final List<TextView> filterChips = new ArrayList<>();
     private final List<LinearLayout> navItems = new ArrayList<>();
     private final List<ImageView> navIcons = new ArrayList<>();
@@ -366,14 +369,16 @@ public class MainActivity extends Activity {
         if (showingDetail) {
             return;
         }
-        if (activeTab == TAB_SERVICES && servicesScreen != null) {
+        if (plexOpen && plexPane != null) {
+            plexPane.onResume();
+        } else if (activeTab == TAB_SERVICES && servicesScreen != null) {
             renderServices();
         } else if (activeTab == TAB_SPORTS && sportsPane != null) {
             sportsPane.onShown();
         } else if (activeTab == TAB_FAVORITES && favoritesPane != null) {
             favoritesPane.onShown();
-        } else if (activeTab == TAB_PLEX && plexPane != null) {
-            plexPane.onResume();
+        } else if (activeTab == TAB_SEARCH && "WATCHLIST".equals(typeFilter) && watchListPane != null) {
+            watchListPane.onShown();
         }
     }
 
@@ -384,6 +389,9 @@ public class MainActivity extends Activity {
         }
         if (favoritesPane != null) {
             favoritesPane.shutdown();
+        }
+        if (watchListPane != null) {
+            watchListPane.shutdown();
         }
         if (netPool != null) {
             netPool.shutdownNow();
@@ -401,10 +409,14 @@ public class MainActivity extends Activity {
             closeDetail();
             return;
         }
-        if (activeTab == TAB_FAVORITES && favoritesPane != null && favoritesPane.handleBack()) {
+        if (plexOpen) {
+            if (plexPane != null && plexPane.handleBack()) {
+                return;
+            }
+            closePlex();
             return;
         }
-        if (activeTab == TAB_PLEX && plexPane != null && plexPane.handleBack()) {
+        if (activeTab == TAB_FAVORITES && favoritesPane != null && favoritesPane.handleBack()) {
             return;
         }
         if (activeTab != TAB_SEARCH) {
@@ -502,9 +514,37 @@ public class MainActivity extends Activity {
         root.addView(contentHost, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
         sportsPane = new SportsPane(this, prefs, netPool, main, this::showAboutDialog);
-        plexPane = new PlexPane(this, prefs, netPool, main, this::showAboutDialog, () -> {
-            if (favoritesPane != null) {
-                favoritesPane.notifyFavoritesChanged();
+        plexPane = new PlexPane(this, prefs, netPool, main, new PlexPane.Listener() {
+            @Override
+            public void onBack() {
+                closePlex();
+            }
+
+            @Override
+            public void onAbout() {
+                showAboutDialog();
+            }
+
+            @Override
+            public void onWatchChanged() {
+                if (watchListPane != null) {
+                    watchListPane.notifyChanged();
+                }
+            }
+
+            @Override
+            public void onSetupChanged() {
+                renderServices();
+            }
+
+            @Override
+            public void onOpenServices() {
+                showTab(TAB_SERVICES);
+            }
+
+            @Override
+            public void onOpenPlex() {
+                openPlex();
             }
         });
         favoritesPane = new FavoritesPane(this, prefs, netPool, main, country, language, regionPhrase(),
@@ -515,8 +555,23 @@ public class MainActivity extends Activity {
                     }
 
                     @Override
+                    public void watchChanged() {
+                        if (watchListPane != null) {
+                            watchListPane.notifyChanged();
+                        }
+                    }
+                },
+                this::showAboutDialog);
+        watchListPane = new WatchListPane(this, prefs, netPool, main, country, language, regionPhrase(),
+                new WatchListPane.Listener() {
+                    @Override
+                    public void openTitle(JustWatchClient.Title title) {
+                        openDetail(title);
+                    }
+
+                    @Override
                     public void openPlex(Favorites.Title fav) {
-                        showTab(TAB_PLEX);
+                        MainActivity.this.openPlex();
                         if (plexPane != null) {
                             plexPane.openFromSearch(fav.toPlexItem());
                         }
@@ -528,8 +583,12 @@ public class MainActivity extends Activity {
                             plexPane.loadItemImage(fav.toPlexItem(), target);
                         }
                     }
-                },
-                this::showAboutDialog);
+
+                    @Override
+                    public void openExternal(String url, String errorMessage) {
+                        MainActivity.this.openExternal(url, errorMessage);
+                    }
+                });
 
         searchScreen = buildSearchScreen();
         contentHost.addView(searchScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -542,13 +601,13 @@ public class MainActivity extends Activity {
         favoritesScreen.setVisibility(View.GONE);
         contentHost.addView(favoritesScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        plexScreen = plexPane.getView();
-        plexScreen.setVisibility(View.GONE);
-        contentHost.addView(plexScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
-
         servicesScreen = buildServicesScreen();
         servicesScreen.setVisibility(View.GONE);
         contentHost.addView(servicesScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        plexScreen = plexPane.getView();
+        plexScreen.setVisibility(View.GONE);
+        contentHost.addView(plexScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         detailHost = new FrameLayout(this);
         detailHost.setBackgroundColor(Ui.BG);
@@ -566,9 +625,9 @@ public class MainActivity extends Activity {
         nav.setBackgroundColor(Ui.BG);
         nav.setPadding(dp(12), dp(4), dp(12), dp(8));
 
-        String[] labels = {"Search", "Sports", "Favorites", "Plex", "Services"};
+        String[] labels = {"Search", "Sports", "Favorites", "Services"};
         int[] icons = {R.drawable.ic_search, R.drawable.ic_sports, R.drawable.ic_favorite,
-                R.drawable.ic_plex, R.drawable.ic_services};
+                R.drawable.ic_services};
         for (int tab = 0; tab < labels.length; tab++) {
             LinearLayout item = buildNavItem(labels[tab], icons[tab], tab);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, MATCH, 1f);
@@ -604,10 +663,10 @@ public class MainActivity extends Activity {
     private void showTab(int tab) {
         activeTab = tab;
         closeDetail();
+        closePlex();
         searchScreen.setVisibility(tab == TAB_SEARCH ? View.VISIBLE : View.GONE);
         sportsScreen.setVisibility(tab == TAB_SPORTS ? View.VISIBLE : View.GONE);
         favoritesScreen.setVisibility(tab == TAB_FAVORITES ? View.VISIBLE : View.GONE);
-        plexScreen.setVisibility(tab == TAB_PLEX ? View.VISIBLE : View.GONE);
         servicesScreen.setVisibility(tab == TAB_SERVICES ? View.VISIBLE : View.GONE);
         updateNav();
         hideKeyboard();
@@ -616,19 +675,47 @@ public class MainActivity extends Activity {
             if (servicesScroll != null) {
                 servicesScroll.post(() -> servicesScroll.scrollTo(0, 0));
             }
-        } else if (tab == TAB_SEARCH && lastResults != null) {
-            renderResults(lastResults, lastCountry);
-            if (plexPane != null && plexPane.isConnected() && plexResults == null
-                    && !plexLoading && plexError.isEmpty() && !searchLoading
-                    && !currentQuery.isEmpty()) {
-                startPlexSearch(currentQuery, searchSeq);
+        } else if (tab == TAB_SEARCH) {
+            if ("WATCHLIST".equals(typeFilter) && watchListPane != null) {
+                showWatchListMode();
+            } else if (lastResults != null) {
+                renderResults(lastResults, lastCountry);
+                if (plexPane != null && plexPane.isConnected() && plexResults == null
+                        && !plexLoading && plexError.isEmpty() && !searchLoading
+                        && !currentQuery.isEmpty()) {
+                    startPlexSearch(currentQuery, searchSeq);
+                }
             }
         } else if (tab == TAB_SPORTS && sportsPane != null) {
             sportsPane.onShown();
         } else if (tab == TAB_FAVORITES && favoritesPane != null) {
             favoritesPane.onShown();
-        } else if (tab == TAB_PLEX && plexPane != null) {
-            plexPane.onShown();
+        }
+    }
+
+    /** Opens the Plex library screen above the current tab. Back returns to that tab. */
+    private void openPlex() {
+        if (plexPane == null || plexScreen == null) {
+            return;
+        }
+        hideKeyboard();
+        plexOpen = true;
+        plexScreen.setVisibility(View.VISIBLE);
+        plexScreen.bringToFront();
+        plexPane.onShown();
+    }
+
+    /** Closes the Plex library screen and returns to the tab underneath. */
+    private void closePlex() {
+        if (!plexOpen) {
+            return;
+        }
+        plexOpen = false;
+        if (plexScreen != null) {
+            plexScreen.setVisibility(View.GONE);
+        }
+        if (activeTab == TAB_SEARCH && "WATCHLIST".equals(typeFilter) && watchListPane != null) {
+            watchListPane.onShown();
         }
     }
 
@@ -694,9 +781,10 @@ public class MainActivity extends Activity {
         searchSubtitle.setLineSpacing(0, 1.15f);
         add(body, searchSubtitle, MATCH, WRAP, 0, 0, 0, 0);
 
-        LinearLayout searchRow = new LinearLayout(this);
-        searchRow.setOrientation(LinearLayout.HORIZONTAL);
-        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout inputRow = new LinearLayout(this);
+        inputRow.setOrientation(LinearLayout.HORIZONTAL);
+        inputRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchRow = inputRow;
 
         searchInput = new EditText(this);
         searchInput.setHint("Search movies and shows");
@@ -722,15 +810,15 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        searchRow.addView(searchInput, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        inputRow.addView(searchInput, new LinearLayout.LayoutParams(0, dp(48), 1f));
 
         TextView searchButton = Ui.button(this, "Search", 14, Ui.BTN_PRIMARY);
         searchButton.setMinWidth(dp(86));
         searchButton.setOnClickListener(v -> startSearchFromInput());
         LinearLayout.LayoutParams searchButtonParams = new LinearLayout.LayoutParams(WRAP, dp(48));
         searchButtonParams.leftMargin = dp(8);
-        searchRow.addView(searchButton, searchButtonParams);
-        add(body, searchRow, MATCH, WRAP, 0, 16, 0, 0);
+        inputRow.addView(searchButton, searchButtonParams);
+        add(body, inputRow, MATCH, WRAP, 0, 16, 0, 0);
 
         filterRow = new LinearLayout(this);
         filterRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -738,6 +826,8 @@ public class MainActivity extends Activity {
         addFilterChip(filterRow, "Movies", "MOVIE");
         addFilterChip(filterRow, "TV shows", "SHOW");
         addFilterChip(filterRow, "In theaters", "CINEMA");
+        addFilterChip(filterRow, "Watch list", "WATCHLIST");
+        addFilterChip(filterRow, "Plex", "PLEX");
         HorizontalScrollView filterScroll = new HorizontalScrollView(this);
         filterScroll.setHorizontalScrollBarEnabled(false);
         filterScroll.setClipToPadding(false);
@@ -752,6 +842,10 @@ public class MainActivity extends Activity {
         resultsSummary = tv("", 13, Ui.MUTED, false);
         resultsSummary.setVisibility(View.GONE);
         add(body, resultsSummary, MATCH, WRAP, 0, 18, 0, 0);
+
+        watchListHost = new FrameLayout(this);
+        watchListHost.setVisibility(View.GONE);
+        add(body, watchListHost, MATCH, WRAP, 0, 0, 0, 0);
 
         resultsContainer = new LinearLayout(this);
         resultsContainer.setOrientation(LinearLayout.VERTICAL);
@@ -773,6 +867,10 @@ public class MainActivity extends Activity {
     }
 
     private void addFilterChip(LinearLayout parent, String label, final String type) {
+        if ("PLEX".equals(type)) {
+            addPlexChip(parent);
+            return;
+        }
         TextView chip = tv(label, 12, Ui.MUTED, true);
         chip.setTag(type);
         chip.setOnClickListener(v -> onFilterClicked((String) v.getTag()));
@@ -780,6 +878,18 @@ public class MainActivity extends Activity {
         params.rightMargin = dp(8);
         parent.addView(chip, params);
         filterChips.add(chip);
+    }
+
+    /** Plex chip: opens the Plex library screen. It is a button, not a filter. */
+    private void addPlexChip(LinearLayout parent) {
+        TextView chip = tv("Plex", 12, Ui.MUTED, true);
+        chip.setTag("PLEX");
+        chip.setContentDescription("Open your Plex library");
+        chip.setOnClickListener(v -> openPlex());
+        Ui.styleButton(chip, Ui.BTN_SECONDARY);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
+        params.rightMargin = dp(8);
+        parent.addView(chip, params);
     }
 
     private void updateFilterStyles() {
@@ -792,24 +902,87 @@ public class MainActivity extends Activity {
     }
 
     private void onFilterClicked(String type) {
-        typeFilter = type;
-        updateFilterStyles();
+        if ("PLEX".equals(type)) {
+            openPlex();
+            return;
+        }
         if (searchLoading) {
             searchSeq++;
             searchLoading = false;
         }
+        if ("WATCHLIST".equals(type)) {
+            typeFilter = "WATCHLIST";
+            currentQuery = "";
+            lastResults = null;
+            plexResults = null;
+            plexLoading = false;
+            plexError = "";
+            updateFilterStyles();
+            showWatchListMode();
+            hideKeyboard();
+            return;
+        }
+        typeFilter = type;
+        updateFilterStyles();
+        showSearchMode();
         String query = normalizedInput();
         if (query.isEmpty()) {
             currentQuery = "";
             if ("CINEMA".equals(type)) {
                 loadTheaters();
             } else {
+                updateRecentChips();
                 renderDiscover();
             }
             hideKeyboard();
             return;
         }
         performSearch(query, false);
+    }
+
+    /** Normal search layout: search field, recent searches, and result cards. */
+    private void showSearchMode() {
+        if (watchListHost != null) {
+            watchListHost.setVisibility(View.GONE);
+        }
+        if (resultsContainer != null) {
+            resultsContainer.setVisibility(View.VISIBLE);
+        }
+        if (searchRow != null) {
+            searchRow.setVisibility(View.VISIBLE);
+        }
+        refreshRegionTexts();
+    }
+
+    /** Watch list layout inside Search: the watch list pane replaces the result cards. */
+    private void showWatchListMode() {
+        if (resultsContainer != null) {
+            resultsContainer.removeAllViews();
+            resultsContainer.setVisibility(View.GONE);
+        }
+        if (resultsSummary != null) {
+            resultsSummary.setVisibility(View.GONE);
+        }
+        if (recentContainer != null) {
+            recentContainer.setVisibility(View.GONE);
+        }
+        if (searchRow != null) {
+            searchRow.setVisibility(View.GONE);
+        }
+        if (searchSubtitle != null) {
+            searchSubtitle.setText("Your Watch list: movies and shows you want to watch. Each title links to where you can watch it in "
+                    + regionPhrase() + ".");
+        }
+        if (watchListHost != null && watchListPane != null) {
+            View paneView = watchListPane.getView();
+            if (paneView.getParent() instanceof ViewGroup) {
+                ((ViewGroup) paneView.getParent()).removeView(paneView);
+            }
+            watchListHost.removeAllViews();
+            watchListHost.addView(paneView, new FrameLayout.LayoutParams(MATCH, WRAP));
+            watchListHost.setVisibility(View.VISIBLE);
+            watchListPane.onShown();
+        }
     }
 
     private String normalizedInput() {
@@ -822,6 +995,12 @@ public class MainActivity extends Activity {
 
     /** Top bar Refresh: runs the current search again, or reloads the start screen. */
     private void refreshSearchScreen() {
+        if ("WATCHLIST".equals(typeFilter)) {
+            if (watchListPane != null) {
+                watchListPane.refresh();
+            }
+            return;
+        }
         if (searchLoading) {
             return;
         }
@@ -837,6 +1016,14 @@ public class MainActivity extends Activity {
     }
 
     private void startSearchFromInput() {
+        if ("WATCHLIST".equals(typeFilter)) {
+            // Typing a search leaves the Watch list view and searches all titles again.
+            typeFilter = "";
+            updateFilterStyles();
+            showSearchMode();
+            updateRecentChips();
+            renderDiscover();
+        }
         String query = normalizedInput();
         if (query.isEmpty()) {
             if ("CINEMA".equals(typeFilter)) {
@@ -1147,7 +1334,7 @@ public class MainActivity extends Activity {
         }
         if (items.size() > count) {
             TextView more = tv("Showing " + count + " of " + items.size()
-                            + " Plex matches. Open the Plex tab to search all.",
+                            + " Plex matches. Tap the Plex chip above to search all.",
                     11.5f, Ui.DIM, false);
             add(parent, more, MATCH, WRAP, 0, 0, 0, 8);
         }
@@ -1212,7 +1399,7 @@ public class MainActivity extends Activity {
     }
 
     private void openPlexSearchResult(PlexClient.Item item) {
-        showTab(TAB_PLEX);
+        openPlex();
         if (plexPane != null) {
             plexPane.openFromSearch(item);
         }
@@ -1724,20 +1911,36 @@ public class MainActivity extends Activity {
         TextView meta = tv(metaLine(title), 13, Ui.MUTED, false);
         add(body, meta, MATCH, WRAP, 0, 6, 0, 0);
 
-        final boolean favorite = Favorites.isTitleFavorite(prefs, title);
+        final boolean onWatchList = Favorites.isOnWatchList(prefs, title);
+        TextView watchButton = Ui.button(this,
+                onWatchList ? "\u2605 In Watch list" : "\u2606 Add to Watch list",
+                12, onWatchList ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        watchButton.setContentDescription(onWatchList
+                ? "Remove from your Watch list" : "Add to your Watch list");
+        watchButton.setOnClickListener(v -> {
+            Favorites.toggleWatchTitle(prefs, title);
+            if (watchListPane != null) {
+                watchListPane.notifyChanged();
+            }
+            openDetail(title);
+        });
+        add(body, watchButton, WRAP, dp(38), 0, 10, 0, 0);
+
+        final boolean favorite = Favorites.isFavoriteTitle(prefs, title);
         TextView favoriteButton = Ui.button(this,
-                favorite ? "\u2605 In Watch list" : "\u2606 Add to Watch list",
+                favorite ? "\u2605 In favorites" : "\u2606 Add to favorites",
                 12, favorite ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
         favoriteButton.setContentDescription(favorite
-                ? "Remove from your Watch list" : "Add to your Watch list");
+                ? "Remove from your favorite movies and shows"
+                : "Add to your favorite movies and shows");
         favoriteButton.setOnClickListener(v -> {
-            Favorites.toggleTitle(prefs, title);
+            Favorites.toggleFavoriteTitle(prefs, title);
             if (favoritesPane != null) {
                 favoritesPane.notifyFavoritesChanged();
             }
             openDetail(title);
         });
-        add(body, favoriteButton, WRAP, dp(38), 0, 10, 0, 0);
+        add(body, favoriteButton, WRAP, dp(38), 0, 9, 0, 0);
 
         if (!title.overview.isEmpty()) {
             TextView overview = tv(title.overview, 14.5f, Ui.MUTED, false);
@@ -1901,6 +2104,7 @@ public class MainActivity extends Activity {
         if (detailHost == null) {
             return;
         }
+        boolean wasShowing = showingDetail;
         detailHost.setVisibility(View.GONE);
         detailHost.removeAllViews();
         showingDetail = false;
@@ -1909,8 +2113,16 @@ public class MainActivity extends Activity {
             searchScreen.setVisibility(activeTab == TAB_SEARCH ? View.VISIBLE : View.GONE);
             sportsScreen.setVisibility(activeTab == TAB_SPORTS ? View.VISIBLE : View.GONE);
             favoritesScreen.setVisibility(activeTab == TAB_FAVORITES ? View.VISIBLE : View.GONE);
-            plexScreen.setVisibility(activeTab == TAB_PLEX ? View.VISIBLE : View.GONE);
             servicesScreen.setVisibility(activeTab == TAB_SERVICES ? View.VISIBLE : View.GONE);
+            plexScreen.setVisibility(plexOpen ? View.VISIBLE : View.GONE);
+        }
+        // A title page can change the Watch list or the favorites. Show the new state.
+        if (wasShowing) {
+            if (activeTab == TAB_SEARCH && "WATCHLIST".equals(typeFilter) && watchListPane != null) {
+                watchListPane.onShown();
+            } else if (activeTab == TAB_FAVORITES && favoritesPane != null) {
+                favoritesPane.onShown();
+            }
         }
     }
 
@@ -2167,26 +2379,13 @@ public class MainActivity extends Activity {
         }
         servicesBody.removeAllViews();
 
-        TextView intro = tv("Open a service to sign in or start watching. Install it first if it is not on your phone.\n\n"
-                        + "Mark the services you have. Search then shows only those services. "
-                        + "With none marked, all services show.",
-                13.5f, Ui.MUTED, false);
+        TextView intro = tv("Tap a service to open or install it, open its website, or mark it in your plan. "
+                        + "Marked services are the only ones Search shows. With none marked, all show.",
+                13f, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
         servicesBody.addView(intro, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        LinearLayout banner = new LinearLayout(this);
-        banner.setOrientation(LinearLayout.VERTICAL);
-        banner.setBackground(Ui.rounded(Ui.R_CARD, Ui.withAlpha(Ui.ACCENT, 0.10f), 1,
-                Ui.withAlpha(Ui.ACCENT, 0.38f)));
-        banner.setPadding(dp(14), dp(12), dp(14), dp(12));
-        TextView bannerText = tv("Sign in inside the official app or on its website. "
-                        + "Field of Streams never sees or stores your passwords.",
-                12.5f, 0xFFFFD896, false);
-        bannerText.setLineSpacing(0, 1.15f);
-        banner.addView(bannerText, new LinearLayout.LayoutParams(MATCH, WRAP));
-        add(servicesBody, banner, MATCH, WRAP, 0, 12, 0, 0);
-
-        add(servicesBody, buildServiceSortChips(), MATCH, WRAP, 0, 14, 0, 0);
+        add(servicesBody, buildServiceSortChips(), MATCH, WRAP, 0, 12, 0, 0);
 
         int installedCount = 0;
         for (ServiceCatalog.Service service : ServiceCatalog.SERVICES) {
@@ -2197,11 +2396,33 @@ public class MainActivity extends Activity {
         TextView count = tv(installedCount + " of " + ServiceCatalog.SERVICES.size()
                 + " installed on this phone", 11.5f, Ui.DIM, false);
         count.setLetterSpacing(0.02f);
-        add(servicesBody, count, MATCH, WRAP, 2, 16, 0, 2);
+        add(servicesBody, count, MATCH, WRAP, 2, 12, 0, 4);
 
-        for (ServiceCatalog.Service service : sortedServices()) {
-            boolean installed = isServiceInstalled(service.pkg);
-            add(servicesBody, buildServiceCard(service, installed), MATCH, WRAP, 0, 8, 0, 0);
+        add(servicesBody, buildServiceGrid(), MATCH, WRAP, 0, 4, 0, 0);
+
+        LinearLayout banner = new LinearLayout(this);
+        banner.setOrientation(LinearLayout.VERTICAL);
+        banner.setBackground(Ui.rounded(Ui.R_CARD, Ui.withAlpha(Ui.ACCENT, 0.10f), 1,
+                Ui.withAlpha(Ui.ACCENT, 0.38f)));
+        banner.setPadding(dp(14), dp(10), dp(14), dp(10));
+        TextView bannerText = tv("Sign in inside the official app or on its website. "
+                        + "Field of Streams never sees or stores your passwords.",
+                12f, 0xFFFFD896, false);
+        bannerText.setLineSpacing(0, 1.15f);
+        banner.addView(bannerText, new LinearLayout.LayoutParams(MATCH, WRAP));
+        add(servicesBody, banner, MATCH, WRAP, 0, 16, 0, 0);
+
+        if (plexPane != null) {
+            add(servicesBody, Ui.eyebrow(this, "PLEX"), MATCH, WRAP, 0, 20, 0, 0);
+            TextView plexIntro = tv("Connect your Plex account or a Plex server here. Then tap the Plex chip in Search to browse, search, and play your libraries.",
+                    12.5f, Ui.MUTED, false);
+            plexIntro.setLineSpacing(0, 1.15f);
+            add(servicesBody, plexIntro, MATCH, WRAP, 0, 6, 0, 0);
+            View setup = plexPane.getSetupView();
+            if (setup.getParent() instanceof ViewGroup) {
+                ((ViewGroup) setup.getParent()).removeView(setup);
+            }
+            add(servicesBody, setup, MATCH, WRAP, 0, 10, 0, 0);
         }
 
         TextView footer = tv("Service names and logos are trademarks of their owners.", 11, Ui.DIM, false);
@@ -2365,49 +2586,112 @@ public class MainActivity extends Activity {
         return list;
     }
 
-    private LinearLayout buildServiceCard(final ServiceCatalog.Service service, boolean installed) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(Ui.card());
-        card.setPadding(dp(13), dp(12), dp(13), dp(12));
+    /** Small tiles for every service, 4 to a row, in the current sort order. */
+    private View buildServiceGrid() {
+        final int cols = 4;
+        List<ServiceCatalog.Service> list = sortedServices();
+        LinearLayout grid = new LinearLayout(this);
+        grid.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout row = null;
+        for (int i = 0; i < list.size(); i++) {
+            if (i % cols == 0) {
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(MATCH, WRAP);
+                if (i > 0) {
+                    rowParams.topMargin = dp(8);
+                }
+                grid.addView(row, rowParams);
+            }
+            final ServiceCatalog.Service service = list.get(i);
+            boolean installed = isServiceInstalled(service.pkg);
+            LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+            if (i % cols > 0) {
+                tileParams.leftMargin = dp(8);
+            }
+            row.addView(buildServiceTile(service, installed), tileParams);
+        }
+        // Keep the columns the same width when the last row is not full.
+        int remaining = list.size() % cols;
+        if (row != null && remaining != 0) {
+            for (int i = remaining; i < cols; i++) {
+                View spacer = new View(this);
+                LinearLayout.LayoutParams spacerParams = new LinearLayout.LayoutParams(0, 1, 1f);
+                spacerParams.leftMargin = dp(8);
+                row.addView(spacer, spacerParams);
+            }
+        }
+        return grid;
+    }
 
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+    /** A short label for a tile, where the full service name is too long. */
+    private static String tileName(String name) {
+        String text = name == null ? "" : name.trim();
+        if (text.equalsIgnoreCase("Fandango at Home")) {
+            return "Fandango";
+        }
+        return text;
+    }
 
-        TextView tile = tv(service.monogram, service.monogram.length() > 2 ? 9.5f : 12,
-                service.monogramColor, true);
-        tile.setGravity(Gravity.CENTER);
-        tile.setLetterSpacing(-0.02f);
-        tile.setBackground(Ui.rounded(Ui.R_CONTROL, service.color, 0, 0));
-        top.addView(tile, new LinearLayout.LayoutParams(dp(42), dp(42)));
-
-        LinearLayout names = new LinearLayout(this);
-        names.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams namesParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
-        namesParams.leftMargin = dp(11);
-        top.addView(names, namesParams);
-
-        names.addView(tv(service.name, 15, Ui.TEXT, true), new LinearLayout.LayoutParams(MATCH, WRAP));
-        TextView status = tv(installed ? "Installed" : "Not installed", 11,
-                installed ? Ui.GREEN : Ui.DIM, true);
-        add(names, status, MATCH, WRAP, 0, 2, 0, 0);
-
+    private LinearLayout buildServiceTile(final ServiceCatalog.Service service, final boolean installed) {
         final String key = ServiceCatalog.keyFor(null, service.name);
         final boolean mine = myServices.contains(key);
-        TextView plan = Ui.button(this, mine ? "\u2713 In my plan" : "Add to my plan", 10.5f,
-                mine ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-        plan.setOnClickListener(v -> toggleMyService(key));
-        plan.setContentDescription(mine
-                ? "Remove " + service.name + " from my services"
-                : "Add " + service.name + " to my services");
-        LinearLayout.LayoutParams planParams = new LinearLayout.LayoutParams(WRAP, dp(34));
-        planParams.leftMargin = dp(8);
-        top.addView(plan, planParams);
-        card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        TextView tagline = tv(service.tagline, 12.5f, Ui.MUTED, false);
-        add(card, tagline, MATCH, WRAP, 0, 8, 0, 0);
+        LinearLayout tile = new LinearLayout(this);
+        tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER_HORIZONTAL);
+        tile.setBackground(mine
+                ? Ui.rounded(Ui.R_CARD, Ui.withAlpha(Ui.ACCENT, 0.14f), 1.2f,
+                        Ui.withAlpha(Ui.ACCENT, 0.70f))
+                : Ui.card());
+        tile.setPadding(dp(5), dp(9), dp(5), dp(8));
+        tile.setClickable(true);
+        tile.setFocusable(true);
+        tile.setContentDescription(service.name
+                + (installed ? ", installed" : ", not installed")
+                + (mine ? ", in your plan" : ""));
+        tile.setOnClickListener(v -> showServiceDialog(service, installed));
+
+        TextView icon = tv(service.monogram, service.monogram.length() > 2 ? 9.5f : 12.5f,
+                service.monogramColor, true);
+        icon.setGravity(Gravity.CENTER);
+        icon.setLetterSpacing(-0.02f);
+        icon.setBackground(Ui.rounded(Ui.R_CONTROL, service.color, 0, 0));
+        tile.addView(icon, new LinearLayout.LayoutParams(dp(40), dp(40)));
+
+        TextView name = tv(tileName(service.name), 9.5f, Ui.TEXT, true);
+        name.setGravity(Gravity.CENTER);
+        name.setMaxLines(2);
+        name.setMinLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setLineSpacing(0, 0.95f);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(MATCH, WRAP);
+        nameParams.topMargin = dp(5);
+        tile.addView(name, nameParams);
+
+        TextView status = tv(installed ? "Installed" : (mine ? "In plan" : "Not installed"),
+                8.5f, installed ? Ui.GREEN : (mine ? Ui.ACCENT : Ui.DIM), true);
+        status.setGravity(Gravity.CENTER);
+        status.setSingleLine(true);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(MATCH, WRAP);
+        statusParams.topMargin = dp(1);
+        tile.addView(status, statusParams);
+        return tile;
+    }
+
+    /** Card with the service buttons, shown when a service tile is tapped. */
+    private void showServiceDialog(final ServiceCatalog.Service service, boolean installed) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(4), dp(20), dp(4));
+
+        TextView tagline = tv(service.tagline, 13.5f, Ui.MUTED, false);
+        tagline.setLineSpacing(0, 1.15f);
+        box.addView(tagline, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView statusLine = tv(installed ? "Installed on this phone" : "Not installed on this phone",
+                12, installed ? Ui.GREEN : Ui.DIM, true);
+        add(box, statusLine, MATCH, WRAP, 0, 8, 0, 0);
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
@@ -2422,8 +2706,31 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams webParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
         webParams.leftMargin = dp(8);
         actions.addView(web, webParams);
-        add(card, actions, MATCH, WRAP, 0, 10, 0, 0);
-        return card;
+        add(box, actions, MATCH, WRAP, 0, 14, 0, 0);
+
+        final String key = ServiceCatalog.keyFor(null, service.name);
+        final boolean mine = myServices.contains(key);
+        final TextView plan = Ui.button(this, mine ? "\u2713 In my plan" : "Add to my plan", 12,
+                mine ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        plan.setContentDescription(mine
+                ? "Remove " + service.name + " from my services"
+                : "Add " + service.name + " to my services");
+        plan.setOnClickListener(v -> {
+            toggleMyService(key);
+            boolean now = myServices.contains(key);
+            Ui.styleButton(plan, now ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+            plan.setText(now ? "\u2713 In my plan" : "Add to my plan");
+            plan.setContentDescription(now
+                    ? "Remove " + service.name + " from my services"
+                    : "Add " + service.name + " to my services");
+        });
+        add(box, plan, MATCH, dp(Ui.BTN_HEIGHT), 0, 8, 0, 0);
+
+        new AlertDialog.Builder(this)
+                .setTitle(service.name)
+                .setView(box)
+                .setNegativeButton("Close", null)
+                .show();
     }
 
     private void openServicePrimary(ServiceCatalog.Service service) {
@@ -2477,6 +2784,13 @@ public class MainActivity extends Activity {
         refreshRegionTexts();
         if (favoritesPane != null) {
             favoritesPane.setRegion(country, language, regionPhrase());
+        }
+        if (watchListPane != null) {
+            watchListPane.setRegion(country, language, regionPhrase());
+        }
+        if ("WATCHLIST".equals(typeFilter)) {
+            showWatchListMode();
+            return;
         }
 
         if (searchLoading) {

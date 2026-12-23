@@ -205,37 +205,128 @@ public final class JustWatchClient {
             for (int i = 0; i < edges.length(); i++) {
                 JSONObject edge = edges.optJSONObject(i);
                 JSONObject node = edge != null ? edge.optJSONObject("node") : null;
-                JSONObject content = node != null ? node.optJSONObject("content") : null;
-                if (content == null) {
-                    continue;
+                Title title = parseTitleNode(node);
+                if (title != null) {
+                    titles.add(title);
                 }
+            }
+            return titles;
+        } catch (JSONException e) {
+            throw new IOException("The availability service sent an unexpected response.", e);
+        }
+    }
 
-                Title title = new Title();
-                title.id = value(node, "id");
-                title.type = value(node, "objectType");
-                title.title = cleanHtml(value(content, "title"));
-                title.year = content.optInt("originalReleaseYear", 0);
-                title.runtime = content.optInt("runtime", 0);
-                title.overview = cleanHtml(value(content, "shortDescription"));
-                title.posterUrl = imageUrl(value(content, "posterUrl"), "s276", "jpg");
-                title.fullPath = value(content, "fullPath");
+    /** Builds a Title from a JustWatch node that has a content object. Returns null when it is empty. */
+    private static Title parseTitleNode(JSONObject node) {
+        JSONObject content = node != null ? node.optJSONObject("content") : null;
+        if (content == null) {
+            return null;
+        }
+        Title title = new Title();
+        title.id = value(node, "id");
+        title.type = value(node, "objectType");
+        title.title = cleanHtml(value(content, "title"));
+        title.year = content.optInt("originalReleaseYear", 0);
+        title.runtime = content.optInt("runtime", 0);
+        title.overview = cleanHtml(value(content, "shortDescription"));
+        title.posterUrl = imageUrl(value(content, "posterUrl"), "s276", "jpg");
+        title.fullPath = value(content, "fullPath");
 
-                JSONArray backdrops = content.optJSONArray("backdrops");
-                if (backdrops != null && backdrops.length() > 0) {
-                    JSONObject backdrop = backdrops.optJSONObject(0);
-                    if (backdrop != null) {
-                        title.backdropUrl = imageUrl(value(backdrop, "backdropUrl"), "s1440", "jpg");
-                    }
-                }
+        JSONArray backdrops = content.optJSONArray("backdrops");
+        if (backdrops != null && backdrops.length() > 0) {
+            JSONObject backdrop = backdrops.optJSONObject(0);
+            if (backdrop != null) {
+                title.backdropUrl = imageUrl(value(backdrop, "backdropUrl"), "s1440", "jpg");
+            }
+        }
 
-                String path = title.fullPath;
-                if (!path.isEmpty() && !path.startsWith("/")) {
-                    path = "/" + path;
-                }
-                title.justWatchUrl = "https://www.justwatch.com" + path;
-                title.offers = parseOffers(node.optJSONArray("offers"));
+        String path = title.fullPath;
+        if (!path.isEmpty() && !path.startsWith("/")) {
+            path = "/" + path;
+        }
+        title.justWatchUrl = "https://www.justwatch.com" + path;
+        title.offers = parseOffers(node.optJSONArray("offers"));
+        return title.title.isEmpty() ? null : title;
+    }
 
-                if (!title.title.isEmpty()) {
+    private static final String SIMILAR_QUERY =
+            "query GetSimilarTitles($country: Country!, $language: Language!, $first: Int!, $filter: TitleFilter, $limit: Int!) {"
+                    + " popularTitles(country: $country, first: $first, filter: $filter) {"
+                    + "  edges { node { id objectType"
+                    + "   ... on MovieOrShow {"
+                    + "    similarTitles(country: $country, limit: $limit) {"
+                    + "     id objectType"
+                    + "     content(country: $country, language: $language) {"
+                    + "      title originalReleaseYear posterUrl fullPath shortDescription runtime"
+                    + "      backdrops { backdropUrl }"
+                    + "     }"
+                    + "     offers(country: $country, platform: WEB) {"
+                    + "      monetizationType retailPrice(language: $language) currency"
+                    + "      standardWebURL deeplinkURL(platform: WEB) presentationType"
+                    + "      package { clearName technicalName icon }"
+                    + "     }"
+                    + "    }"
+                    + "   }"
+                    + "  } }"
+                    + " }"
+                    + "}";
+
+    /**
+     * Finds titles that JustWatch lists as similar to the given movie or show.
+     * Returns an empty list when JustWatch has no match for the seed title.
+     */
+    public static List<Title> similar(String seedTitle, String seedType, String country,
+                                       String language, int limit) throws IOException {
+        List<Title> titles = new ArrayList<>();
+        if (seedTitle == null || seedTitle.trim().isEmpty()) {
+            return titles;
+        }
+        String text;
+        try {
+            JSONObject filter = new JSONObject();
+            filter.put("searchQuery", seedTitle.trim());
+            if ("MOVIE".equals(seedType)) {
+                filter.put("objectTypes", arrayOf("MOVIE"));
+            } else if ("SHOW".equals(seedType)) {
+                filter.put("objectTypes", arrayOf("SHOW"));
+            }
+            JSONObject variables = new JSONObject();
+            variables.put("country", country);
+            variables.put("language", language);
+            variables.put("first", 1);
+            variables.put("limit", Math.max(1, Math.min(limit, 20)));
+            variables.put("filter", filter);
+
+            JSONObject request = new JSONObject();
+            request.put("operationName", "GetSimilarTitles");
+            request.put("variables", variables);
+            request.put("query", SIMILAR_QUERY);
+            text = post(request.toString());
+        } catch (JSONException e) {
+            throw new IOException("Could not prepare the suggestion request.", e);
+        }
+
+        try {
+            JSONObject root = new JSONObject(text);
+            JSONArray errors = root.optJSONArray("errors");
+            if (errors != null && errors.length() > 0) {
+                throw new IOException("Suggestion error");
+            }
+            JSONObject data = root.optJSONObject("data");
+            JSONObject popular = data != null ? data.optJSONObject("popularTitles") : null;
+            JSONArray edges = popular != null ? popular.optJSONArray("edges") : null;
+            if (edges == null || edges.length() == 0) {
+                return titles;
+            }
+            JSONObject edge = edges.optJSONObject(0);
+            JSONObject seed = edge != null ? edge.optJSONObject("node") : null;
+            JSONArray similar = seed != null ? seed.optJSONArray("similarTitles") : null;
+            if (similar == null) {
+                return titles;
+            }
+            for (int i = 0; i < similar.length(); i++) {
+                Title title = parseTitleNode(similar.optJSONObject(i));
+                if (title != null) {
                     titles.add(title);
                 }
             }

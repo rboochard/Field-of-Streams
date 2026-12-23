@@ -33,11 +33,32 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 
 /**
- * Plex tab: Plex account sign-in, local Plex Media Server discovery, library
- * browsing, search, show episodes, and direct-play launch. The Plex token is
- * kept in app-private preferences and sent only to Plex hosts in headers.
+ * Plex screen: library browsing, search, show episodes, and direct-play launch.
+ * It opens from the Plex chip in Search. Plex account sign-in, server setup, and
+ * sign-out are on the Services tab. The Plex token is kept in app-private
+ * preferences and sent only to Plex hosts in headers.
  */
 final class PlexPane {
+    /** Calls back into the main screen for navigation and shared events. */
+    interface Listener {
+        /** Back: returns to the tab that opened Plex. */
+        void onBack();
+
+        void onAbout();
+
+        /** A Plex item was added to or removed from the Watch list. */
+        void onWatchChanged();
+
+        /** Plex setup state changed; the Services screen should redraw. */
+        void onSetupChanged();
+
+        /** Opens the Services tab. */
+        void onOpenServices();
+
+        /** Opens the Plex library screen. */
+        void onOpenPlex();
+    }
+
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final int PAGE_SIZE = 60;
@@ -60,12 +81,14 @@ final class PlexPane {
     private final SharedPreferences prefs;
     private final ExecutorService pool;
     private final Handler main;
-    private final Runnable onWatchChanged;
+    private final Listener listener;
     private final ImageLoader images = ImageLoader.get();
     private final FrameLayout root;
     private final LinearLayout mainLayout;
     private final ScrollView scroll;
     private final LinearLayout content;
+    private final LinearLayout setupView;
+    private final LinearLayout setupContent;
     private final FrameLayout detailHost;
     private final TextView headerAction;
     private final String clientId;
@@ -129,12 +152,12 @@ final class PlexPane {
     };
 
     PlexPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main,
-             final Runnable onAbout, final Runnable onWatchChanged) {
+             Listener listener) {
         this.activity = activity;
         this.prefs = prefs;
         this.pool = pool;
         this.main = main;
-        this.onWatchChanged = onWatchChanged;
+        this.listener = listener;
 
         String storedClientId = prefs.getString(PREF_CLIENT_ID, "");
         if (storedClientId.isEmpty()) {
@@ -167,15 +190,32 @@ final class PlexPane {
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(20), dp(10), dp(14), dp(6));
-        header.addView(Ui.headerTitle(activity, "Plex"), new LinearLayout.LayoutParams(0, WRAP, 1f));
+        header.setPadding(dp(12), dp(6), dp(14), dp(4));
+
+        TextView back = pillButton("\u2190  Back", false);
+        back.setContentDescription("Back to the screen that opened Plex");
+        back.setOnClickListener(v -> {
+            if (listener != null) {
+                listener.onBack();
+            }
+        });
+        header.addView(back, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
+
+        TextView title = Ui.headerTitle(activity, "Plex");
+        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        titleParams.leftMargin = dp(10);
+        header.addView(title, titleParams);
 
         headerAction = pillButton("Refresh", false);
         headerAction.setContentDescription("Refresh Plex");
         headerAction.setOnClickListener(v -> refreshCurrent());
         header.addView(headerAction, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
 
-        TextView about = Ui.infoButton(activity, v -> onAbout.run());
+        TextView about = Ui.infoButton(activity, v -> {
+            if (listener != null) {
+                listener.onAbout();
+            }
+        });
         LinearLayout.LayoutParams aboutParams = new LinearLayout.LayoutParams(dp(Ui.BTN_HEIGHT), dp(Ui.BTN_HEIGHT));
         aboutParams.leftMargin = dp(8);
         header.addView(about, aboutParams);
@@ -198,11 +238,22 @@ final class PlexPane {
         detailHost.setVisibility(View.GONE);
         root.addView(detailHost, new FrameLayout.LayoutParams(MATCH, MATCH));
 
+        setupView = new LinearLayout(activity);
+        setupView.setOrientation(LinearLayout.VERTICAL);
+        setupContent = new LinearLayout(activity);
+        setupContent.setOrientation(LinearLayout.VERTICAL);
+        setupView.addView(setupContent, new LinearLayout.LayoutParams(MATCH, WRAP));
+
         render();
     }
 
     View getView() {
         return root;
+    }
+
+    /** Plex sign-in and server setup section, shown at the top of the Services tab. */
+    View getSetupView() {
+        return setupView;
     }
 
     /** True when a Plex server address and token are saved on this phone. */
@@ -1161,17 +1212,15 @@ final class PlexPane {
         if (mainLayout == null || content == null) {
             return;
         }
+        renderSetup();
         final int oldScrollY = scroll.getScrollY();
         content.removeAllViews();
 
-        if (awaitingPin) {
-            addPinPending(content);
+        if (awaitingPin || (!manualMode && accountToken.isEmpty())
+                || (!manualMode && (selectingServer || serverUrl.isEmpty()))) {
+            addNotSetUp(content);
         } else if (loading) {
             content.addView(buildLoadingRow(loadingText), new LinearLayout.LayoutParams(MATCH, WRAP));
-        } else if (!manualMode && accountToken.isEmpty()) {
-            addSignedOut(content);
-        } else if (!manualMode && (selectingServer || serverUrl.isEmpty())) {
-            addServerPicker(content);
         } else if (libraries == null) {
             if (error.isEmpty()) {
                 content.addView(buildLoadingRow("Connecting to your Plex server\u2026"),
@@ -1187,6 +1236,100 @@ final class PlexPane {
         scroll.post(() -> scroll.scrollTo(0, keep ? oldScrollY : 0));
     }
 
+    /** Draws the Plex setup section that the Services tab shows at the top. */
+    private void renderSetup() {
+        if (setupContent == null) {
+            return;
+        }
+        setupContent.removeAllViews();
+        if (awaitingPin) {
+            addPinPending(setupContent);
+        } else if (loading || startingPin) {
+            setupContent.addView(buildLoadingRow(loadingText), new LinearLayout.LayoutParams(MATCH, WRAP));
+        } else if (!manualMode && accountToken.isEmpty()) {
+            addSignedOut(setupContent);
+        } else if (!manualMode && (selectingServer || serverUrl.isEmpty())) {
+            addServerPicker(setupContent);
+        } else {
+            addConnectedSetup(setupContent);
+        }
+        if (listener != null) {
+            listener.onSetupChanged();
+        }
+    }
+
+    /** Setup card for a Plex server that is ready: open Plex, change server, or sign out. */
+    private void addConnectedSetup(LinearLayout parent) {
+        LinearLayout card = cardBox();
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+
+        LinearLayout top = new LinearLayout(activity);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(activity);
+        GradientDrawable dotBg = new GradientDrawable();
+        dotBg.setShape(GradientDrawable.OVAL);
+        dotBg.setColor(Ui.GREEN);
+        dot.setBackground(dotBg);
+        top.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+
+        TextView name = tv(serverName.isEmpty() ? "Plex server" : serverName, 15, Ui.TEXT, true);
+        name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        nameParams.leftMargin = dp(8);
+        top.addView(name, nameParams);
+        card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        String status = serverLabel.isEmpty() ? "Connected" : serverLabel + " \u00B7 Connected";
+        TextView label = tv(status, 11.5f, Ui.MUTED, false);
+        label.setSingleLine(true);
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        add(card, label, MATCH, WRAP, 16, 4, 0, 0);
+
+        TextView open = pillButton("Open Plex", true);
+        open.setContentDescription("Open your Plex library");
+        open.setOnClickListener(v -> {
+            if (listener != null) {
+                listener.onOpenPlex();
+            }
+        });
+        add(card, open, MATCH, dp(Ui.BTN_HEIGHT), 0, 10, 0, 0);
+        add(parent, card, MATCH, WRAP, 0, 0, 0, 0);
+
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        TextView change = pillButton("Change server", false);
+        change.setContentDescription("Change Plex server");
+        change.setOnClickListener(v -> showServersAgain());
+        actions.addView(change, new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f));
+        TextView out = pillButton("Sign out", false);
+        out.setContentDescription("Sign out of Plex");
+        out.setOnClickListener(v -> signOut());
+        LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
+        outParams.leftMargin = dp(8);
+        actions.addView(out, outParams);
+        add(parent, actions, MATCH, WRAP, 0, 9, 0, 0);
+
+        TextView manual = pillButton("Use server URL and token", false);
+        manual.setOnClickListener(v -> showManualDialog());
+        add(parent, manual, MATCH, dp(Ui.BTN_HEIGHT), 0, 9, 0, 0);
+    }
+
+    /** Browse screen when Plex is not set up yet: point to the Services tab. */
+    private void addNotSetUp(LinearLayout parent) {
+        String title = awaitingPin ? "Plex sign-in is waiting" : "Plex is not set up yet";
+        String body = awaitingPin
+                ? "Approve the Plex sign-in on the Services tab, then come back here."
+                : "Connect your Plex account or server on the Services tab. Then your Plex libraries show here and in Search.";
+        LinearLayout card = messageCard(title, body, "Open Services", () -> {
+            if (listener != null) {
+                listener.onOpenServices();
+            }
+        });
+        add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
+    }
+
     private void addSignedOut(LinearLayout parent) {
         if (!error.isEmpty()) {
             add(parent, banner(error, Ui.RED), MATCH, WRAP, 0, 10, 0, 0);
@@ -1194,7 +1337,6 @@ final class PlexPane {
 
         LinearLayout card = cardBox();
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        card.addView(Ui.eyebrow(activity, "PLEX"), new LinearLayout.LayoutParams(MATCH, WRAP));
 
         TextView title = tv("Your Plex library, in one place", 21, Ui.TEXT, true);
         add(card, title, MATCH, WRAP, 0, 6, 0, 0);
@@ -1349,22 +1491,8 @@ final class PlexPane {
                 error.isEmpty() ? "Make sure your Plex server is online and this phone is on the same network." : error,
                 "Try again", () -> loadLibrariesAndItems(selectedLibraryKey));
         add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
-
-        LinearLayout buttons = new LinearLayout(activity);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-        TextView change = pillButton("Change server", false);
-        change.setOnClickListener(v -> discoverServers());
-        buttons.addView(change, new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f));
-        TextView out = pillButton("Sign out", false);
-        out.setOnClickListener(v -> signOut());
-        LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
-        outParams.leftMargin = dp(8);
-        buttons.addView(out, outParams);
-        add(parent, buttons, MATCH, WRAP, 0, 9, 0, 0);
-
-        TextView manual = pillButton("Use server URL and token", false);
-        manual.setOnClickListener(v -> showManualDialog());
-        add(parent, manual, MATCH, dp(Ui.BTN_HEIGHT), 0, 9, 0, 0);
+        TextView note = tv("Change server or sign out on the Services tab.", 11.5f, Ui.DIM, false);
+        add(parent, note, MATCH, WRAP, 0, 10, 0, 0);
     }
 
     private void addLibraryScreen(LinearLayout parent) {
@@ -1453,22 +1581,6 @@ final class PlexPane {
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         add(card, label, MATCH, WRAP, 16, 4, 0, 0);
-
-        // Two equal, matching buttons in one row: change the server or sign out.
-        LinearLayout actions = new LinearLayout(activity);
-        actions.setOrientation(LinearLayout.HORIZONTAL);
-        TextView change = Ui.button(activity, "Change server", 11, Ui.BTN_SECONDARY);
-        change.setContentDescription("Change Plex server");
-        change.setOnClickListener(v -> showServersAgain());
-        actions.addView(change, new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f));
-
-        TextView out = Ui.button(activity, "Sign out", 11, Ui.BTN_SECONDARY);
-        out.setContentDescription("Sign out of Plex");
-        out.setOnClickListener(v -> signOut());
-        LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
-        outParams.leftMargin = dp(8);
-        actions.addView(out, outParams);
-        add(card, actions, MATCH, WRAP, 0, 10, 0, 0);
         add(parent, card, MATCH, WRAP, 0, 10, 0, 0);
     }
 
@@ -1986,15 +2098,15 @@ final class PlexPane {
             add(body, notice, MATCH, WRAP, 0, 18, 0, 0);
         }
 
-        final boolean inWatchList = Favorites.isPlexTitleFavorite(prefs, item);
+        final boolean inWatchList = Favorites.isPlexOnWatchList(prefs, item);
         TextView watchButton = pillButton(
                 inWatchList ? "\u2605 In Watch list" : "\u2606 Add to Watch list", inWatchList);
         watchButton.setContentDescription(inWatchList
                 ? "Remove from your Watch list" : "Add to your Watch list");
         watchButton.setOnClickListener(v -> {
-            Favorites.togglePlexTitle(prefs, item);
-            if (onWatchChanged != null) {
-                onWatchChanged.run();
+            Favorites.togglePlexWatchTitle(prefs, item);
+            if (listener != null) {
+                listener.onWatchChanged();
             }
             buildDetailOverlay(false);
         });
