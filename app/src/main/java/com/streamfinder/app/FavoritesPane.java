@@ -33,9 +33,9 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 
 /**
- * Favorites tab: pick teams, movies, and shows. Shows the picked teams and
- * where the picked movies and shows can be watched. Upcoming games for the
- * picked teams are on the Sports tab under My teams.
+ * Favorites tab: the Watch list (movies and shows), teams, and theaters. Shows
+ * where Watch list titles can be watched and lists Plex items added to it.
+ * Upcoming games for the picked teams are on the Sports tab under My teams.
  */
 final class FavoritesPane {
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
@@ -47,6 +47,12 @@ final class FavoritesPane {
 
     interface Listener {
         void openTitle(JustWatchClient.Title title);
+
+        /** Opens a Plex item from the Watch list in the Plex tab. */
+        void openPlex(Favorites.Title fav);
+
+        /** Loads a Plex poster with the Plex token, into the given image view. */
+        void loadPlexImage(Favorites.Title fav, ImageView target);
     }
 
     private final Activity activity;
@@ -243,12 +249,18 @@ final class FavoritesPane {
         availLoading.clear();
         availError.clear();
         availMissing.clear();
-        if (favTitles.isEmpty()) {
-            return;
-        }
         final String usedCountry = country;
         final String usedLanguage = language;
-        final List<Favorites.Title> titles = new ArrayList<>(favTitles);
+        // Plex items are on the user's own server. Only JustWatch titles need offers.
+        final List<Favorites.Title> titles = new ArrayList<>();
+        for (Favorites.Title fav : favTitles) {
+            if (!fav.isPlex()) {
+                titles.add(fav);
+            }
+        }
+        if (titles.isEmpty()) {
+            return;
+        }
         for (Favorites.Title fav : titles) {
             availLoading.add(fav.key());
         }
@@ -512,7 +524,7 @@ final class FavoritesPane {
         row.setPadding(0, dp(6), 0, dp(4));
         addSelectableChip(scroller, row, "Teams", favView == VIEW_TEAMS,
                 () -> setFavView(VIEW_TEAMS));
-        addSelectableChip(scroller, row, "Movies & shows", favView == VIEW_TITLES,
+        addSelectableChip(scroller, row, "Watch list", favView == VIEW_TITLES,
                 () -> setFavView(VIEW_TITLES));
         addSelectableChip(scroller, row, "Theaters", favView == VIEW_THEATERS,
                 () -> setFavView(VIEW_THEATERS));
@@ -783,7 +795,7 @@ final class FavoritesPane {
     }
 
     private void renderTitlesView(LinearLayout parent) {
-        TextView intro = tv("Add favorite movies and shows. See where they are streaming in your region. Tap a favorite for all offers.",
+        TextView intro = tv("Your Watch list: movies and shows you want to watch. Add streaming titles here or on any detail screen, and add Plex items from the Plex tab. Streaming titles show where they play in your region.",
                 13.5f, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
         add(parent, intro, MATCH, WRAP, 0, 12, 0, 0);
@@ -804,7 +816,7 @@ final class FavoritesPane {
         input.setText(addSearchQuery);
         input.setBackground(Ui.field());
         input.setPadding(dp(14), 0, dp(10), 0);
-        input.setContentDescription("Search a movie or show to add as a favorite");
+        input.setContentDescription("Search a movie or show to add to your Watch list");
         input.setOnEditorActionListener((view, actionId, event) -> {
             boolean enter = event != null
                     && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
@@ -850,10 +862,10 @@ final class FavoritesPane {
         }
 
         if (favTitles.isEmpty()) {
-            add(parent, tv("No favorite movies or shows yet. Search above to add one, or tap Add to favorites on any title.",
+            add(parent, tv("Your Watch list is empty. Search above to add a movie or show, or tap Add to Watch list on a title or a Plex item.",
                     12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 12, 0, 0);
         } else {
-            add(parent, heading("YOUR FAVORITES"), MATCH, WRAP, 0, 16, 0, 0);
+            add(parent, heading("YOUR WATCH LIST"), MATCH, WRAP, 0, 16, 0, 0);
             for (final Favorites.Title fav : favTitles) {
                 add(parent, buildFavoriteTitleCard(fav), MATCH, WRAP, 0, 9, 0, 0);
             }
@@ -906,10 +918,30 @@ final class FavoritesPane {
         card.setPadding(dp(11), dp(11), dp(11), dp(11));
         card.setClickable(true);
         card.setFocusable(true);
-        card.setOnClickListener(v -> openFavorite(fav));
+        card.setOnClickListener(v -> {
+            if (fav.isPlex()) {
+                if (listener != null) {
+                    listener.openPlex(fav);
+                }
+            } else {
+                openFavorite(fav);
+            }
+        });
 
-        card.addView(posterBox(fav.posterUrl, fav.title, dp(58), dp(86)),
-                new LinearLayout.LayoutParams(dp(58), dp(86)));
+        if (fav.isPlex()) {
+            FrameLayout box = posterBox("", fav.title, dp(58), dp(86));
+            card.addView(box, new LinearLayout.LayoutParams(dp(58), dp(86)));
+            if (listener != null && !fav.thumb.isEmpty()) {
+                ImageView poster = new ImageView(activity);
+                poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                poster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                box.addView(poster, new FrameLayout.LayoutParams(MATCH, MATCH));
+                listener.loadPlexImage(fav, poster);
+            }
+        } else {
+            card.addView(posterBox(fav.posterUrl, fav.title, dp(58), dp(86)),
+                    new LinearLayout.LayoutParams(dp(58), dp(86)));
+        }
 
         LinearLayout column = new LinearLayout(activity);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -922,19 +954,27 @@ final class FavoritesPane {
         name.setEllipsize(TextUtils.TruncateAt.END);
         column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        String meta = (fav.year > 0 ? fav.year + " \u00B7 " : "")
-                + (fav.isShow() ? "TV show" : "Movie");
+        String kind = fav.isEpisode() ? "Episode" : (fav.isShow() ? "TV show" : "Movie");
+        String meta = (fav.year > 0 ? fav.year + " \u00B7 " : "") + kind;
         add(column, tv(meta, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
 
-        addAvailability(column, fav);
+        if (fav.isPlex()) {
+            add(column, tv("On your Plex", 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 6, 0, 0);
+        } else {
+            addAvailability(column, fav);
+        }
 
         TextView remove = Ui.button(activity, "Remove", 10, Ui.BTN_SECONDARY);
+        remove.setContentDescription("Remove " + fav.title + " from your Watch list");
         remove.setOnClickListener(v -> removeFavoriteTitle(fav));
         add(column, remove, WRAP, dp(34), 0, 6, 0, 0);
         return card;
     }
 
     private void addAvailability(LinearLayout column, Favorites.Title fav) {
+        if (fav.isPlex()) {
+            return;
+        }
         String key = fav.key();
         if (availLoading.contains(key) || (!availability.containsKey(key)
                 && !availError.contains(key) && !availMissing.contains(key))) {

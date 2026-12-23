@@ -502,9 +502,34 @@ public class MainActivity extends Activity {
         root.addView(contentHost, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
         sportsPane = new SportsPane(this, prefs, netPool, main, this::showAboutDialog);
-        plexPane = new PlexPane(this, prefs, netPool, main, this::showAboutDialog);
+        plexPane = new PlexPane(this, prefs, netPool, main, this::showAboutDialog, () -> {
+            if (favoritesPane != null) {
+                favoritesPane.notifyFavoritesChanged();
+            }
+        });
         favoritesPane = new FavoritesPane(this, prefs, netPool, main, country, language, regionPhrase(),
-                title -> openDetail(title), this::showAboutDialog);
+                new FavoritesPane.Listener() {
+                    @Override
+                    public void openTitle(JustWatchClient.Title title) {
+                        openDetail(title);
+                    }
+
+                    @Override
+                    public void openPlex(Favorites.Title fav) {
+                        showTab(TAB_PLEX);
+                        if (plexPane != null) {
+                            plexPane.openFromSearch(fav.toPlexItem());
+                        }
+                    }
+
+                    @Override
+                    public void loadPlexImage(Favorites.Title fav, ImageView target) {
+                        if (plexPane != null) {
+                            plexPane.loadItemImage(fav.toPlexItem(), target);
+                        }
+                    }
+                },
+                this::showAboutDialog);
 
         searchScreen = buildSearchScreen();
         contentHost.addView(searchScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -1701,10 +1726,10 @@ public class MainActivity extends Activity {
 
         final boolean favorite = Favorites.isTitleFavorite(prefs, title);
         TextView favoriteButton = Ui.button(this,
-                favorite ? "\u2605 In favorites" : "\u2606 Add to favorites",
+                favorite ? "\u2605 In Watch list" : "\u2606 Add to Watch list",
                 12, favorite ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
         favoriteButton.setContentDescription(favorite
-                ? "Remove from favorites" : "Add to favorites");
+                ? "Remove from your Watch list" : "Add to your Watch list");
         favoriteButton.setOnClickListener(v -> {
             Favorites.toggleTitle(prefs, title);
             if (favoritesPane != null) {

@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.26.0.apk](dist/FieldOfStreams-1.26.0.apk).
+1. Download [FieldOfStreams-1.27.0.apk](dist/FieldOfStreams-1.27.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -49,13 +49,13 @@ The APK is signed for local sideloading. It is not on Google Play.
 
 ### Favorites
 
-- Filter chips at the top: **Teams** (default), **Movies & shows**, and **Theaters**.
+- Filter chips at the top: **Teams** (default), **Watch list**, and **Theaters**.
 - The **Theaters** view lists the theater chains and ticket sites from JustWatch listings (for example AMC Theatres, Cinemark, Regal Cinemas, and Atom Tickets), plus **Big Rapids Theater** with a link to its own showtimes page. Add or remove favorites; they stay on the phone.
 - **Add your own theater** takes a theater name and a showtimes link, so a small local theater can be a favorite too. Its **Showtimes** button then shows on movie detail screens.
 - The Teams view lists your favorite teams and has an **Add teams** button that opens the team picker. Their upcoming games show on the Sports tab in the Team menu under **My teams**.
 - The team picker has a name search and the same League menu as Sports, with all leagues, including soccer.
-- Favorite movies and shows show where they can be watched in your region, with service badges. Tap one to see all offers.
-- Add movies and shows from the Movies & shows view, or tap "Add to favorites" on any title details. Picks stay on the phone.
+- The **Watch list** holds the movies and shows you want to watch, from streaming services and from your Plex server. Streaming titles show where they can be watched in your region, with service badges. Plex items show **On your Plex**. Tap a streaming title to see all offers. Tap a Plex item to open it in the Plex tab. Every row has a **Remove** button.
+- Add streaming titles from the Watch list search, or tap **Add to Watch list** on any title detail screen. Add Plex items with **Add to Watch list** on a Plex item screen. The Watch list stays on the phone.
 
 ### Plex
 
@@ -64,6 +64,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Local-only servers: the app keeps your saved server. When it is not reachable, it says the server may be local only and asks you to connect to your home Wi-Fi. With Plex sign-in, it also looks up the server again and tries remote and relay connections when you are away. Manual URL and token setup stays on that address and works at home only.
 - Lists your Movies and TV Shows, with a poster grid and search across your server.
 - Opens TV shows to show their episodes.
+- **Add to Watch list** on a Plex movie, show, or episode screen adds it to the Watch list in Favorites. Tap the same button again to remove it.
 - Plays direct-play video in a full-screen player inside the app, with play, pause, replay, and seek controls.
 - Saves the playback position for each video on the phone. When you open a video again, the player asks **Resume from 12:34?** or **Start over**. The saved position is cleared when the video finishes or is near its start or end.
 - Shows a **Next episode** button when an episode ends and another episode follows in the show. The next episode plays in the same player.
@@ -83,7 +84,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.26.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.27.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

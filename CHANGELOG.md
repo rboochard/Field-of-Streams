@@ -2,6 +2,22 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.27.0 — 2026-12-23
+
+### Added
+- **Watch list**: the **Movies & shows** chip in Favorites is now **Watch list**. It holds the movies and shows you want to watch.
+- **Plex items** can now go on the Watch list. Open a movie, show, or episode in the Plex tab and tap **Add to Watch list**. The button then changes to **★ In Watch list**. Tap it again to remove the item.
+- Plex items on the Watch list show an **On your Plex** line. Tap one to open it in the Plex tab.
+- Every row on the Watch list has a **Remove** button.
+
+### Changed
+- The **Add to favorites** button on a title detail screen (Search, Sports, and Favorites results) is now **Add to Watch list**. It shows **★ In Watch list** when the title is on the list.
+- The Watch list no longer asks JustWatch where a Plex item can be watched.
+
+### Note
+- Version 1.27.0 (versionCode 35). APK output is `dist/FieldOfStreams-1.27.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.27.0.
+
 ## 1.26.0 — 2026-12-23
 
 ### Changed

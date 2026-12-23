@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Saves favorite sports teams, movies, and shows on the phone. */
+/** Saves favorite sports teams, the Watch list (movies and shows), and theaters on the phone. */
 public final class Favorites {
     private Favorites() {}
 
@@ -48,13 +48,38 @@ public final class Favorites {
         public String posterUrl = "";
         public String overview = "";
         public String justWatchUrl = "";
+        /** Empty for a JustWatch title, "plex" for an item on the user's Plex server. */
+        public String source = "";
+        /** Plex poster path. It needs the Plex token, so it is not a plain URL. */
+        public String thumb = "";
 
         public String key() {
-            return id.isEmpty() ? (title + "|" + year).toLowerCase(Locale.US) : id;
+            String base = id.isEmpty() ? (title + "|" + year).toLowerCase(Locale.US) : id;
+            return isPlex() ? "plex:" + base : base;
         }
 
         public boolean isShow() {
             return "SHOW".equals(type);
+        }
+
+        public boolean isEpisode() {
+            return "EPISODE".equals(type);
+        }
+
+        public boolean isPlex() {
+            return "plex".equals(source);
+        }
+
+        /** Rebuilds the Plex item this entry points to, for opening in the Plex tab. */
+        public PlexClient.Item toPlexItem() {
+            PlexClient.Item item = new PlexClient.Item();
+            item.ratingKey = id;
+            item.type = isEpisode() ? "episode" : (isShow() ? "show" : "movie");
+            item.title = title;
+            item.summary = overview;
+            item.thumb = thumb;
+            item.year = year > 0 ? String.valueOf(year) : "";
+            return item;
         }
 
         public JustWatchClient.Title toTitle() {
@@ -196,6 +221,8 @@ public final class Favorites {
                 title.posterUrl = object.optString("posterUrl", "");
                 title.overview = object.optString("overview", "");
                 title.justWatchUrl = object.optString("justWatchUrl", "");
+                title.source = object.optString("source", "");
+                title.thumb = object.optString("thumb", "");
                 if (!title.title.isEmpty()) {
                     titles.add(title);
                 }
@@ -218,6 +245,8 @@ public final class Favorites {
                 object.put("posterUrl", title.posterUrl);
                 object.put("overview", title.overview);
                 object.put("justWatchUrl", title.justWatchUrl);
+                object.put("source", title.source);
+                object.put("thumb", title.thumb);
                 array.put(object);
             } catch (JSONException ignored) {
                 // Skip an item that cannot be written.
@@ -261,6 +290,63 @@ public final class Favorites {
         saved.posterUrl = title.posterUrl;
         saved.overview = title.overview;
         saved.justWatchUrl = title.justWatchUrl;
+        titles.add(saved);
+        saveTitles(prefs, titles);
+        return true;
+    }
+
+    /** Builds a Watch list entry from an item on the user's Plex server. */
+    public static Title plexTitle(PlexClient.Item item) {
+        Title saved = new Title();
+        saved.source = "plex";
+        saved.id = item.ratingKey == null ? "" : item.ratingKey;
+        saved.type = item.isEpisode() ? "EPISODE" : (item.isShow() ? "SHOW" : "MOVIE");
+        saved.title = item.isEpisode() ? item.playableTitle() : item.title;
+        saved.year = parseYear(item.year);
+        saved.overview = item.summary == null ? "" : item.summary;
+        saved.thumb = item.thumb == null ? "" : item.thumb;
+        return saved;
+    }
+
+    private static int parseYear(String value) {
+        if (value == null) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(value.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    public static boolean isPlexTitleFavorite(SharedPreferences prefs, PlexClient.Item item) {
+        if (item == null || item.ratingKey == null || item.ratingKey.isEmpty()) {
+            return false;
+        }
+        String key = plexTitle(item).key();
+        for (Title saved : loadTitles(prefs)) {
+            if (saved.key().equals(key)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Returns true when the Plex item is now on the Watch list, false when it was removed. */
+    public static boolean togglePlexTitle(SharedPreferences prefs, PlexClient.Item item) {
+        if (item == null || item.ratingKey == null || item.ratingKey.isEmpty()) {
+            return false;
+        }
+        Title saved = plexTitle(item);
+        String key = saved.key();
+        List<Title> titles = loadTitles(prefs);
+        for (int i = titles.size() - 1; i >= 0; i--) {
+            if (titles.get(i).key().equals(key)) {
+                titles.remove(i);
+                saveTitles(prefs, titles);
+                return false;
+            }
+        }
         titles.add(saved);
         saveTitles(prefs, titles);
         return true;

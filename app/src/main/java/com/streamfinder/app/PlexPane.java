@@ -60,6 +60,7 @@ final class PlexPane {
     private final SharedPreferences prefs;
     private final ExecutorService pool;
     private final Handler main;
+    private final Runnable onWatchChanged;
     private final ImageLoader images = ImageLoader.get();
     private final FrameLayout root;
     private final LinearLayout mainLayout;
@@ -128,11 +129,12 @@ final class PlexPane {
     };
 
     PlexPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main,
-             final Runnable onAbout) {
+             final Runnable onAbout, final Runnable onWatchChanged) {
         this.activity = activity;
         this.prefs = prefs;
         this.pool = pool;
         this.main = main;
+        this.onWatchChanged = onWatchChanged;
 
         String storedClientId = prefs.getString(PREF_CLIENT_ID, "");
         if (storedClientId.isEmpty()) {
@@ -1983,6 +1985,20 @@ final class PlexPane {
             LinearLayout notice = banner("No direct-play file was found for this item. Open it in Plex instead.", Ui.ACCENT);
             add(body, notice, MATCH, WRAP, 0, 18, 0, 0);
         }
+
+        final boolean inWatchList = Favorites.isPlexTitleFavorite(prefs, item);
+        TextView watchButton = pillButton(
+                inWatchList ? "\u2605 In Watch list" : "\u2606 Add to Watch list", inWatchList);
+        watchButton.setContentDescription(inWatchList
+                ? "Remove from your Watch list" : "Add to your Watch list");
+        watchButton.setOnClickListener(v -> {
+            Favorites.togglePlexTitle(prefs, item);
+            if (onWatchChanged != null) {
+                onWatchChanged.run();
+            }
+            buildDetailOverlay(false);
+        });
+        add(body, watchButton, MATCH, dp(Ui.BTN_HEIGHT), 0, 9, 0, 0);
 
         TextView openPlex = pillButton("Open in Plex", false);
         openPlex.setOnClickListener(v -> openPlexApp());
