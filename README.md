@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.24.0.apk](dist/FieldOfStreams-1.24.0.apk).
+1. Download [FieldOfStreams-1.26.0.apk](dist/FieldOfStreams-1.26.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -29,9 +29,10 @@ The APK is signed for local sideloading. It is not on Google Play.
 - The **In theaters** chip shows movies with showtimes in your region, or searches only in-theater movies when you type a title. If JustWatch sends an empty list on a brief error, the app tries the search one more time.
 - When your Plex server is connected, Search also shows matches from your Plex library in an "On your Plex" section. Tap a Plex result to open it in the Plex tab.
 - Mark your services on the Services tab. Search and title details then show offers from those services only. With none marked, all services show.
-- Switch the availability region (for example, US or GB).
+- Switch the availability region (for example, US or GB) in the **About** dialog. Tap the **i** button in the top bar of any tab.
+- Every tab has the same top bar: the tab name, a **Refresh** button, and the **i** (About) button.
 - Open official service apps and websites from the Services tab.
-- Sort the service list: pick **A to Z** or **Z to A**, then switch **Installed first** and **My plan first** on or off to move those services to the top. The sort stays on the phone.
+- Sort the service list: pick **A to Z** or **Z to A**, then switch **Installed first** or **My plan first** on to move those services to the top. You can pick only one of the two. The sort stays on the phone.
 - Lists 23 services: Netflix, Disney+, ESPN, Peacock, Apple TV, Hulu, HBO Max, Prime Video, Paramount+, Plex, FOX One, TNT, YouTube, YouTube TV, Tubi, Pluto TV, Crunchyroll, Fubo, Starz, Fandango at Home, Discovery+, beIN Sports, and Sky Sports.
 
 ### Sports
@@ -82,7 +83,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.24.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.26.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

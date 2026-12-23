@@ -97,7 +97,8 @@ final class SportsPane {
     private String favTeamsKey = "";
     private String reminderSignature = "";
 
-    SportsPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main) {
+    SportsPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main,
+               final Runnable onAbout) {
         this.activity = activity;
         this.prefs = prefs;
         this.pool = pool;
@@ -111,12 +112,17 @@ final class SportsPane {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(20), dp(10), dp(14), dp(6));
-        TextView title = tv("Sports", 25, Ui.TEXT, true);
-        header.addView(title, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        header.addView(Ui.headerTitle(activity, "Sports"), new LinearLayout.LayoutParams(0, WRAP, 1f));
 
         TextView refreshButton = Ui.button(activity, "Refresh", 12, Ui.BTN_SECONDARY);
+        refreshButton.setContentDescription("Refresh sports");
         refreshButton.setOnClickListener(v -> refresh());
-        header.addView(refreshButton, new LinearLayout.LayoutParams(WRAP, dp(38)));
+        header.addView(refreshButton, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
+
+        TextView about = Ui.infoButton(activity, v -> onAbout.run());
+        LinearLayout.LayoutParams aboutParams = new LinearLayout.LayoutParams(dp(Ui.BTN_HEIGHT), dp(Ui.BTN_HEIGHT));
+        aboutParams.leftMargin = dp(8);
+        header.addView(about, aboutParams);
         root.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         scroll = new ScrollView(activity);
@@ -696,10 +702,10 @@ final class SportsPane {
         addHeading("MY TEAMS", 16);
         if (favTeams.isEmpty()) {
             LinearLayout card = cardBox();
-            card.addView(tv("No favorite teams yet", 15.5f, Ui.TEXT, true),
+            card.addView(tv("No favorite teams yet", 16, Ui.TEXT, true),
                     new LinearLayout.LayoutParams(MATCH, WRAP));
             TextView body = tv("Pick the teams you follow in Favorites. Their next games then show here.",
-                    12.5f, Ui.MUTED, false);
+                    13, Ui.MUTED, false);
             body.setLineSpacing(0, 1.15f);
             add(card, body, MATCH, WRAP, 0, 5, 0, 0);
             add(content, card, MATCH, WRAP, 0, 10, 0, 0);
@@ -711,23 +717,23 @@ final class SportsPane {
         }
         if (!myGamesError.isEmpty() && myGames.isEmpty()) {
             LinearLayout card = cardBox();
-            card.addView(tv("Couldn't load upcoming games", 15.5f, Ui.TEXT, true),
+            card.addView(tv("Couldn't load upcoming games", 16, Ui.TEXT, true),
                     new LinearLayout.LayoutParams(MATCH, WRAP));
             TextView body = tv(myGamesError, 13, Ui.MUTED, false);
             body.setLineSpacing(0, 1.15f);
             add(card, body, MATCH, WRAP, 0, 6, 0, 0);
             TextView retry = Ui.button(activity, "Try again", 12, Ui.BTN_SECONDARY);
             retry.setOnClickListener(v -> loadMyTeamsGames());
-            add(card, retry, WRAP, dp(40), 0, 12, 0, 0);
+            add(card, retry, WRAP, dp(Ui.BTN_HEIGHT), 0, 12, 0, 0);
             add(content, card, MATCH, WRAP, 0, 10, 0, 0);
             return;
         }
         if (myGames.isEmpty()) {
             LinearLayout card = cardBox();
-            card.addView(tv("No upcoming games found", 15.5f, Ui.TEXT, true),
+            card.addView(tv("No upcoming games found", 16, Ui.TEXT, true),
                     new LinearLayout.LayoutParams(MATCH, WRAP));
             TextView body = tv("ESPN has no scheduled games for your teams right now. Check again later.",
-                    12.5f, Ui.MUTED, false);
+                    13, Ui.MUTED, false);
             body.setLineSpacing(0, 1.15f);
             add(card, body, MATCH, WRAP, 0, 5, 0, 0);
             add(content, card, MATCH, WRAP, 0, 10, 0, 0);
@@ -835,14 +841,14 @@ final class SportsPane {
             TextView body = tv(teamError, 13, Ui.MUTED, false);
             body.setLineSpacing(0, 1.15f);
             add(card, body, MATCH, WRAP, 0, 6, 0, 0);
-            TextView retry = Ui.button(activity, "Try again", 13, Ui.BTN_PRIMARY);
+            TextView retry = Ui.button(activity, "Try again", 12, Ui.BTN_PRIMARY);
             retry.setOnClickListener(v -> {
                 SportsClient.League league = leagueForLabel(selectedLeague);
                 if (league != null) {
                     loadTeamSchedule(league, selectedTeamId);
                 }
             });
-            add(card, retry, WRAP, dp(40), 0, 14, 0, 0);
+            add(card, retry, WRAP, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
             add(content, card, MATCH, WRAP, 0, 14, 0, 0);
             return;
         }
@@ -859,9 +865,7 @@ final class SportsPane {
     }
 
     private void addHeading(String text, int topDp) {
-        TextView heading = tv(text, 11.5f, Ui.ACCENT, true);
-        heading.setLetterSpacing(0.12f);
-        add(content, heading, MATCH, WRAP, 0, topDp, 0, 0);
+        add(content, Ui.eyebrow(activity, text), MATCH, WRAP, 0, topDp, 0, 0);
     }
 
     private void addEmptyCard(String titleText, String bodyText, boolean showClear) {
@@ -874,7 +878,7 @@ final class SportsPane {
         if (showClear) {
             TextView clear = Ui.button(activity, "Show all games", 12, Ui.BTN_SECONDARY);
             clear.setOnClickListener(v -> chooseLeague(""));
-            add(card, clear, WRAP, dp(40), 0, 14, 0, 0);
+            add(card, clear, WRAP, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
         }
         add(content, card, MATCH, WRAP, 0, 12, 0, 0);
     }
@@ -894,14 +898,14 @@ final class SportsPane {
         TextView leagueButton = SportsMenu.button(activity, "League", leagueValue, openMenu == MENU_LEAGUE);
         leagueButton.setContentDescription("League menu. Current choice: " + leagueValue);
         leagueButton.setOnClickListener(v -> toggleMenu(MENU_LEAGUE));
-        buttons.addView(leagueButton, new LinearLayout.LayoutParams(0, dp(40), 1f));
+        buttons.addView(leagueButton, new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f));
 
         String teamValue = myTeamsView ? "My teams"
                 : (selectedTeamId.isEmpty() ? "All teams" : selectedTeamName);
         TextView teamButton = SportsMenu.button(activity, "Team", teamValue, openMenu == MENU_TEAM);
         teamButton.setContentDescription("Team menu. Current choice: " + teamValue);
         teamButton.setOnClickListener(v -> toggleMenu(MENU_TEAM));
-        LinearLayout.LayoutParams teamParams = new LinearLayout.LayoutParams(0, dp(40), 1f);
+        LinearLayout.LayoutParams teamParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
         teamParams.leftMargin = dp(8);
         buttons.addView(teamButton, teamParams);
         box.addView(buttons, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -938,7 +942,7 @@ final class SportsPane {
         myTeams.setContentDescription("My teams, " + teamCount
                 + (myTeamsView ? ", selected" : ""));
         myTeams.setOnClickListener(v -> chooseMyTeams());
-        LinearLayout.LayoutParams myTeamsParams = new LinearLayout.LayoutParams(MATCH, dp(42));
+        LinearLayout.LayoutParams myTeamsParams = new LinearLayout.LayoutParams(MATCH, dp(Ui.BTN_HEIGHT));
         myTeamsParams.topMargin = dp(8);
         panel.addView(myTeams, myTeamsParams);
         add(panel, tv("Upcoming games for the teams you follow in Favorites.", 12, Ui.MUTED, false),
@@ -980,7 +984,7 @@ final class SportsPane {
             teamEvents.clear();
             render(true);
         });
-        top.addView(change, new LinearLayout.LayoutParams(WRAP, dp(32)));
+        top.addView(change, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_SMALL)));
         add(panel, top, MATCH, WRAP, 0, 14, 0, 0);
 
         if (league == null) {
@@ -998,7 +1002,7 @@ final class SportsPane {
             add(panel, errorView, MATCH, WRAP, 0, 10, 0, 0);
             TextView retry = Ui.button(activity, "Try again", 12, Ui.BTN_PRIMARY);
             retry.setOnClickListener(v -> loadTeams(league));
-            add(panel, retry, WRAP, dp(38), 0, 8, 0, 0);
+            add(panel, retry, WRAP, dp(Ui.BTN_HEIGHT), 0, 8, 0, 0);
             return panel;
         }
         List<SportsClient.Team> teams = teamCache.get(league.path);
@@ -1013,7 +1017,7 @@ final class SportsPane {
                 selectedTeamId.isEmpty() ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
         allTeams.setContentDescription("All teams" + (selectedTeamId.isEmpty() ? ", selected" : ""));
         allTeams.setOnClickListener(v -> chooseTeam(league, "", ""));
-        LinearLayout.LayoutParams allParams = new LinearLayout.LayoutParams(MATCH, dp(40));
+        LinearLayout.LayoutParams allParams = new LinearLayout.LayoutParams(MATCH, dp(Ui.BTN_HEIGHT));
         allParams.topMargin = dp(8);
         panel.addView(allTeams, allParams);
 
@@ -1028,7 +1032,7 @@ final class SportsPane {
                     selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
             button.setContentDescription(team.name + (selected ? ", selected" : ""));
             button.setOnClickListener(v -> chooseTeam(league, team.id, team.name));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, dp(40));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, dp(Ui.BTN_HEIGHT));
             params.topMargin = dp(6);
             panel.addView(button, params);
         }
@@ -1064,9 +1068,9 @@ final class SportsPane {
                 13, Ui.MUTED, false);
         body.setLineSpacing(0, 1.15f);
         add(card, body, MATCH, WRAP, 0, 6, 0, 0);
-        TextView retry = Ui.button(activity, "Try again", 13, Ui.BTN_PRIMARY);
+        TextView retry = Ui.button(activity, "Try again", 12, Ui.BTN_PRIMARY);
         retry.setOnClickListener(v -> load());
-        add(card, retry, WRAP, dp(40), 0, 14, 0, 0);
+        add(card, retry, WRAP, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
         return card;
     }
 
@@ -1125,13 +1129,13 @@ final class SportsPane {
                         + " before the game. Tap to change or remove."
                 : "Remind me before this game");
         remind.setOnClickListener(v -> showReminderDialog(event));
-        row.addView(remind, new LinearLayout.LayoutParams(0, dp(32), 1f));
+        row.addView(remind, new LinearLayout.LayoutParams(0, dp(Ui.BTN_SMALL), 1f));
 
         TextView calendar = Ui.button(activity, "Calendar", 10.5f, Ui.BTN_SECONDARY);
         calendar.setPadding(dp(4), 0, dp(4), 0);
         calendar.setContentDescription("Add this game to your calendar");
         calendar.setOnClickListener(v -> addToCalendar(event));
-        LinearLayout.LayoutParams calendarParams = new LinearLayout.LayoutParams(0, dp(32), 1f);
+        LinearLayout.LayoutParams calendarParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_SMALL), 1f);
         calendarParams.leftMargin = dp(6);
         row.addView(calendar, calendarParams);
 

@@ -48,16 +48,11 @@ final class SportsMenu {
     }
 
     static TextView sectionLabel(Activity activity, String text) {
-        TextView view = Ui.text(activity, text, 10.5f, Ui.ACCENT, true);
-        view.setLetterSpacing(0.12f);
-        view.setSingleLine(true);
-        view.setEllipsize(TextUtils.TruncateAt.END);
-        return view;
+        return Ui.eyebrow(activity, text);
     }
 
     static void addGroupLabel(Activity activity, LinearLayout panel, String text) {
-        TextView label = Ui.text(activity, text, 10, Ui.DIM, true);
-        label.setLetterSpacing(0.12f);
+        TextView label = Ui.eyebrow(activity, text);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, WRAP);
         params.setMargins(0, Ui.dp(14), 0, 0);
         panel.addView(label, params);
@@ -67,11 +62,10 @@ final class SportsMenu {
     static void addLeagueChoices(Activity activity, LinearLayout panel, String selectedLeague,
                                  boolean includeAll, final LeagueChoice listener) {
         if (includeAll) {
-            TextView all = Ui.button(activity, "All leagues", 12,
-                    selectedLeague.isEmpty() ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+            TextView all = Ui.chip(activity, "All leagues", selectedLeague.isEmpty());
             all.setContentDescription("All leagues" + (selectedLeague.isEmpty() ? ", selected" : ""));
             all.setOnClickListener(v -> listener.onLeague(""));
-            LinearLayout.LayoutParams allParams = new LinearLayout.LayoutParams(MATCH, Ui.dp(42));
+            LinearLayout.LayoutParams allParams = new LinearLayout.LayoutParams(MATCH, Ui.dp(Ui.CHIP_HEIGHT));
             allParams.topMargin = Ui.dp(8);
             panel.addView(all, allParams);
         }
@@ -111,7 +105,7 @@ final class SportsMenu {
             button.setPadding(Ui.dp(6), 0, Ui.dp(6), 0);
             button.setContentDescription(label + (selected ? ", selected" : ""));
             button.setOnClickListener(v -> listener.onLeague(label));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, Ui.dp(40), 1f);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, Ui.dp(Ui.CHIP_HEIGHT), 1f);
             if (column != 0) {
                 params.leftMargin = Ui.dp(6);
             }

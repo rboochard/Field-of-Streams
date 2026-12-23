@@ -392,7 +392,7 @@ public class PlayerActivity extends Activity {
             skipAutoPip = true;
             finish();
         });
-        topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(42)));
+        topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
 
         LinearLayout titleColumn = new LinearLayout(this);
         titleColumn.setOrientation(LinearLayout.VERTICAL);
@@ -414,7 +414,7 @@ public class PlayerActivity extends Activity {
             TextView pipButton = Ui.button(this, "PiP", 11.5f, Ui.BTN_SECONDARY);
             pipButton.setContentDescription("Play in a small window");
             pipButton.setOnClickListener(v -> enterPip());
-            LinearLayout.LayoutParams pipButtonParams = new LinearLayout.LayoutParams(WRAP, dp(42));
+            LinearLayout.LayoutParams pipButtonParams = new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT));
             pipButtonParams.leftMargin = dp(8);
             topBar.addView(pipButton, pipButtonParams);
         }
@@ -422,7 +422,7 @@ public class PlayerActivity extends Activity {
         TextView castButton = Ui.button(this, "Cast", 11.5f, Ui.BTN_SECONDARY);
         castButton.setContentDescription("Cast the phone screen to a TV");
         castButton.setOnClickListener(v -> openCastSettings());
-        LinearLayout.LayoutParams castButtonParams = new LinearLayout.LayoutParams(WRAP, dp(42));
+        LinearLayout.LayoutParams castButtonParams = new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT));
         castButtonParams.leftMargin = dp(8);
         topBar.addView(castButton, castButtonParams);
         root.addView(topBar, new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.TOP));
@@ -510,7 +510,7 @@ public class PlayerActivity extends Activity {
         if (fromPlex) {
             TextView openPlex = Ui.button(this, "Open in Plex", 12.5f, Ui.BTN_PRIMARY);
             openPlex.setOnClickListener(v -> openInPlex());
-            actions.addView(openPlex, new LinearLayout.LayoutParams(0, dp(44), 1f));
+            actions.addView(openPlex, new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f));
         }
 
         TextView close = Ui.button(this, "Back", 12.5f, fromPlex ? Ui.BTN_SECONDARY : Ui.BTN_PRIMARY);
@@ -518,7 +518,7 @@ public class PlayerActivity extends Activity {
             skipAutoPip = true;
             finish();
         });
-        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+                    LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
         closeParams.leftMargin = fromPlex ? dp(10) : 0;
         actions.addView(close, closeParams);
 
@@ -553,10 +553,10 @@ public class PlayerActivity extends Activity {
         resumeActions.setOrientation(LinearLayout.HORIZONTAL);
         TextView resumeButton = Ui.button(this, "Resume", 12.5f, Ui.BTN_PRIMARY);
         resumeButton.setOnClickListener(v -> chooseResume(true));
-        resumeActions.addView(resumeButton, new LinearLayout.LayoutParams(0, dp(44), 1f));
+        resumeActions.addView(resumeButton, new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f));
         TextView startOver = Ui.button(this, "Start over", 12.5f, Ui.BTN_SECONDARY);
         startOver.setOnClickListener(v -> chooseResume(false));
-        LinearLayout.LayoutParams startOverParams = new LinearLayout.LayoutParams(0, dp(44), 1f);
+        LinearLayout.LayoutParams startOverParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
         startOverParams.leftMargin = dp(10);
         resumeActions.addView(startOver, startOverParams);
         LinearLayout.LayoutParams resumeActionsParams = new LinearLayout.LayoutParams(MATCH, WRAP);
@@ -591,7 +591,7 @@ public class PlayerActivity extends Activity {
 
         TextView nextButton = Ui.button(this, "Next episode", 13, Ui.BTN_PRIMARY);
         nextButton.setOnClickListener(v -> playNextEpisode());
-        LinearLayout.LayoutParams nextParams = new LinearLayout.LayoutParams(MATCH, dp(46));
+        LinearLayout.LayoutParams nextParams = new LinearLayout.LayoutParams(MATCH, dp(Ui.BTN_HEIGHT));
         nextParams.topMargin = dp(14);
         endPanel.addView(nextButton, nextParams);
 

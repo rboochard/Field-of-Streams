@@ -2,6 +2,31 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.26.0 — 2026-12-23
+
+### Changed
+- **Top bar on every tab**: each tab now has the same top bar. The title is the tab name (Search, Sports, Favorites, Plex, Services) at 25 sp. On the right are **Refresh** and the **i** (About) button, at the same size on every tab.
+- **Region** moved into the **About** dialog. Tap **i** on any tab, then **Region (US)** (or your region), to change the availability region.
+- **Search**: the large "Find it. Then watch it." heading is gone. Search now starts with the same short intro line as the other tabs.
+- **Buttons** now use two sizes only: 38 dp for normal buttons, and 34 dp for small buttons inside a list row. Text fields and their search buttons are 48 dp tall on every screen.
+- **Chips** (Search filters, Favorites tabs, Services sort, Sports League and Team, Plex libraries, recent searches) are all 38 dp tall with the same 8 dp gap.
+- **Section labels** (for example "HOW IT WORKS", "RECENT SEARCHES", "ON YOUR PLEX", and Sports headings) all use one style: amber, 11 sp, letter spacing 0.12.
+- **Favorites > Add teams** now opens as a full-screen view with the same top bar as the title details and Plex item screens: **Back** on the left and a small label on the right.
+- **Empty and error cards** now use one text size: 16 sp for the title and 13 sp for the body.
+
+### Note
+- Version 1.26.0 (versionCode 34). APK output is `dist/FieldOfStreams-1.26.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.26.0.
+
+## 1.25.0 — 2026-12-23
+
+### Changed
+- **Services** sort: **Installed first** and **My plan first** can no longer both be on. Turning one on turns the other off. If both were on from 1.23.0, the app keeps **Installed first** and turns off **My plan first**.
+
+### Note
+- Version 1.25.0 (versionCode 32). APK output is `dist/FieldOfStreams-1.25.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.25.0.
+
 ## 1.24.0 — 2026-12-23
 
 ### Changed

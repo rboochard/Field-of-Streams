@@ -11,6 +11,7 @@ import android.graphics.drawable.StateListDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.TextView;
 
 /** Colors, shapes and text helpers shared by the app screens. */
@@ -43,6 +44,13 @@ public final class Ui {
     public static final float R_CONTROL = 12f;
     /** Corner radius for small tags and badges. */
     public static final float R_SMALL = 8f;
+
+    /** Height of a normal button or chip. */
+    public static final int BTN_HEIGHT = 38;
+    /** Height of a small button inside a list row. */
+    public static final int BTN_SMALL = 34;
+    /** Height of a chip in a filter or tab row. */
+    public static final int CHIP_HEIGHT = 38;
 
     public static int dp(float value) {
         return Math.round(value * Resources.getSystem().getDisplayMetrics().density);
@@ -119,7 +127,7 @@ public final class Ui {
         view.setGravity(Gravity.CENTER);
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);
-        view.setMinHeight(dp(40));
+        view.setMinHeight(dp(BTN_HEIGHT));
         view.setPadding(dp(14), 0, dp(14), 0);
         view.setClickable(true);
         view.setFocusable(true);
@@ -129,6 +137,35 @@ public final class Ui {
         TextView view = text(context, label, sizeSp, TEXT, true);
         styleButton(view, kind);
         return view;
+    }
+
+    /** Page title in the top bar of every tab. */
+    public static TextView headerTitle(Context context, CharSequence label) {
+        return text(context, label, 25, TEXT, true);
+    }
+
+    /** The round-style "i" button that opens the About dialog. Same size and look on every tab. */
+    public static TextView infoButton(Context context, View.OnClickListener onClick) {
+        TextView view = button(context, "i", 14, BTN_SECONDARY);
+        view.setLetterSpacing(0);
+        view.setPadding(0, 0, 0, 0);
+        view.setContentDescription("About Field of Streams");
+        view.setOnClickListener(onClick);
+        return view;
+    }
+
+    /** Small amber label above a section of content. */
+    public static TextView eyebrow(Context context, CharSequence label) {
+        TextView view = text(context, label, 11, ACCENT, true);
+        view.setLetterSpacing(0.12f);
+        view.setSingleLine(true);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        return view;
+    }
+
+    /** Chip for filter and tab rows: primary face when selected, secondary when not. */
+    public static TextView chip(Context context, CharSequence label, boolean selected) {
+        return button(context, label, 12, selected ? BTN_PRIMARY : BTN_SECONDARY);
     }
 
     public static TextView text(Context context, CharSequence value, float sizeSp, int color, boolean bold) {

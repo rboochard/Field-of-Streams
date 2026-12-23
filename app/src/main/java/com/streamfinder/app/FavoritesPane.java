@@ -56,9 +56,12 @@ final class FavoritesPane {
     private final Listener listener;
     private final ImageLoader images = ImageLoader.get();
 
-    private final LinearLayout root;
+    private final FrameLayout root;
+    private final LinearLayout mainLayout;
     private final ScrollView scroll;
     private final LinearLayout content;
+    private final FrameLayout pickerHost;
+    private ScrollView pickerScroll;
 
     private String country;
     private String language;
@@ -93,7 +96,8 @@ final class FavoritesPane {
     private String pickerFilter = "";
 
     FavoritesPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main,
-                  String country, String language, String regionPhrase, Listener listener) {
+                  String country, String language, String regionPhrase, Listener listener,
+                  final Runnable onAbout) {
         this.activity = activity;
         this.prefs = prefs;
         this.pool = pool;
@@ -103,21 +107,29 @@ final class FavoritesPane {
         this.regionPhrase = regionPhrase;
         this.listener = listener;
 
-        root = new LinearLayout(activity);
-        root.setOrientation(LinearLayout.VERTICAL);
+        root = new FrameLayout(activity);
         root.setBackgroundColor(Ui.BG);
+
+        mainLayout = new LinearLayout(activity);
+        mainLayout.setOrientation(LinearLayout.VERTICAL);
+        mainLayout.setBackgroundColor(Ui.BG);
 
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(20), dp(10), dp(14), dp(6));
-        header.addView(tv("Favorites", 25, Ui.TEXT, true),
-                new LinearLayout.LayoutParams(0, WRAP, 1f));
+        header.addView(Ui.headerTitle(activity, "Favorites"), new LinearLayout.LayoutParams(0, WRAP, 1f));
 
         TextView refresh = Ui.button(activity, "Refresh", 12, Ui.BTN_SECONDARY);
+        refresh.setContentDescription("Refresh favorites");
         refresh.setOnClickListener(v -> refreshAll());
-        header.addView(refresh, new LinearLayout.LayoutParams(WRAP, dp(38)));
-        root.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
+        header.addView(refresh, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
+
+        TextView about = Ui.infoButton(activity, v -> onAbout.run());
+        LinearLayout.LayoutParams aboutParams = new LinearLayout.LayoutParams(dp(Ui.BTN_HEIGHT), dp(Ui.BTN_HEIGHT));
+        aboutParams.leftMargin = dp(8);
+        header.addView(about, aboutParams);
+        mainLayout.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         scroll = new ScrollView(activity);
         scroll.setFillViewport(true);
@@ -127,7 +139,14 @@ final class FavoritesPane {
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(20), dp(8), dp(20), dp(28));
         scroll.addView(content, new FrameLayout.LayoutParams(MATCH, WRAP));
-        root.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        mainLayout.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+        root.addView(mainLayout, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        pickerHost = new FrameLayout(activity);
+        pickerHost.setBackgroundColor(Ui.BG);
+        pickerHost.setClickable(true);
+        pickerHost.setVisibility(View.GONE);
+        root.addView(pickerHost, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         render();
     }
@@ -407,6 +426,19 @@ final class FavoritesPane {
     }
 
     private void render(boolean keepScroll) {
+        if (pickerOpen) {
+            final int oldPickerY = pickerScroll != null ? pickerScroll.getScrollY() : 0;
+            final boolean keepPicker = keepScroll;
+            renderPickerOverlay();
+            if (pickerScroll != null) {
+                pickerScroll.post(() -> pickerScroll.scrollTo(0, keepPicker ? oldPickerY : 0));
+            }
+            return;
+        }
+        mainLayout.setVisibility(View.VISIBLE);
+        pickerHost.setVisibility(View.GONE);
+        pickerHost.removeAllViews();
+        pickerScroll = null;
         final int oldScrollY = scroll.getScrollY();
         content.removeAllViews();
         renderMain(content);
@@ -422,16 +454,53 @@ final class FavoritesPane {
     private void renderMain(LinearLayout parent) {
         renderTopFilters(parent);
         if (favView == VIEW_TEAMS) {
-            if (pickerOpen) {
-                renderPicker(parent);
-            } else {
-                renderTeamsView(parent);
-            }
+            renderTeamsView(parent);
         } else if (favView == VIEW_THEATERS) {
             renderTheatersView(parent);
         } else {
             renderTitlesView(parent);
         }
+    }
+
+    /** Team picker as a full-screen view, with the same top bar as the detail screens. */
+    private void renderPickerOverlay() {
+        pickerHost.removeAllViews();
+        pickerHost.setVisibility(View.VISIBLE);
+        mainLayout.setVisibility(View.INVISIBLE);
+
+        LinearLayout wrapper = new LinearLayout(activity);
+        wrapper.setOrientation(LinearLayout.VERTICAL);
+        wrapper.setBackgroundColor(Ui.BG);
+
+        LinearLayout topBar = new LinearLayout(activity);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(12), dp(6), dp(18), dp(4));
+
+        TextView back = Ui.button(activity, "\u2190  Back", 12, Ui.BTN_SECONDARY);
+        back.setContentDescription("Back to favorites");
+        back.setOnClickListener(v -> closePicker());
+        topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
+
+        View spacer = new View(activity);
+        topBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        TextView topLabel = tv("ADD TEAMS", 10, Ui.DIM, true);
+        topLabel.setLetterSpacing(0.12f);
+        topBar.addView(topLabel, new LinearLayout.LayoutParams(WRAP, WRAP));
+        wrapper.addView(topBar, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        pickerScroll = new ScrollView(activity);
+        pickerScroll.setFillViewport(true);
+        pickerScroll.setVerticalScrollBarEnabled(false);
+        LinearLayout body = new LinearLayout(activity);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(20), dp(6), dp(20), dp(28));
+        pickerScroll.addView(body, new FrameLayout.LayoutParams(MATCH, WRAP));
+        wrapper.addView(pickerScroll, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+
+        pickerHost.addView(wrapper, new FrameLayout.LayoutParams(MATCH, MATCH));
+        renderPicker(body);
     }
 
     private void renderTopFilters(LinearLayout parent) {
@@ -465,21 +534,21 @@ final class FavoritesPane {
 
     private void renderTeamsView(LinearLayout parent) {
         TextView intro = tv("Your teams and their upcoming games show in Sports under My teams. Use Add teams below to pick teams from every league, including soccer.",
-                13, Ui.MUTED, false);
+                13.5f, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
         add(parent, intro, MATCH, WRAP, 0, 12, 0, 0);
 
         if (favTeams.isEmpty()) {
             LinearLayout card = cardBox();
-            card.addView(tv("No favorite teams yet", 15.5f, Ui.TEXT, true),
+            card.addView(tv("No favorite teams yet", 16, Ui.TEXT, true),
                     new LinearLayout.LayoutParams(MATCH, WRAP));
             TextView body = tv("Pick the teams you follow. Their next games then show in Sports under My teams.",
-                    12.5f, Ui.MUTED, false);
+                    13, Ui.MUTED, false);
             body.setLineSpacing(0, 1.15f);
             add(card, body, MATCH, WRAP, 0, 5, 0, 0);
             TextView add = pillButton("Add teams", true);
             add.setOnClickListener(v -> openPicker());
-            add(card, add, MATCH, dp(42), 0, 12, 0, 0);
+            add(card, add, MATCH, dp(Ui.BTN_HEIGHT), 0, 12, 0, 0);
             add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
             return;
         }
@@ -526,7 +595,7 @@ final class FavoritesPane {
         }
         TextView add = pillButton("Add teams", true);
         add.setOnClickListener(v -> openPicker());
-        add(card, add, MATCH, dp(40), 0, 8, 0, 4);
+        add(card, add, MATCH, dp(Ui.BTN_HEIGHT), 0, 8, 0, 4);
         add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
     }
 
@@ -539,7 +608,7 @@ final class FavoritesPane {
         if (selected) {
             chip.post(() -> scroller.scrollTo(Math.max(0, chip.getLeft() - dp(16)), 0));
         }
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, WRAP);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
         params.rightMargin = dp(8);
         row.addView(chip, params);
         return chip;
@@ -547,16 +616,16 @@ final class FavoritesPane {
 
     private void renderTheatersView(LinearLayout parent) {
         TextView intro = tv("Pick the theaters you go to. Their showtimes show first on a movie page. Local theaters open their own showtimes page from each movie.",
-                13, Ui.MUTED, false);
+                13.5f, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
         add(parent, intro, MATCH, WRAP, 0, 12, 0, 0);
 
         if (favTheaters.isEmpty()) {
             LinearLayout card = cardBox();
-            card.addView(tv("No favorite theaters yet", 15.5f, Ui.TEXT, true),
+            card.addView(tv("No favorite theaters yet", 16, Ui.TEXT, true),
                     new LinearLayout.LayoutParams(MATCH, WRAP));
             TextView body = tv("Add a theater below, or add your own at the bottom. When a movie has showtimes there, that theater shows first with a Favorite theater label.",
-                    12.5f, Ui.MUTED, false);
+                    13, Ui.MUTED, false);
             body.setLineSpacing(0, 1.15f);
             add(card, body, MATCH, WRAP, 0, 5, 0, 0);
             add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
@@ -632,7 +701,7 @@ final class FavoritesPane {
             list.addView(rowView, new LinearLayout.LayoutParams(MATCH, WRAP));
         }
         if (remaining == 0) {
-            list.addView(tv("All listed theaters are in your favorites.", 12.5f, Ui.MUTED, false),
+            list.addView(tv("All listed theaters are in your favorites.", 13, Ui.MUTED, false),
                     new LinearLayout.LayoutParams(MATCH, WRAP));
         }
         add(parent, list, MATCH, WRAP, 0, 8, 0, 0);
@@ -683,7 +752,7 @@ final class FavoritesPane {
             reloadFavorites();
             render();
         });
-        add(customCard, addCustom, MATCH, dp(42), 0, 10, 0, 0);
+        add(customCard, addCustom, MATCH, dp(Ui.BTN_HEIGHT), 0, 10, 0, 0);
         add(parent, customCard, MATCH, WRAP, 0, 8, 0, 0);
 
         TextView credit = tv("Theater names come from JustWatch listings. Favorite theaters stay on this phone.",
@@ -715,7 +784,7 @@ final class FavoritesPane {
 
     private void renderTitlesView(LinearLayout parent) {
         TextView intro = tv("Add favorite movies and shows. See where they are streaming in your region. Tap a favorite for all offers.",
-                13, Ui.MUTED, false);
+                13.5f, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
         add(parent, intro, MATCH, WRAP, 0, 12, 0, 0);
 
@@ -927,19 +996,10 @@ final class FavoritesPane {
     }
 
     private void renderPicker(LinearLayout parent) {
-        LinearLayout top = new LinearLayout(activity);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = Ui.button(activity, "\u2190  Back", 12, Ui.BTN_SECONDARY);
-        back.setOnClickListener(v -> closePicker());
-        top.addView(back, new LinearLayout.LayoutParams(WRAP, dp(44)));
-        parent.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        add(parent, tv("Add teams", 22, Ui.TEXT, true), MATCH, WRAP, 0, 6, 0, 0);
         TextView intro = tv("Pick the teams you follow. Tap Add to add a team. Their next games then show in Sports under My teams.",
-                13, Ui.MUTED, false);
+                13.5f, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
-        add(parent, intro, MATCH, WRAP, 0, 4, 0, 0);
+        add(parent, intro, MATCH, WRAP, 0, 0, 0, 0);
 
         LinearLayout filterRow = new LinearLayout(activity);
         filterRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -971,14 +1031,14 @@ final class FavoritesPane {
             }
             return false;
         });
-        filterRow.addView(input, new LinearLayout.LayoutParams(0, dp(46), 1f));
+        filterRow.addView(input, new LinearLayout.LayoutParams(0, dp(48), 1f));
         TextView find = Ui.button(activity, "Find", 12, Ui.BTN_PRIMARY);
         find.setOnClickListener(v -> {
             pickerFilter = input.getText().toString().trim();
             hideKeyboard(input);
             render(true);
         });
-        LinearLayout.LayoutParams findParams = new LinearLayout.LayoutParams(WRAP, dp(46));
+        LinearLayout.LayoutParams findParams = new LinearLayout.LayoutParams(WRAP, dp(48));
         findParams.leftMargin = dp(8);
         filterRow.addView(find, findParams);
         add(parent, filterRow, MATCH, WRAP, 0, 12, 0, 0);
@@ -991,7 +1051,7 @@ final class FavoritesPane {
             pickerLeagueMenuOpen = !pickerLeagueMenuOpen;
             render(true);
         });
-        add(parent, leagueButton, MATCH, dp(40), 0, 12, 0, 0);
+        add(parent, leagueButton, MATCH, dp(Ui.BTN_HEIGHT), 0, 12, 0, 0);
 
         if (pickerLeagueMenuOpen) {
             LinearLayout panel = SportsMenu.panel(activity);
@@ -1230,9 +1290,7 @@ final class FavoritesPane {
     }
 
     private TextView heading(String text) {
-        TextView view = tv(text, 11.5f, Ui.ACCENT, true);
-        view.setLetterSpacing(0.12f);
-        return view;
+        return Ui.eyebrow(activity, text);
     }
 
     private LinearLayout cardBox() {
@@ -1246,15 +1304,15 @@ final class FavoritesPane {
     private LinearLayout messageCard(String titleText, String bodyText, String actionLabel,
                                      final Runnable action) {
         LinearLayout card = cardBox();
-        card.addView(tv(titleText, 15.5f, Ui.TEXT, true),
+        card.addView(tv(titleText, 16, Ui.TEXT, true),
                 new LinearLayout.LayoutParams(MATCH, WRAP));
-        TextView body = tv(bodyText, 12.5f, Ui.MUTED, false);
+        TextView body = tv(bodyText, 13, Ui.MUTED, false);
         body.setLineSpacing(0, 1.15f);
         add(card, body, MATCH, WRAP, 0, 6, 0, 0);
         if (actionLabel != null && action != null) {
             TextView button = pillButton(actionLabel, true);
             button.setOnClickListener(v -> action.run());
-            add(card, button, WRAP, dp(40), 0, 12, 0, 0);
+            add(card, button, WRAP, dp(Ui.BTN_HEIGHT), 0, 12, 0, 0);
         }
         return card;
     }

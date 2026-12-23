@@ -112,7 +112,6 @@ public class MainActivity extends Activity {
     private LinearLayout recentContainer;
     private LinearLayout filterRow;
     private TextView resultsSummary;
-    private TextView regionButton;
     private TextView searchSubtitle;
     private EditText searchInput;
     private final List<TextView> filterChips = new ArrayList<>();
@@ -493,14 +492,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    private TextView makeInfoButton() {
-        TextView button = Ui.button(this, "i", 14, Ui.BTN_SECONDARY);
-        button.setLetterSpacing(0);
-        button.setPadding(0, 0, 0, 0);
-        button.setOnClickListener(v -> showAboutDialog());
-        button.setContentDescription("About Field of Streams");
-        return button;
-    }
 
     // ---------------------------------------------------------------------
     // App shell
@@ -510,10 +501,10 @@ public class MainActivity extends Activity {
         contentHost = new FrameLayout(this);
         root.addView(contentHost, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
-        sportsPane = new SportsPane(this, prefs, netPool, main);
-        plexPane = new PlexPane(this, prefs, netPool, main);
+        sportsPane = new SportsPane(this, prefs, netPool, main, this::showAboutDialog);
+        plexPane = new PlexPane(this, prefs, netPool, main, this::showAboutDialog);
         favoritesPane = new FavoritesPane(this, prefs, netPool, main, country, language, regionPhrase(),
-                title -> openDetail(title));
+                title -> openDetail(title), this::showAboutDialog);
 
         searchScreen = buildSearchScreen();
         contentHost.addView(searchScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -651,21 +642,15 @@ public class MainActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(20), dp(10), dp(14), dp(6));
 
-        SpannableString brand = new SpannableString("Field of Streams");
-        brand.setSpan(new ForegroundColorSpan(Ui.ACCENT), 9, 16, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-        TextView brandView = tv(brand, 23, Ui.TEXT, true);
-        brandView.setLetterSpacing(-0.02f);
-        header.addView(brandView, new LinearLayout.LayoutParams(WRAP, WRAP));
+        header.addView(Ui.headerTitle(this, "Search"), new LinearLayout.LayoutParams(0, WRAP, 1f));
 
-        View spacer = new View(this);
-        header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView refresh = Ui.button(this, "Refresh", 12, Ui.BTN_SECONDARY);
+        refresh.setContentDescription("Refresh search");
+        refresh.setOnClickListener(v -> refreshSearchScreen());
+        header.addView(refresh, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
 
-        regionButton = Ui.button(this, "", 12, Ui.BTN_SECONDARY);
-        regionButton.setOnClickListener(v -> showRegionDialog());
-        header.addView(regionButton, new LinearLayout.LayoutParams(WRAP, dp(38)));
-
-        TextView info = makeInfoButton();
-        LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(dp(36), dp(36));
+        TextView info = Ui.infoButton(this, v -> showAboutDialog());
+        LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(dp(Ui.BTN_HEIGHT), dp(Ui.BTN_HEIGHT));
         infoParams.leftMargin = dp(8);
         header.addView(info, infoParams);
         screen.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -680,12 +665,9 @@ public class MainActivity extends Activity {
         body.setPadding(dp(20), dp(8), dp(20), dp(28));
         searchScroll.addView(body, new FrameLayout.LayoutParams(MATCH, WRAP));
 
-        body.addView(tv("Find it. Then watch it.", 23, Ui.TEXT, true),
-                new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        searchSubtitle = tv("", 14, Ui.MUTED, false);
+        searchSubtitle = tv("", 13.5f, Ui.MUTED, false);
         searchSubtitle.setLineSpacing(0, 1.15f);
-        add(body, searchSubtitle, MATCH, WRAP, 0, 6, 0, 0);
+        add(body, searchSubtitle, MATCH, WRAP, 0, 0, 0, 0);
 
         LinearLayout searchRow = new LinearLayout(this);
         searchRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -715,12 +697,12 @@ public class MainActivity extends Activity {
             }
             return false;
         });
-        searchRow.addView(searchInput, new LinearLayout.LayoutParams(0, dp(52), 1f));
+        searchRow.addView(searchInput, new LinearLayout.LayoutParams(0, dp(48), 1f));
 
         TextView searchButton = Ui.button(this, "Search", 14, Ui.BTN_PRIMARY);
         searchButton.setMinWidth(dp(86));
         searchButton.setOnClickListener(v -> startSearchFromInput());
-        LinearLayout.LayoutParams searchButtonParams = new LinearLayout.LayoutParams(WRAP, dp(52));
+        LinearLayout.LayoutParams searchButtonParams = new LinearLayout.LayoutParams(WRAP, dp(48));
         searchButtonParams.leftMargin = dp(8);
         searchRow.addView(searchButton, searchButtonParams);
         add(body, searchRow, MATCH, WRAP, 0, 16, 0, 0);
@@ -766,12 +748,10 @@ public class MainActivity extends Activity {
     }
 
     private void addFilterChip(LinearLayout parent, String label, final String type) {
-        TextView chip = tv(label, 13, Ui.MUTED, true);
+        TextView chip = tv(label, 12, Ui.MUTED, true);
         chip.setTag(type);
-        chip.setGravity(Gravity.CENTER);
-        chip.setPadding(dp(15), dp(8), dp(15), dp(8));
         chip.setOnClickListener(v -> onFilterClicked((String) v.getTag()));
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, WRAP);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
         params.rightMargin = dp(8);
         parent.addView(chip, params);
         filterChips.add(chip);
@@ -813,6 +793,22 @@ public class MainActivity extends Activity {
             query = query.substring(0, 100).trim();
         }
         return query;
+    }
+
+    /** Top bar Refresh: runs the current search again, or reloads the start screen. */
+    private void refreshSearchScreen() {
+        if (searchLoading) {
+            return;
+        }
+        if (!currentQuery.isEmpty()) {
+            performSearch(currentQuery, false);
+        } else if ("CINEMA".equals(typeFilter)) {
+            loadTheaters();
+        } else if (!normalizedInput().isEmpty()) {
+            startSearchFromInput();
+        } else {
+            renderDiscover();
+        }
     }
 
     private void startSearchFromInput() {
@@ -1021,7 +1017,7 @@ public class MainActivity extends Activity {
         body.setLineSpacing(0, 1.15f);
         add(card, body, MATCH, WRAP, 0, 6, 0, 0);
 
-        TextView retry = Ui.button(this, "Try again", 13, Ui.BTN_PRIMARY);
+        TextView retry = Ui.button(this, "Try again", 12, Ui.BTN_PRIMARY);
         retry.setOnClickListener(v -> {
             if ("CINEMA".equals(typeFilter) && currentQuery.isEmpty()) {
                 loadTheaters();
@@ -1029,7 +1025,7 @@ public class MainActivity extends Activity {
                 performSearch(currentQuery, false);
             }
         });
-        add(card, retry, WRAP, dp(40), 0, 14, 0, 0);
+        add(card, retry, WRAP, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
         resultsContainer.addView(card, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
 
@@ -1100,10 +1096,8 @@ public class MainActivity extends Activity {
             return;
         }
         String server = plexPane.serverDisplayName();
-        TextView header = tv("ON YOUR PLEX" + (server.isEmpty() ? "" : " \u00B7 " + server),
-                11.5f, Ui.TEAL, true);
-        header.setLetterSpacing(0.12f);
-        add(parent, header, MATCH, WRAP, 0, 2, 0, 6);
+        add(parent, Ui.eyebrow(this, "ON YOUR PLEX" + (server.isEmpty() ? "" : " \u00B7 " + server)),
+                MATCH, WRAP, 0, 2, 0, 6);
 
         if (plexLoading) {
             add(parent, tv("Searching your Plex server\u2026", 12.5f, Ui.MUTED, false),
@@ -1403,17 +1397,13 @@ public class MainActivity extends Activity {
         card.setBackground(Ui.card());
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
 
-        TextView eyebrow = tv("HOW IT WORKS", 11, Ui.ACCENT, true);
-        eyebrow.setLetterSpacing(0.12f);
-        card.addView(eyebrow, new LinearLayout.LayoutParams(MATCH, WRAP));
+        card.addView(Ui.eyebrow(this, "HOW IT WORKS"), new LinearLayout.LayoutParams(MATCH, WRAP));
         addStep(card, "1", "Search a title", "Type the name of a movie or show.");
         addStep(card, "2", "Compare options", "See which services have it, and the price.");
         addStep(card, "3", "Watch where it fits", "Plex items play in this app. Other services open in their official app or site.");
         resultsContainer.addView(card, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        TextView tryLabel = tv("TRY A SEARCH", 11, Ui.DIM, true);
-        tryLabel.setLetterSpacing(0.12f);
-        add(resultsContainer, tryLabel, MATCH, WRAP, 2, 20, 0, 0);
+        add(resultsContainer, Ui.eyebrow(this, "TRY A SEARCH"), MATCH, WRAP, 2, 20, 0, 0);
 
         HorizontalScrollView scroller = new HorizontalScrollView(this);
         scroller.setHorizontalScrollBarEnabled(false);
@@ -1430,7 +1420,7 @@ public class MainActivity extends Activity {
                 searchInput.setSelection(suggestion.length());
                 startSearchFromInput();
             });
-            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
             chipParams.rightMargin = dp(8);
             row.addView(chip, chipParams);
         }
@@ -1516,9 +1506,8 @@ public class MainActivity extends Activity {
         }
         recentContainer.setVisibility(View.VISIBLE);
 
-        TextView label = tv("RECENT SEARCHES", 11, Ui.DIM, true);
-        label.setLetterSpacing(0.12f);
-        recentContainer.addView(label, new LinearLayout.LayoutParams(MATCH, WRAP));
+        recentContainer.addView(Ui.eyebrow(this, "RECENT SEARCHES"),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
 
         HorizontalScrollView scroller = new HorizontalScrollView(this);
         scroller.setHorizontalScrollBarEnabled(false);
@@ -1561,7 +1550,7 @@ public class MainActivity extends Activity {
             remove.setOnClickListener(v -> removeRecent(query));
             chip.addView(remove, new LinearLayout.LayoutParams(WRAP, MATCH));
 
-            LinearLayout.LayoutParams entryParams = new LinearLayout.LayoutParams(WRAP, dp(40));
+            LinearLayout.LayoutParams entryParams = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
             entryParams.rightMargin = dp(8);
             row.addView(chip, entryParams);
         }
@@ -1659,7 +1648,7 @@ public class MainActivity extends Activity {
         TextView back = Ui.button(this, "\u2190  Back", 12, Ui.BTN_SECONDARY);
         back.setContentDescription("Back to results");
         back.setOnClickListener(v -> closeDetail());
-        topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(44)));
+        topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
 
         View spacer = new View(this);
         topBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
@@ -1700,9 +1689,8 @@ public class MainActivity extends Activity {
         body.setPadding(dp(20), dp(title.backdropUrl.isEmpty() ? 6 : 6), dp(20), dp(28));
         content.addView(body, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        TextView type = tv(title.isShow() ? "TV SHOW" : "MOVIE", 11, Ui.ACCENT, true);
-        type.setLetterSpacing(0.14f);
-        body.addView(type, new LinearLayout.LayoutParams(MATCH, WRAP));
+        body.addView(Ui.eyebrow(this, title.isShow() ? "TV SHOW" : "MOVIE"),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
 
         TextView titleView = tv(title.title, 25, Ui.TEXT, true);
         titleView.setLetterSpacing(-0.01f);
@@ -1753,27 +1741,27 @@ public class MainActivity extends Activity {
             notice.setBackground(Ui.card());
             notice.setPadding(dp(16), dp(16), dp(16), dp(16));
             notice.addView(tv("Not streaming or in theaters in " + regionPhrase() + " right now",
-                            14.5f, Ui.TEXT, true),
+                            16, Ui.TEXT, true),
                     new LinearLayout.LayoutParams(MATCH, WRAP));
             TextView note = tv("Availability changes often. Open JustWatch to check for updates.",
-                    12.5f, Ui.MUTED, false);
+                    13, Ui.MUTED, false);
             note.setLineSpacing(0, 1.15f);
             add(notice, note, MATCH, WRAP, 0, 5, 0, 0);
 
             TextView openJw = Ui.button(this, "Open JustWatch", 12.5f, Ui.BTN_PRIMARY);
             openJw.setOnClickListener(v -> openExternal(title.justWatchUrl, "Could not open JustWatch."));
-            add(notice, openJw, MATCH, dp(42), 0, 12, 0, 0);
+            add(notice, openJw, MATCH, dp(Ui.BTN_HEIGHT), 0, 12, 0, 0);
             add(body, notice, MATCH, WRAP, 0, 14, 0, 0);
         } else if (offers.isEmpty()) {
             LinearLayout notice = new LinearLayout(this);
             notice.setOrientation(LinearLayout.VERTICAL);
             notice.setBackground(Ui.card());
             notice.setPadding(dp(16), dp(16), dp(16), dp(16));
-            notice.addView(tv("Not on your services", 14.5f, Ui.TEXT, true),
+            notice.addView(tv("Not on your services", 16, Ui.TEXT, true),
                     new LinearLayout.LayoutParams(MATCH, WRAP));
             TextView note = tv("This title is not on the services you selected. "
                             + "Change your services on the Services tab.",
-                    12.5f, Ui.MUTED, false);
+                    13, Ui.MUTED, false);
             note.setLineSpacing(0, 1.15f);
             add(notice, note, MATCH, WRAP, 0, 5, 0, 0);
 
@@ -1783,7 +1771,7 @@ public class MainActivity extends Activity {
                 saveMyServices();
                 openDetail(title);
             });
-            add(notice, showAll, MATCH, dp(42), 0, 12, 0, 0);
+            add(notice, showAll, MATCH, dp(Ui.BTN_HEIGHT), 0, 12, 0, 0);
             add(body, notice, MATCH, WRAP, 0, 14, 0, 0);
         } else {
             int[] ranks = {
@@ -1841,7 +1829,7 @@ public class MainActivity extends Activity {
 
             TextView more = Ui.button(this, "More options on JustWatch", 12.5f, Ui.BTN_SECONDARY);
             more.setOnClickListener(v -> openExternal(title.justWatchUrl, "Could not open JustWatch."));
-            add(body, more, MATCH, dp(46), 0, 20, 0, 0);
+            add(body, more, MATCH, dp(Ui.BTN_HEIGHT), 0, 20, 0, 0);
         }
 
         boolean hasCinemaOffer = false;
@@ -1936,7 +1924,7 @@ public class MainActivity extends Activity {
             openExternal("https://www.fandango.com/search?q=" + titleQuery,
                     "Could not open Fandango.");
         });
-        add(card, find, MATCH, dp(42), 0, 12, 0, 0);
+        add(card, find, MATCH, dp(Ui.BTN_HEIGHT), 0, 12, 0, 0);
 
         TextView atom = Ui.button(this, "Atom Tickets", 12.5f, Ui.BTN_SECONDARY);
         atom.setContentDescription("Find showtimes for " + title.title + " on Atom Tickets");
@@ -1945,7 +1933,7 @@ public class MainActivity extends Activity {
             openExternal("https://www.atomtickets.com/search?query=" + titleQuery,
                     "Could not open Atom Tickets.");
         });
-        add(card, atom, MATCH, dp(40), 0, 8, 0, 0);
+        add(card, atom, MATCH, dp(Ui.BTN_HEIGHT), 0, 8, 0, 0);
 
         TextView credit = tv("Showtime search opens Fandango or Atom Tickets. "
                         + "Both list theaters in the United States. Field of Streams does not sell tickets "
@@ -2020,10 +2008,10 @@ public class MainActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(Ui.card());
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        card.addView(tv("Your theaters", 13, Ui.ACCENT, true),
+        card.addView(Ui.eyebrow(this, "Your theaters"),
                 new LinearLayout.LayoutParams(MATCH, WRAP));
         TextView note = tv("Open a theater's own showtimes page to check this movie.",
-                12.5f, Ui.MUTED, false);
+                13, Ui.MUTED, false);
         note.setLineSpacing(0, 1.15f);
         add(card, note, MATCH, WRAP, 0, 5, 0, 0);
 
@@ -2122,9 +2110,17 @@ public class MainActivity extends Activity {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(20), dp(10), dp(14), dp(6));
-        header.addView(tv("Streaming services", 25, Ui.TEXT, true),
-                new LinearLayout.LayoutParams(0, WRAP, 1f));
-        header.addView(makeInfoButton(), new LinearLayout.LayoutParams(dp(36), dp(36)));
+        header.addView(Ui.headerTitle(this, "Services"), new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+        TextView refresh = Ui.button(this, "Refresh", 12, Ui.BTN_SECONDARY);
+        refresh.setContentDescription("Refresh services");
+        refresh.setOnClickListener(v -> renderServices());
+        header.addView(refresh, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
+
+        TextView info = Ui.infoButton(this, v -> showAboutDialog());
+        LinearLayout.LayoutParams infoParams = new LinearLayout.LayoutParams(dp(Ui.BTN_HEIGHT), dp(Ui.BTN_HEIGHT));
+        infoParams.leftMargin = dp(8);
+        header.addView(info, infoParams);
         screen.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         servicesScroll = new ScrollView(this);
@@ -2149,7 +2145,7 @@ public class MainActivity extends Activity {
         TextView intro = tv("Open a service to sign in or start watching. Install it first if it is not on your phone.\n\n"
                         + "Mark the services you have. Search then shows only those services. "
                         + "With none marked, all services show.",
-                14, Ui.MUTED, false);
+                13.5f, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
         servicesBody.addView(intro, new LinearLayout.LayoutParams(MATCH, WRAP));
 
@@ -2214,6 +2210,11 @@ public class MainActivity extends Activity {
         serviceSortDir = "za".equals(prefs.getString(PREF_SERVICE_SORT_DIR, "az")) ? "za" : "az";
         serviceSortInstalled = prefs.getBoolean(PREF_SERVICE_SORT_INSTALLED, false);
         serviceSortPlan = prefs.getBoolean(PREF_SERVICE_SORT_PLAN, false);
+        // Installed first and My plan first cannot both be on. Keep Installed first.
+        if (serviceSortInstalled && serviceSortPlan) {
+            serviceSortPlan = false;
+            prefs.edit().putBoolean(PREF_SERVICE_SORT_PLAN, false).apply();
+        }
     }
 
     /** Sort chips above the service list: A to Z or Z to A, then Installed first and My plan first. */
@@ -2237,8 +2238,8 @@ public class MainActivity extends Activity {
         // Modifiers that sort on top of A to Z or Z to A.
         TextView installed = sortChip("Installed first", serviceSortInstalled,
                 () -> setServiceSortInstalled(!serviceSortInstalled));
-        LinearLayout.LayoutParams installedParams = new LinearLayout.LayoutParams(WRAP, dp(38));
-        installedParams.leftMargin = dp(18);
+        LinearLayout.LayoutParams installedParams = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
+        installedParams.leftMargin = dp(8);
         row.addView(installed, installedParams);
 
         TextView plan = sortChip("My plan first", serviceSortPlan,
@@ -2273,7 +2274,16 @@ public class MainActivity extends Activity {
             return;
         }
         serviceSortInstalled = value;
-        prefs.edit().putBoolean(PREF_SERVICE_SORT_INSTALLED, value).apply();
+        if (value) {
+            // Installed first and My plan first cannot both be on.
+            serviceSortPlan = false;
+            prefs.edit()
+                    .putBoolean(PREF_SERVICE_SORT_INSTALLED, true)
+                    .putBoolean(PREF_SERVICE_SORT_PLAN, false)
+                    .apply();
+        } else {
+            prefs.edit().putBoolean(PREF_SERVICE_SORT_INSTALLED, false).apply();
+        }
         renderServices();
     }
 
@@ -2282,13 +2292,22 @@ public class MainActivity extends Activity {
             return;
         }
         serviceSortPlan = value;
-        prefs.edit().putBoolean(PREF_SERVICE_SORT_PLAN, value).apply();
+        if (value) {
+            // Installed first and My plan first cannot both be on.
+            serviceSortInstalled = false;
+            prefs.edit()
+                    .putBoolean(PREF_SERVICE_SORT_PLAN, true)
+                    .putBoolean(PREF_SERVICE_SORT_INSTALLED, false)
+                    .apply();
+        } else {
+            prefs.edit().putBoolean(PREF_SERVICE_SORT_PLAN, false).apply();
+        }
         renderServices();
     }
 
     /**
-     * Services sorted A to Z or Z to A. With Installed first or My plan first on,
-     * those services move to the top, in the same letter order.
+     * Services sorted A to Z or Z to A. With Installed first or My plan first on
+     * (only one can be on), those services move to the top, in the same letter order.
      */
     private List<ServiceCatalog.Service> sortedServices() {
         final boolean za = "za".equals(serviceSortDir);
@@ -2370,12 +2389,12 @@ public class MainActivity extends Activity {
 
         TextView primary = Ui.button(this, installed ? "Open app" : "Install", 12, Ui.BTN_PRIMARY);
         primary.setOnClickListener(v -> openServicePrimary(service));
-        actions.addView(primary, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        actions.addView(primary, new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f));
 
         TextView web = Ui.button(this, "Website", 12, Ui.BTN_SECONDARY);
         web.setOnClickListener(v -> openExternal(service.webUrl,
                 "Could not open the website for " + service.name + "."));
-        LinearLayout.LayoutParams webParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        LinearLayout.LayoutParams webParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
         webParams.leftMargin = dp(8);
         actions.addView(web, webParams);
         add(card, actions, MATCH, WRAP, 0, 10, 0, 0);
@@ -2464,15 +2483,12 @@ public class MainActivity extends Activity {
                         + "\u2022 Sports data comes from ESPN, and TV listings for some soccer games come from LiveSoccerTV. Availability data comes from JustWatch. Some links may be affiliate links.\n"
                         + "\u2022 When JustWatch lists no theater for a movie, Find showtimes opens the Fandango or Atom Tickets search page. Field of Streams is not affiliated with either site.\n"
                         + "\u2022 Field of Streams is not affiliated with any streaming service.")
+                .setNeutralButton("Region (" + country + ")", (dialog, which) -> showRegionDialog())
                 .setPositiveButton("Close", null)
                 .show();
     }
 
     private void refreshRegionTexts() {
-        if (regionButton != null) {
-            regionButton.setText(country + "  \u25BE");
-            regionButton.setContentDescription("Change availability region. Current region: " + regionName());
-        }
         if (searchSubtitle != null) {
             searchSubtitle.setText("Search movies and shows. See where to stream, rent, buy, or see it in theaters in "
                     + regionPhrase() + ".");

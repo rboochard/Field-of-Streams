@@ -127,7 +127,8 @@ final class PlexPane {
         }
     };
 
-    PlexPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main) {
+    PlexPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main,
+             final Runnable onAbout) {
         this.activity = activity;
         this.prefs = prefs;
         this.pool = pool;
@@ -165,12 +166,17 @@ final class PlexPane {
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(20), dp(10), dp(14), dp(6));
-        header.addView(tv("My Plex", 25, Ui.TEXT, true),
-                new LinearLayout.LayoutParams(0, WRAP, 1f));
+        header.addView(Ui.headerTitle(activity, "Plex"), new LinearLayout.LayoutParams(0, WRAP, 1f));
 
         headerAction = pillButton("Refresh", false);
+        headerAction.setContentDescription("Refresh Plex");
         headerAction.setOnClickListener(v -> refreshCurrent());
-        header.addView(headerAction, new LinearLayout.LayoutParams(WRAP, dp(36)));
+        header.addView(headerAction, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
+
+        TextView about = Ui.infoButton(activity, v -> onAbout.run());
+        LinearLayout.LayoutParams aboutParams = new LinearLayout.LayoutParams(dp(Ui.BTN_HEIGHT), dp(Ui.BTN_HEIGHT));
+        aboutParams.leftMargin = dp(8);
+        header.addView(about, aboutParams);
         mainLayout.addView(header, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         scroll = new ScrollView(activity);
@@ -1155,9 +1161,6 @@ final class PlexPane {
         }
         final int oldScrollY = scroll.getScrollY();
         content.removeAllViews();
-        boolean connected = !serverToken.isEmpty() && !serverUrl.isEmpty()
-                && libraries != null && !loading && !awaitingPin;
-        headerAction.setVisibility(connected ? View.VISIBLE : View.GONE);
 
         if (awaitingPin) {
             addPinPending(content);
@@ -1189,9 +1192,7 @@ final class PlexPane {
 
         LinearLayout card = cardBox();
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        TextView eyebrow = tv("PLEX", 11, Ui.ACCENT, true);
-        eyebrow.setLetterSpacing(0.14f);
-        card.addView(eyebrow, new LinearLayout.LayoutParams(MATCH, WRAP));
+        card.addView(Ui.eyebrow(activity, "PLEX"), new LinearLayout.LayoutParams(MATCH, WRAP));
 
         TextView title = tv("Your Plex library, in one place", 21, Ui.TEXT, true);
         add(card, title, MATCH, WRAP, 0, 6, 0, 0);
@@ -1213,11 +1214,11 @@ final class PlexPane {
 
         TextView signIn = pillButton("Sign in with Plex", true);
         signIn.setOnClickListener(v -> startPlexSignIn());
-        add(parent, signIn, MATCH, dp(48), 0, 14, 0, 0);
+        add(parent, signIn, MATCH, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
 
         TextView manual = pillButton("Use server URL and token", false);
         manual.setOnClickListener(v -> showManualDialog());
-        add(parent, manual, MATCH, dp(44), 0, 9, 0, 0);
+        add(parent, manual, MATCH, dp(Ui.BTN_HEIGHT), 0, 9, 0, 0);
 
         TextView footer = tv("Plex is a trademark of Plex, Inc. Field of Streams is not affiliated with Plex.",
                 11, Ui.DIM, false);
@@ -1235,9 +1236,7 @@ final class PlexPane {
     private void addPinPending(LinearLayout parent) {
         LinearLayout card = cardBox();
         card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        TextView eyebrow = tv("PLEX SIGN-IN", 11, Ui.ACCENT, true);
-        eyebrow.setLetterSpacing(0.14f);
-        card.addView(eyebrow, new LinearLayout.LayoutParams(MATCH, WRAP));
+        card.addView(Ui.eyebrow(activity, "PLEX SIGN-IN"), new LinearLayout.LayoutParams(MATCH, WRAP));
 
         TextView title = tv("Approve sign-in in your browser", 20, Ui.TEXT, true);
         add(card, title, MATCH, WRAP, 0, 6, 0, 0);
@@ -1270,16 +1269,16 @@ final class PlexPane {
 
         TextView open = pillButton("Open Plex sign-in", true);
         open.setOnClickListener(v -> openExternal(pinAuthUrl));
-        add(parent, open, MATCH, dp(48), 0, 14, 0, 0);
+        add(parent, open, MATCH, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
 
         LinearLayout buttons = new LinearLayout(activity);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         TextView check = pillButton("Check now", false);
         check.setOnClickListener(v -> pollPinNow());
-        buttons.addView(check, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        buttons.addView(check, new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f));
         TextView cancel = pillButton("Cancel", false);
         cancel.setOnClickListener(v -> cancelSignIn());
-        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
         cancelParams.leftMargin = dp(8);
         buttons.addView(cancel, cancelParams);
         add(parent, buttons, MATCH, WRAP, 0, 9, 0, 0);
@@ -1325,22 +1324,22 @@ final class PlexPane {
             buttons.setOrientation(LinearLayout.HORIZONTAL);
             TextView refresh = pillButton("Refresh servers", false);
             refresh.setOnClickListener(v -> discoverServers());
-            buttons.addView(refresh, new LinearLayout.LayoutParams(0, dp(42), 1f));
+            buttons.addView(refresh, new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f));
             TextView out = pillButton("Sign out", false);
             out.setOnClickListener(v -> signOut());
-            LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
             outParams.leftMargin = dp(8);
             buttons.addView(out, outParams);
             add(parent, buttons, MATCH, WRAP, 0, 14, 0, 0);
         } else {
             TextView out = pillButton("Sign out", false);
             out.setOnClickListener(v -> signOut());
-            add(parent, out, MATCH, dp(42), 0, 9, 0, 0);
+            add(parent, out, MATCH, dp(Ui.BTN_HEIGHT), 0, 9, 0, 0);
         }
 
         TextView manual = pillButton("Use server URL and token", false);
         manual.setOnClickListener(v -> showManualDialog());
-        add(parent, manual, MATCH, dp(42), 0, 9, 0, 0);
+        add(parent, manual, MATCH, dp(Ui.BTN_HEIGHT), 0, 9, 0, 0);
     }
 
     private void addConnectError(LinearLayout parent) {
@@ -1353,17 +1352,17 @@ final class PlexPane {
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         TextView change = pillButton("Change server", false);
         change.setOnClickListener(v -> discoverServers());
-        buttons.addView(change, new LinearLayout.LayoutParams(0, dp(42), 1f));
+        buttons.addView(change, new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f));
         TextView out = pillButton("Sign out", false);
         out.setOnClickListener(v -> signOut());
-        LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(0, dp(42), 1f);
+        LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
         outParams.leftMargin = dp(8);
         buttons.addView(out, outParams);
         add(parent, buttons, MATCH, WRAP, 0, 9, 0, 0);
 
         TextView manual = pillButton("Use server URL and token", false);
         manual.setOnClickListener(v -> showManualDialog());
-        add(parent, manual, MATCH, dp(42), 0, 9, 0, 0);
+        add(parent, manual, MATCH, dp(Ui.BTN_HEIGHT), 0, 9, 0, 0);
     }
 
     private void addLibraryScreen(LinearLayout parent) {
@@ -1421,7 +1420,7 @@ final class PlexPane {
             TextView more = pillButton(itemsLoading ? "Loading\u2026" : "Load more", false);
             more.setEnabled(!itemsLoading);
             more.setOnClickListener(v -> loadLibraryItems(selectedLibraryKey, false));
-            add(parent, more, MATCH, dp(44), 0, 14, 0, 0);
+            add(parent, more, MATCH, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
         }
     }
 
@@ -1459,12 +1458,12 @@ final class PlexPane {
         TextView change = Ui.button(activity, "Change server", 11, Ui.BTN_SECONDARY);
         change.setContentDescription("Change Plex server");
         change.setOnClickListener(v -> showServersAgain());
-        actions.addView(change, new LinearLayout.LayoutParams(0, dp(36), 1f));
+        actions.addView(change, new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f));
 
         TextView out = Ui.button(activity, "Sign out", 11, Ui.BTN_SECONDARY);
         out.setContentDescription("Sign out of Plex");
         out.setOnClickListener(v -> signOut());
-        LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
         outParams.leftMargin = dp(8);
         actions.addView(out, outParams);
         add(card, actions, MATCH, WRAP, 0, 10, 0, 0);
@@ -1560,7 +1559,7 @@ final class PlexPane {
             if (selected) {
                 chip.post(() -> scroller.scrollTo(Math.max(0, chip.getLeft() - dp(16)), 0));
             }
-            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
             chipParams.rightMargin = dp(8);
             row.addView(chip, chipParams);
         }
@@ -1581,7 +1580,7 @@ final class PlexPane {
 
         TextView clear = pillButton("Clear", false);
         clear.setOnClickListener(v -> clearSearch());
-        row.addView(clear, new LinearLayout.LayoutParams(WRAP, dp(30)));
+        row.addView(clear, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_SMALL)));
     }
 
     private void addPosterGrid(LinearLayout parent, List<PlexClient.Item> list) {
@@ -1892,7 +1891,7 @@ final class PlexPane {
 
         TextView back = Ui.button(activity, "\u2190  Back", 12, Ui.BTN_SECONDARY);
         back.setOnClickListener(v -> closeOverlay());
-        topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(44)));
+        topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
 
         View spacer = new View(activity);
         topBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
@@ -1929,10 +1928,8 @@ final class PlexPane {
         infoParams.leftMargin = dp(14);
         top.addView(info, infoParams);
 
-        TextView eyebrow = tv(item.isEpisode() ? "EPISODE" : item.isShow() ? "TV SHOW" : "MOVIE",
-                11, Ui.ACCENT, true);
-        eyebrow.setLetterSpacing(0.14f);
-        info.addView(eyebrow, new LinearLayout.LayoutParams(MATCH, WRAP));
+        info.addView(Ui.eyebrow(activity, item.isEpisode() ? "EPISODE" : item.isShow() ? "TV SHOW" : "MOVIE"),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
 
         TextView title = tv(item.title, 23, Ui.TEXT, true);
         title.setLineSpacing(0, 1.05f);
@@ -1981,7 +1978,7 @@ final class PlexPane {
         if (firstPart(item) != null) {
             TextView playNow = pillButton("Play", true);
             playNow.setOnClickListener(v -> playItem(item));
-            add(body, playNow, MATCH, dp(48), 0, 18, 0, 0);
+            add(body, playNow, MATCH, dp(Ui.BTN_HEIGHT), 0, 18, 0, 0);
         } else {
             LinearLayout notice = banner("No direct-play file was found for this item. Open it in Plex instead.", Ui.ACCENT);
             add(body, notice, MATCH, WRAP, 0, 18, 0, 0);
@@ -1989,7 +1986,7 @@ final class PlexPane {
 
         TextView openPlex = pillButton("Open in Plex", false);
         openPlex.setOnClickListener(v -> openPlexApp());
-        add(body, openPlex, MATCH, dp(44), 0, 9, 0, 0);
+        add(body, openPlex, MATCH, dp(Ui.BTN_HEIGHT), 0, 9, 0, 0);
 
         TextView note = tv("Plays directly from your Plex server. Direct play needs a video and audio format this phone can decode. If it cannot play, open the item in Plex.",
                 11.5f, Ui.DIM, false);
@@ -2191,7 +2188,7 @@ final class PlexPane {
         if (actionLabel != null && action != null) {
             TextView button = pillButton(actionLabel, true);
             button.setOnClickListener(v -> action.run());
-            add(card, button, WRAP, dp(40), 0, 14, 0, 0);
+            add(card, button, WRAP, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
         }
         return card;
     }
