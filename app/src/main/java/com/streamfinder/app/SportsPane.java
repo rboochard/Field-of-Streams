@@ -1417,14 +1417,47 @@ final class SportsPane {
                 activity.startActivity(launch);
                 return;
             } catch (Exception ignored) {
-                // Fall through to the store page.
+                // Fall through to the website and store choices.
             }
         }
+        // The app is not installed, or it is not offered in this region's store.
+        showServiceFallback(service);
+    }
+
+    /** Chooses between the service website and Google Play when the app is not on the phone. */
+    private void showServiceFallback(final ServiceCatalog.Service service) {
+        new AlertDialog.Builder(activity)
+                .setTitle(service.name)
+                .setMessage("The " + service.name + " app is not installed on this phone, or it is "
+                        + "not offered in your region.\n\nOpen the " + service.name
+                        + " website to sign in and watch. You can also look for the app on Google Play.")
+                .setPositiveButton("Open website", (dialog, which) -> openServiceWebsite(service))
+                .setNeutralButton("Google Play", (dialog, which) -> openServiceStore(service))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void openServiceWebsite(final ServiceCatalog.Service service) {
         try {
-            Toast.makeText(activity, "Get " + service.name + " to watch.", Toast.LENGTH_SHORT).show();
-            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(service.playUrl)));
+            Toast.makeText(activity, "Opening the " + service.name + " website. Sign in there to watch.",
+                    Toast.LENGTH_SHORT).show();
+            Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse(service.webUrl));
+            web.addCategory(Intent.CATEGORY_BROWSABLE);
+            activity.startActivity(web);
         } catch (Exception e) {
-            Toast.makeText(activity, "Could not open " + service.name + ".", Toast.LENGTH_SHORT).show();
+            Toast.makeText(activity, "Could not open the " + service.name + " website.",
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void openServiceStore(final ServiceCatalog.Service service) {
+        try {
+            Toast.makeText(activity, "Get " + service.name + " on Google Play.", Toast.LENGTH_SHORT).show();
+            Intent store = new Intent(Intent.ACTION_VIEW, Uri.parse(service.playUrl));
+            store.addCategory(Intent.CATEGORY_BROWSABLE);
+            activity.startActivity(store);
+        } catch (Exception e) {
+            Toast.makeText(activity, "Could not open Google Play.", Toast.LENGTH_SHORT).show();
         }
     }
 

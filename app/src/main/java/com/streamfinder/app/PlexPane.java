@@ -1427,7 +1427,7 @@ final class PlexPane {
 
     private void addServerCard(LinearLayout parent) {
         LinearLayout card = cardBox();
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setPadding(dp(12), dp(12), dp(12), dp(12));
 
         LinearLayout top = new LinearLayout(activity);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -1445,25 +1445,29 @@ final class PlexPane {
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
         nameParams.leftMargin = dp(8);
         top.addView(name, nameParams);
-
-        TextView change = pillButton("Change", false);
-        change.setOnClickListener(v -> showServersAgain());
-        top.addView(change, new LinearLayout.LayoutParams(WRAP, dp(30)));
         card.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        LinearLayout bottom = new LinearLayout(activity);
-        bottom.setOrientation(LinearLayout.HORIZONTAL);
-        bottom.setGravity(Gravity.CENTER_VERTICAL);
         String status = serverLabel.isEmpty() ? "Connected" : serverLabel + " \u00B7 Connected";
         TextView label = tv(status, 11.5f, Ui.MUTED, false);
         label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
-        bottom.addView(label, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        add(card, label, MATCH, WRAP, 16, 4, 0, 0);
 
-        TextView out = Ui.button(activity, "Sign out", 10, Ui.BTN_SECONDARY);
+        // Two equal, matching buttons in one row: change the server or sign out.
+        LinearLayout actions = new LinearLayout(activity);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        TextView change = Ui.button(activity, "Change server", 11, Ui.BTN_SECONDARY);
+        change.setContentDescription("Change Plex server");
+        change.setOnClickListener(v -> showServersAgain());
+        actions.addView(change, new LinearLayout.LayoutParams(0, dp(36), 1f));
+
+        TextView out = Ui.button(activity, "Sign out", 11, Ui.BTN_SECONDARY);
+        out.setContentDescription("Sign out of Plex");
         out.setOnClickListener(v -> signOut());
-        bottom.addView(out, new LinearLayout.LayoutParams(WRAP, dp(32)));
-        add(card, bottom, MATCH, WRAP, 0, 6, 0, 0);
+        LinearLayout.LayoutParams outParams = new LinearLayout.LayoutParams(0, dp(36), 1f);
+        outParams.leftMargin = dp(8);
+        actions.addView(out, outParams);
+        add(card, actions, MATCH, WRAP, 0, 10, 0, 0);
         add(parent, card, MATCH, WRAP, 0, 10, 0, 0);
     }
 

@@ -2,6 +2,22 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.22.0 — 2026-12-23
+
+### Added
+- A **website fallback** for service buttons. When a service app is not installed on the phone, or it is not offered in your region (for example Sky Sports outside the UK and Ireland), the app asks: **Open website**, **Google Play**, or **Cancel**. The website opens in the browser so you can sign in there.
+- Android can now see the **beIN Sports** and **Sky Sports** apps when they are installed, so their buttons open the apps directly.
+- Sort chips on the **Services** tab: **Default**, **A to Z**, **Installed first**, and **My plan first**. The sort stays on the phone.
+
+### Changed
+- The Plex server card now has two matching buttons, **Change server** and **Sign out**, in one row under the server name and status. Before, the two buttons used different styles and looked odd.
+- README lists 23 services and the new sort options.
+
+### Note
+- Sky Sports is only offered in the United Kingdom and Ireland. The website can also ask for a Sky subscription and may be limited to that region.
+- Version 1.22.0 (versionCode 29). APK output is `dist/FieldOfStreams-1.22.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.22.0.
+
 ## 1.21.0 — 2026-12-23
 
 ### Added

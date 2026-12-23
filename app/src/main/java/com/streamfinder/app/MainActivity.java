@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     private static final String PREF_COUNTRY = "country";
     private static final String PREF_RECENT = "recent";
     private static final String PREF_SERVICES = "my_services";
+    private static final String PREF_SERVICE_SORT = "service_sort";
 
     private static final int TAB_SEARCH = 0;
     private static final int TAB_SPORTS = 1;
@@ -122,6 +123,7 @@ public class MainActivity extends Activity {
     private ExecutorService netPool;
     private String country = "US";
     private String language = "en";
+    private String serviceSort = "default";
     private String typeFilter = "";
     private final Set<String> myServices = new LinkedHashSet<>();
     private List<JustWatchClient.Title> lastResults;
@@ -142,6 +144,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         country = prefs.getString(PREF_COUNTRY, defaultCountry());
         language = languageFor(country);
+        serviceSort = prefs.getString(PREF_SERVICE_SORT, "default");
         loadMyServices();
         GameReminders.rescheduleAll(this);
         netPool = Executors.newCachedThreadPool();
@@ -2157,6 +2160,8 @@ public class MainActivity extends Activity {
         banner.addView(bannerText, new LinearLayout.LayoutParams(MATCH, WRAP));
         add(servicesBody, banner, MATCH, WRAP, 0, 12, 0, 0);
 
+        add(servicesBody, buildServiceSortChips(), MATCH, WRAP, 0, 14, 0, 0);
+
         int installedCount = 0;
         for (ServiceCatalog.Service service : ServiceCatalog.SERVICES) {
             if (isServiceInstalled(service.pkg)) {
@@ -2168,7 +2173,7 @@ public class MainActivity extends Activity {
         count.setLetterSpacing(0.02f);
         add(servicesBody, count, MATCH, WRAP, 2, 16, 0, 2);
 
-        for (ServiceCatalog.Service service : ServiceCatalog.SERVICES) {
+        for (ServiceCatalog.Service service : sortedServices()) {
             boolean installed = isServiceInstalled(service.pkg);
             add(servicesBody, buildServiceCard(service, installed), MATCH, WRAP, 0, 8, 0, 0);
         }
@@ -2184,6 +2189,81 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    /** Sort chips above the service list. The choice stays on the phone. */
+    private View buildServiceSortChips() {
+        HorizontalScrollView scroller = new HorizontalScrollView(this);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+
+        String[][] options = {
+                {"default", "Default"},
+                {"az", "A to Z"},
+                {"installed", "Installed first"},
+                {"plan", "My plan first"}
+        };
+        for (int i = 0; i < options.length; i++) {
+            final String value = options[i][0];
+            boolean selected = value.equals(serviceSort);
+            TextView chip = Ui.button(this, options[i][1], 12,
+                    selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+            chip.setContentDescription(options[i][1] + (selected ? ", selected" : ""));
+            chip.setOnClickListener(v -> setServiceSort(value));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(38));
+            if (i > 0) {
+                params.leftMargin = dp(8);
+            }
+            row.addView(chip, params);
+        }
+        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
+        return scroller;
+    }
+
+    private void setServiceSort(String value) {
+        if (value == null || value.equals(serviceSort)) {
+            return;
+        }
+        serviceSort = value;
+        prefs.edit().putString(PREF_SERVICE_SORT, serviceSort).apply();
+        renderServices();
+    }
+
+    /** Services in the chosen order: catalog order, A to Z, installed first, or my plan first. */
+    private List<ServiceCatalog.Service> sortedServices() {
+        List<ServiceCatalog.Service> list = new ArrayList<>(ServiceCatalog.SERVICES);
+        if ("az".equals(serviceSort)) {
+            Collections.sort(list, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        } else if ("installed".equals(serviceSort)) {
+            List<ServiceCatalog.Service> first = new ArrayList<>();
+            List<ServiceCatalog.Service> rest = new ArrayList<>();
+            for (ServiceCatalog.Service service : list) {
+                if (isServiceInstalled(service.pkg)) {
+                    first.add(service);
+                } else {
+                    rest.add(service);
+                }
+            }
+            list.clear();
+            list.addAll(first);
+            list.addAll(rest);
+        } else if ("plan".equals(serviceSort)) {
+            List<ServiceCatalog.Service> first = new ArrayList<>();
+            List<ServiceCatalog.Service> rest = new ArrayList<>();
+            for (ServiceCatalog.Service service : list) {
+                if (myServices.contains(ServiceCatalog.keyFor(null, service.name))) {
+                    first.add(service);
+                } else {
+                    rest.add(service);
+                }
+            }
+            list.clear();
+            list.addAll(first);
+            list.addAll(rest);
+        }
+        return list;
     }
 
     private LinearLayout buildServiceCard(final ServiceCatalog.Service service, boolean installed) {

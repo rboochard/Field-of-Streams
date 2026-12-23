@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.21.0.apk](dist/FieldOfStreams-1.21.0.apk).
+1. Download [FieldOfStreams-1.22.0.apk](dist/FieldOfStreams-1.22.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -31,7 +31,8 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Mark your services on the Services tab. Search and title details then show offers from those services only. With none marked, all services show.
 - Switch the availability region (for example, US or GB).
 - Open official service apps and websites from the Services tab.
-- Lists 21 services: Netflix, Disney+, ESPN, Peacock, Apple TV, Hulu, HBO Max, Prime Video, Paramount+, Plex, FOX One, TNT, YouTube, YouTube TV, Tubi, Pluto TV, Crunchyroll, Fubo, Starz, Fandango at Home, and Discovery+.
+- Sort the service list with **Default**, **A to Z**, **Installed first**, or **My plan first**. The sort stays on the phone.
+- Lists 23 services: Netflix, Disney+, ESPN, Peacock, Apple TV, Hulu, HBO Max, Prime Video, Paramount+, Plex, FOX One, TNT, YouTube, YouTube TV, Tubi, Pluto TV, Crunchyroll, Fubo, Starz, Fandango at Home, Discovery+, beIN Sports, and Sky Sports.
 
 ### Sports
 
@@ -41,7 +42,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Covers soccer: Premier League, LaLiga, Serie A, Bundesliga, Ligue 1, Champions League, Europa League, Conference League, MLS, Liga MX, Primeira Liga, Eredivisie, Scottish Premiership, EFL Championship, Super Lig, Belgian Pro League, Austrian Bundesliga, Swiss Super League, Brazil Serie A, Argentina Liga, Saudi Pro League, NWSL, Women's Super League, FIFA World Cup, and FIFA Women's World Cup. Soccer leagues show fixtures for the next 8 days.
 - Shows team records, scores, status, and US broadcasters. When ESPN has no channel for a soccer game, the app looks up the US network in the public daily TV schedule from LiveSoccerTV. A game can still show no network when no US listing exists.
 - Filter chips keep the selected option in view when you pick one.
-- Watch buttons open the matching official service app or website.
+- Watch buttons open the matching official service app. When the app is not installed, or it is not offered in your region (for example Sky Sports outside the UK and Ireland), the app offers the service website and the Google Play page instead.
 - **Remind me** on an upcoming game card sets a phone notification before the game starts: 5 minutes, 15 minutes, 30 minutes, or 1 hour before. The notification opens Field of Streams on the Sports tab, and its **Open** button starts the service app (or the service website when the app is not installed). Reminders stay on the phone and are set again after a reboot. Allow notifications when Android asks, and allow **Alarms & reminders** in settings when the app asks (Android may delay a reminder by up to an hour without it).
 - **Calendar** on an upcoming game card adds the game to the phone's calendar app, or to Google Calendar in the browser when no calendar app is found. The calendar note has the game time, the TV channels, and a link to the service. On the phone, the link opens the service app when the app is installed and supports app links; otherwise it opens the service website. Field of Streams does not set a calendar alert; set one in the calendar app if you want one.
 
@@ -81,7 +82,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.21.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.22.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

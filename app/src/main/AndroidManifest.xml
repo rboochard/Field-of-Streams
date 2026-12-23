@@ -33,6 +33,8 @@
         <package android:name="com.bydeluxe.d3.android.program.starz" />
         <package android:name="air.com.vudu.air.DownloaderTablet" />
         <package android:name="com.discovery.dplay" />
+        <package android:name="com.beinsports.andcontent" />
+        <package android:name="com.bskyb.sportnews" />
     </queries>
 
     <application
