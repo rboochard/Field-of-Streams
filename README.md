@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.22.0.apk](dist/FieldOfStreams-1.22.0.apk).
+1. Download [FieldOfStreams-1.23.0.apk](dist/FieldOfStreams-1.23.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -31,13 +31,13 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Mark your services on the Services tab. Search and title details then show offers from those services only. With none marked, all services show.
 - Switch the availability region (for example, US or GB).
 - Open official service apps and websites from the Services tab.
-- Sort the service list with **Default**, **A to Z**, **Installed first**, or **My plan first**. The sort stays on the phone.
+- Sort the service list: pick **A to Z** or **Z to A**, then switch **Installed first** and **My plan first** on or off to move those services to the top. The sort stays on the phone.
 - Lists 23 services: Netflix, Disney+, ESPN, Peacock, Apple TV, Hulu, HBO Max, Prime Video, Paramount+, Plex, FOX One, TNT, YouTube, YouTube TV, Tubi, Pluto TV, Crunchyroll, Fubo, Starz, Fandango at Home, Discovery+, beIN Sports, and Sky Sports.
 
 ### Sports
 
 - Shows live games and upcoming matchups from ESPN.
-- Filter chips: **All sports** shows the scoreboard, leagues, and teams. **My teams** shows upcoming games for your favorite teams, with dates, times, TV listings, and "Open" buttons for the matching service apps. Soccer teams use league fixtures from the current and next month. Favorite teams are picked in Favorites.
+- The **League** and **Team** menus narrow the list. **Team** starts with **My teams**, which shows upcoming games for your favorite teams, with dates, times, TV listings, and "Open" buttons for the matching service apps. Soccer teams use league fixtures from the current and next month. Favorite teams are picked in Favorites.
 - Covers NFL, NBA, NHL, MLB, College Football, and College Basketball.
 - Covers soccer: Premier League, LaLiga, Serie A, Bundesliga, Ligue 1, Champions League, Europa League, Conference League, MLS, Liga MX, Primeira Liga, Eredivisie, Scottish Premiership, EFL Championship, Super Lig, Belgian Pro League, Austrian Bundesliga, Swiss Super League, Brazil Serie A, Argentina Liga, Saudi Pro League, NWSL, Women's Super League, FIFA World Cup, and FIFA Women's World Cup. Soccer leagues show fixtures for the next 8 days.
 - Shows team records, scores, status, and US broadcasters. When ESPN has no channel for a soccer game, the app looks up the US network in the public daily TV schedule from LiveSoccerTV. A game can still show no network when no US listing exists.
@@ -51,7 +51,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Filter chips at the top: **Teams** (default), **Movies & shows**, and **Theaters**.
 - The **Theaters** view lists the theater chains and ticket sites from JustWatch listings (for example AMC Theatres, Cinemark, Regal Cinemas, and Atom Tickets), plus **Big Rapids Theater** with a link to its own showtimes page. Add or remove favorites; they stay on the phone.
 - **Add your own theater** takes a theater name and a showtimes link, so a small local theater can be a favorite too. Its **Showtimes** button then shows on movie detail screens.
-- The Teams view lists your favorite teams and has an **Add teams** button that opens the team picker. Their upcoming games show on the Sports tab under **My teams**.
+- The Teams view lists your favorite teams and has an **Add teams** button that opens the team picker. Their upcoming games show on the Sports tab in the Team menu under **My teams**.
 - The team picker has a name search and the same League menu as Sports, with all leagues, including soccer.
 - Favorite movies and shows show where they can be watched in your region, with service badges. Tap one to see all offers.
 - Add movies and shows from the Movies & shows view, or tap "Add to favorites" on any title details. Picks stay on the phone.
@@ -82,7 +82,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.22.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.23.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

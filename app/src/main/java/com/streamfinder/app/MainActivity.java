@@ -62,6 +62,9 @@ public class MainActivity extends Activity {
     private static final String PREF_RECENT = "recent";
     private static final String PREF_SERVICES = "my_services";
     private static final String PREF_SERVICE_SORT = "service_sort";
+    private static final String PREF_SERVICE_SORT_DIR = "service_sort_dir";
+    private static final String PREF_SERVICE_SORT_INSTALLED = "service_sort_installed";
+    private static final String PREF_SERVICE_SORT_PLAN = "service_sort_plan";
 
     private static final int TAB_SEARCH = 0;
     private static final int TAB_SPORTS = 1;
@@ -123,7 +126,9 @@ public class MainActivity extends Activity {
     private ExecutorService netPool;
     private String country = "US";
     private String language = "en";
-    private String serviceSort = "default";
+    private String serviceSortDir = "az";
+    private boolean serviceSortInstalled = false;
+    private boolean serviceSortPlan = false;
     private String typeFilter = "";
     private final Set<String> myServices = new LinkedHashSet<>();
     private List<JustWatchClient.Title> lastResults;
@@ -144,7 +149,7 @@ public class MainActivity extends Activity {
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
         country = prefs.getString(PREF_COUNTRY, defaultCountry());
         language = languageFor(country);
-        serviceSort = prefs.getString(PREF_SERVICE_SORT, "default");
+        loadServiceSort();
         loadMyServices();
         GameReminders.rescheduleAll(this);
         netPool = Executors.newCachedThreadPool();
@@ -2191,7 +2196,27 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Sort chips above the service list. The choice stays on the phone. */
+    /** Moves the 1.22.0 sort setting to the new direction and modifier keys. */
+    private void loadServiceSort() {
+        if (!prefs.contains(PREF_SERVICE_SORT_DIR) && prefs.contains(PREF_SERVICE_SORT)) {
+            String old = prefs.getString(PREF_SERVICE_SORT, "az");
+            serviceSortDir = "za".equals(old) ? "za" : "az";
+            serviceSortInstalled = "installed".equals(old);
+            serviceSortPlan = "plan".equals(old);
+            prefs.edit()
+                    .putString(PREF_SERVICE_SORT_DIR, serviceSortDir)
+                    .putBoolean(PREF_SERVICE_SORT_INSTALLED, serviceSortInstalled)
+                    .putBoolean(PREF_SERVICE_SORT_PLAN, serviceSortPlan)
+                    .remove(PREF_SERVICE_SORT)
+                    .apply();
+            return;
+        }
+        serviceSortDir = "za".equals(prefs.getString(PREF_SERVICE_SORT_DIR, "az")) ? "za" : "az";
+        serviceSortInstalled = prefs.getBoolean(PREF_SERVICE_SORT_INSTALLED, false);
+        serviceSortPlan = prefs.getBoolean(PREF_SERVICE_SORT_PLAN, false);
+    }
+
+    /** Sort chips above the service list: A to Z or Z to A, then Installed first and My plan first. */
     private View buildServiceSortChips() {
         HorizontalScrollView scroller = new HorizontalScrollView(this);
         scroller.setHorizontalScrollBarEnabled(false);
@@ -2199,70 +2224,100 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
 
-        String[][] options = {
-                {"default", "Default"},
-                {"az", "A to Z"},
-                {"installed", "Installed first"},
-                {"plan", "My plan first"}
-        };
-        for (int i = 0; i < options.length; i++) {
-            final String value = options[i][0];
-            boolean selected = value.equals(serviceSort);
-            TextView chip = Ui.button(this, options[i][1], 12,
-                    selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-            chip.setContentDescription(options[i][1] + (selected ? ", selected" : ""));
-            chip.setOnClickListener(v -> setServiceSort(value));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(38));
-            if (i > 0) {
-                params.leftMargin = dp(8);
-            }
-            row.addView(chip, params);
-        }
+        TextView az = sortChip("A to Z", "az".equals(serviceSortDir),
+                () -> setServiceSortDir("az"));
+        row.addView(az, new LinearLayout.LayoutParams(WRAP, dp(38)));
+
+        TextView za = sortChip("Z to A", "za".equals(serviceSortDir),
+                () -> setServiceSortDir("za"));
+        LinearLayout.LayoutParams zaParams = new LinearLayout.LayoutParams(WRAP, dp(38));
+        zaParams.leftMargin = dp(8);
+        row.addView(za, zaParams);
+
+        // Modifiers that sort on top of A to Z or Z to A.
+        TextView installed = sortChip("Installed first", serviceSortInstalled,
+                () -> setServiceSortInstalled(!serviceSortInstalled));
+        LinearLayout.LayoutParams installedParams = new LinearLayout.LayoutParams(WRAP, dp(38));
+        installedParams.leftMargin = dp(18);
+        row.addView(installed, installedParams);
+
+        TextView plan = sortChip("My plan first", serviceSortPlan,
+                () -> setServiceSortPlan(!serviceSortPlan));
+        LinearLayout.LayoutParams planParams = new LinearLayout.LayoutParams(WRAP, dp(38));
+        planParams.leftMargin = dp(8);
+        row.addView(plan, planParams);
+
         scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
         return scroller;
     }
 
-    private void setServiceSort(String value) {
-        if (value == null || value.equals(serviceSort)) {
+    private TextView sortChip(String label, boolean selected, final Runnable onClick) {
+        TextView chip = Ui.button(this, label, 12,
+                selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        chip.setContentDescription(label + (selected ? ", selected" : ""));
+        chip.setOnClickListener(v -> onClick.run());
+        return chip;
+    }
+
+    private void setServiceSortDir(String dir) {
+        if (dir == null || dir.equals(serviceSortDir)) {
             return;
         }
-        serviceSort = value;
-        prefs.edit().putString(PREF_SERVICE_SORT, serviceSort).apply();
+        serviceSortDir = "za".equals(dir) ? "za" : "az";
+        prefs.edit().putString(PREF_SERVICE_SORT_DIR, serviceSortDir).apply();
         renderServices();
     }
 
-    /** Services in the chosen order: catalog order, A to Z, installed first, or my plan first. */
-    private List<ServiceCatalog.Service> sortedServices() {
-        List<ServiceCatalog.Service> list = new ArrayList<>(ServiceCatalog.SERVICES);
-        if ("az".equals(serviceSort)) {
-            Collections.sort(list, (a, b) -> a.name.compareToIgnoreCase(b.name));
-        } else if ("installed".equals(serviceSort)) {
-            List<ServiceCatalog.Service> first = new ArrayList<>();
-            List<ServiceCatalog.Service> rest = new ArrayList<>();
-            for (ServiceCatalog.Service service : list) {
-                if (isServiceInstalled(service.pkg)) {
-                    first.add(service);
-                } else {
-                    rest.add(service);
-                }
-            }
-            list.clear();
-            list.addAll(first);
-            list.addAll(rest);
-        } else if ("plan".equals(serviceSort)) {
-            List<ServiceCatalog.Service> first = new ArrayList<>();
-            List<ServiceCatalog.Service> rest = new ArrayList<>();
-            for (ServiceCatalog.Service service : list) {
-                if (myServices.contains(ServiceCatalog.keyFor(null, service.name))) {
-                    first.add(service);
-                } else {
-                    rest.add(service);
-                }
-            }
-            list.clear();
-            list.addAll(first);
-            list.addAll(rest);
+    private void setServiceSortInstalled(boolean value) {
+        if (serviceSortInstalled == value) {
+            return;
         }
+        serviceSortInstalled = value;
+        prefs.edit().putBoolean(PREF_SERVICE_SORT_INSTALLED, value).apply();
+        renderServices();
+    }
+
+    private void setServiceSortPlan(boolean value) {
+        if (serviceSortPlan == value) {
+            return;
+        }
+        serviceSortPlan = value;
+        prefs.edit().putBoolean(PREF_SERVICE_SORT_PLAN, value).apply();
+        renderServices();
+    }
+
+    /**
+     * Services sorted A to Z or Z to A. With Installed first or My plan first on,
+     * those services move to the top, in the same letter order.
+     */
+    private List<ServiceCatalog.Service> sortedServices() {
+        final boolean za = "za".equals(serviceSortDir);
+        List<ServiceCatalog.Service> list = new ArrayList<>(ServiceCatalog.SERVICES);
+        Collections.sort(list, (a, b) -> za
+                ? b.name.compareToIgnoreCase(a.name)
+                : a.name.compareToIgnoreCase(b.name));
+        if (!serviceSortInstalled && !serviceSortPlan) {
+            return list;
+        }
+        List<ServiceCatalog.Service> both = new ArrayList<>();
+        List<ServiceCatalog.Service> one = new ArrayList<>();
+        List<ServiceCatalog.Service> rest = new ArrayList<>();
+        for (ServiceCatalog.Service service : list) {
+            boolean installed = serviceSortInstalled && isServiceInstalled(service.pkg);
+            boolean mine = serviceSortPlan
+                    && myServices.contains(ServiceCatalog.keyFor(null, service.name));
+            if (installed && mine) {
+                both.add(service);
+            } else if (installed || mine) {
+                one.add(service);
+            } else {
+                rest.add(service);
+            }
+        }
+        list.clear();
+        list.addAll(both);
+        list.addAll(one);
+        list.addAll(rest);
         return list;
     }
 

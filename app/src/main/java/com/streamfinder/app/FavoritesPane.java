@@ -464,22 +464,10 @@ final class FavoritesPane {
     }
 
     private void renderTeamsView(LinearLayout parent) {
-        final HorizontalScrollView scroller = new HorizontalScrollView(activity);
-        scroller.setHorizontalScrollBarEnabled(false);
-        scroller.setClipToPadding(false);
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(12), 0, dp(4));
-        addSelectableChip(scroller, row, "My teams (" + favTeams.size() + ")", true,
-                () -> { });
-        addSelectableChip(scroller, row, "Add teams", false, () -> openPicker());
-        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
-        parent.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
-
-        TextView intro = tv("Your teams and their upcoming games show in Sports under My teams. Use Add teams to pick teams from every league, including soccer.",
+        TextView intro = tv("Your teams and their upcoming games show in Sports under My teams. Use Add teams below to pick teams from every league, including soccer.",
                 13, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
-        add(parent, intro, MATCH, WRAP, 0, 8, 0, 0);
+        add(parent, intro, MATCH, WRAP, 0, 12, 0, 0);
 
         if (favTeams.isEmpty()) {
             LinearLayout card = cardBox();

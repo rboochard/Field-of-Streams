@@ -18,7 +18,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
@@ -327,24 +326,30 @@ final class SportsPane {
         return null;
     }
 
-    private void showMyTeams(boolean show) {
-        if (myTeamsView == show) {
-            return;
-        }
-        myTeamsView = show;
+    /** Shows upcoming games for the favorite teams picked in Favorites. */
+    private void chooseMyTeams() {
         openMenu = MENU_NONE;
-        if (show) {
-            reloadFavTeams();
-            if (favTeams.isEmpty()) {
-                myGamesSeq++;
-                myGamesLoading = false;
-                myGamesError = "";
-                myGames.clear();
-            } else {
-                loadMyTeamsGames();
-            }
+        selectedLeague = "";
+        selectedTeamId = "";
+        selectedTeamName = "";
+        teamSeq++;
+        teamLoading = false;
+        teamEvents.clear();
+        teamError = "";
+        boolean changed = !myTeamsView;
+        myTeamsView = true;
+        boolean favoritesChanged = reloadFavTeams();
+        if (favTeams.isEmpty()) {
+            myGamesSeq++;
+            myGamesLoading = false;
+            myGamesError = "";
+            myGames.clear();
+            render();
+        } else if (changed || favoritesChanged || myGames.isEmpty()) {
+            loadMyTeamsGames();
+        } else {
+            render(true);
         }
-        render();
     }
 
     private void load() {
@@ -566,6 +571,7 @@ final class SportsPane {
     }
 
     private void chooseLeague(String label) {
+        myTeamsView = false;
         selectedLeague = label;
         selectedTeamId = "";
         selectedTeamName = "";
@@ -578,6 +584,7 @@ final class SportsPane {
     }
 
     private void chooseTeam(SportsClient.League league, String teamId, String teamName) {
+        myTeamsView = false;
         selectedTeamId = teamId == null ? "" : teamId;
         selectedTeamName = teamName == null ? "" : teamName;
         openMenu = MENU_NONE;
@@ -606,15 +613,15 @@ final class SportsPane {
         content.removeAllViews();
 
         TextView intro = tv(myTeamsView
-                        ? "Upcoming games for your favorite teams. Tap Open to watch in the service app. Change teams in Favorites."
-                        : "Live games and upcoming matchups from ESPN. Use League or Team to narrow the list. Watch buttons open the official app or website.",
+                        ? "Upcoming games for your favorite teams. Tap Open to watch in the service app. Use the Team menu to pick another team. Change your teams in Favorites."
+                        : "Live games and upcoming matchups from ESPN. Use League or Team to narrow the list. Pick My teams in the Team menu for your favorite teams.",
                 13.5f, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
         content.addView(intro, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        LinearLayout.LayoutParams chipsParams = new LinearLayout.LayoutParams(MATCH, WRAP);
-        chipsParams.topMargin = dp(10);
-        content.addView(buildViewChips(), chipsParams);
+        LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(MATCH, WRAP);
+        menuParams.topMargin = dp(12);
+        content.addView(buildMenu(), menuParams);
 
         if (myTeamsView) {
             addMyTeamsSection();
@@ -623,10 +630,6 @@ final class SportsPane {
             scroll.post(() -> scroll.scrollTo(0, keepMy ? oldScrollY : 0));
             return;
         }
-
-        LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(MATCH, WRAP);
-        menuParams.topMargin = dp(12);
-        content.addView(buildMenu(), menuParams);
 
         if (loading) {
             content.addView(buildLoading(), new LinearLayout.LayoutParams(MATCH, WRAP));
@@ -687,31 +690,6 @@ final class SportsPane {
         addFooter();
         final boolean keep = keepScroll;
         scroll.post(() -> scroll.scrollTo(0, keep ? oldScrollY : 0));
-    }
-
-    private View buildViewChips() {
-        HorizontalScrollView scroller = new HorizontalScrollView(activity);
-        scroller.setHorizontalScrollBarEnabled(false);
-        scroller.setClipToPadding(false);
-        LinearLayout row = new LinearLayout(activity);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-
-        TextView all = Ui.button(activity, "All sports", 12,
-                myTeamsView ? Ui.BTN_SECONDARY : Ui.BTN_PRIMARY);
-        all.setContentDescription("All sports" + (!myTeamsView ? ", selected" : ""));
-        all.setOnClickListener(v -> showMyTeams(false));
-        LinearLayout.LayoutParams allParams = new LinearLayout.LayoutParams(WRAP, WRAP);
-        allParams.rightMargin = dp(8);
-        row.addView(all, allParams);
-
-        TextView mine = Ui.button(activity, "My teams", 12,
-                myTeamsView ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-        mine.setContentDescription("My teams" + (myTeamsView ? ", selected" : ""));
-        mine.setOnClickListener(v -> showMyTeams(true));
-        row.addView(mine, new LinearLayout.LayoutParams(WRAP, WRAP));
-
-        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
-        return scroller;
     }
 
     private void addMyTeamsSection() {
@@ -918,7 +896,8 @@ final class SportsPane {
         leagueButton.setOnClickListener(v -> toggleMenu(MENU_LEAGUE));
         buttons.addView(leagueButton, new LinearLayout.LayoutParams(0, dp(40), 1f));
 
-        String teamValue = selectedTeamId.isEmpty() ? "All teams" : selectedTeamName;
+        String teamValue = myTeamsView ? "My teams"
+                : (selectedTeamId.isEmpty() ? "All teams" : selectedTeamName);
         TextView teamButton = SportsMenu.button(activity, "Team", teamValue, openMenu == MENU_TEAM);
         teamButton.setContentDescription("Team menu. Current choice: " + teamValue);
         teamButton.setOnClickListener(v -> toggleMenu(MENU_TEAM));
@@ -951,9 +930,23 @@ final class SportsPane {
 
     private View buildTeamPanel() {
         LinearLayout panel = SportsMenu.panel(activity);
+        panel.addView(SportsMenu.sectionLabel(activity, "MY TEAMS"),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
+        final int teamCount = Favorites.loadTeams(prefs).size();
+        TextView myTeams = Ui.button(activity, "My teams (" + teamCount + ")", 12,
+                myTeamsView ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        myTeams.setContentDescription("My teams, " + teamCount
+                + (myTeamsView ? ", selected" : ""));
+        myTeams.setOnClickListener(v -> chooseMyTeams());
+        LinearLayout.LayoutParams myTeamsParams = new LinearLayout.LayoutParams(MATCH, dp(42));
+        myTeamsParams.topMargin = dp(8);
+        panel.addView(myTeams, myTeamsParams);
+        add(panel, tv("Upcoming games for the teams you follow in Favorites.", 12, Ui.MUTED, false),
+                MATCH, WRAP, 0, 5, 0, 0);
+
         if (selectedLeague.isEmpty()) {
-            panel.addView(SportsMenu.sectionLabel(activity, "CHOOSE A LEAGUE FIRST"),
-                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            add(panel, SportsMenu.sectionLabel(activity, "CHOOSE A LEAGUE FIRST"),
+                    MATCH, WRAP, 0, 14, 0, 0);
             TextView note = tv("Pick a league. Then pick a team from that league.",
                     12.5f, Ui.MUTED, false);
             note.setLineSpacing(0, 1.15f);
@@ -988,7 +981,7 @@ final class SportsPane {
             render(true);
         });
         top.addView(change, new LinearLayout.LayoutParams(WRAP, dp(32)));
-        panel.addView(top, new LinearLayout.LayoutParams(MATCH, WRAP));
+        add(panel, top, MATCH, WRAP, 0, 14, 0, 0);
 
         if (league == null) {
             return panel;

@@ -2,6 +2,17 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.23.0 — 2026-12-23
+
+### Changed
+- **Services** sort: the **Default** chip is gone. Pick **A to Z** or **Z to A**, then switch **Installed first** and **My plan first** on or off as modifiers. With both on, services that are installed and in your plan show first, then the other installed or plan services, then the rest. Each group stays in letter order, A to Z or Z to A. Your sort choice from 1.22.0 carries over.
+- **Favorites > Teams**: the **My teams** and **Add teams** buttons above the list are gone. The **Add teams** button in the list still opens the team picker.
+- **Sports**: the **All sports** and **My teams** buttons above the list are gone. **My teams** is now at the top of the **Team** menu. The **League** menu shows **All leagues**.
+
+### Note
+- Version 1.23.0 (versionCode 30). APK output is `dist/FieldOfStreams-1.23.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.23.0.
+
 ## 1.22.0 — 2026-12-23
 
 ### Added
