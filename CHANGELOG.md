@@ -2,6 +2,17 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.33.0 — 2026-12-24
+
+### Added
+- **Discovery rows on the empty Search screen**. Before you type, the Search screen now shows **Popular movies** and **Popular TV shows** for your region, from JustWatch. Each row scrolls sideways and holds up to 12 posters. Tap a poster for details and where to watch it.
+- **Refresh** on the Search tab reloads these rows. They also reload when the region changes.
+- When the lookup fails, the screen shows **Couldn't load popular titles** with a **Try again** button. Text search still works.
+
+### Note
+- Discovery rows need an internet connection. The **How it works** card and the **Try a search** chips stay below the rows.
+- Version 1.33.0 (versionCode 41). APK output is `dist/FieldOfStreams-1.33.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.32.0 — 2026-12-24
 
 ### Added

@@ -141,6 +141,20 @@ public final class JustWatchClient {
         return fetchTitles(country, language, filter, 24);
     }
 
+    /** Popular movies or shows for the region, most popular first. Pass "MOVIE", "SHOW", or "". */
+    public static List<Title> popular(String country, String language, String objectType)
+            throws IOException {
+        JSONObject filter = new JSONObject();
+        try {
+            if ("MOVIE".equals(objectType) || "SHOW".equals(objectType)) {
+                filter.put("objectTypes", arrayOf(objectType));
+            }
+        } catch (JSONException e) {
+            throw new IOException("Could not prepare the availability request.", e);
+        }
+        return fetchTitles(country, language, filter, 12);
+    }
+
     private static JSONArray arrayOf(String value) throws JSONException {
         JSONArray array = new JSONArray();
         array.put(value);

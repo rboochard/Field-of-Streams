@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.32.0.apk](dist/FieldOfStreams-1.32.0.apk).
+1. Download [FieldOfStreams-1.33.0.apk](dist/FieldOfStreams-1.33.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -21,6 +21,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 ### Search
 
 - Search movies and TV shows by title.
+- Before you type, the Search screen shows **Popular movies** and **Popular TV shows** for your region, from JustWatch. Tap a poster for details and where to watch it. **Refresh** reloads the rows.
 - Compare offers as Free, Subscription, Rent, Buy, or In theaters.
 - Movies in theaters show an **In theaters** badge and ticket links for theater chains and ticket sellers (for example Fandango, AMC Theatres, and Atom Tickets). In-theater movies still show when you filter by your streaming services.
 - When JustWatch lists no theater for a movie, the detail screen shows **Find showtimes**, which opens the Fandango search page for the title, and **Atom Tickets**, which opens the Atom Tickets search page. A credit names both sites.
@@ -93,7 +94,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.32.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.33.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

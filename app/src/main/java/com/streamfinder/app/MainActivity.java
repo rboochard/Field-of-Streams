@@ -141,6 +141,12 @@ public class MainActivity extends Activity {
     private List<PlexClient.Item> plexResults = null;
     private boolean plexLoading = false;
     private String plexError = "";
+    private List<JustWatchClient.Title> discoverMovies = null;
+    private List<JustWatchClient.Title> discoverShows = null;
+    private boolean discoverLoading = false;
+    private String discoverError = "";
+    private String discoverCountry = "";
+    private int discoverSeq = 0;
     private int activeTab = TAB_SEARCH;
     private boolean showingDetail = false;
     private final ImageLoader images = ImageLoader.get();
@@ -1013,7 +1019,7 @@ public class MainActivity extends Activity {
         } else if (!normalizedInput().isEmpty()) {
             startSearchFromInput();
         } else {
-            renderDiscover();
+            reloadDiscover();
         }
     }
 
@@ -1606,6 +1612,8 @@ public class MainActivity extends Activity {
         resultsSummary.setVisibility(View.GONE);
         resultsContainer.removeAllViews();
 
+        renderDiscoverRows();
+
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(Ui.card());
@@ -1640,6 +1648,157 @@ public class MainActivity extends Activity {
         }
         scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
         resultsContainer.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    /** Drops the saved discovery rows and loads them again for the current region. */
+    private void reloadDiscover() {
+        discoverCountry = "";
+        renderDiscover();
+    }
+
+    /** Popular movies and TV shows for the current region, from JustWatch. */
+    private void renderDiscoverRows() {
+        if (!country.equals(discoverCountry)) {
+            // First load, a new region, or Refresh: drop old rows and start a fresh lookup.
+            discoverSeq++;
+            discoverLoading = false;
+            discoverMovies = null;
+            discoverShows = null;
+            discoverError = "";
+            loadDiscover();
+        }
+        boolean haveMovies = discoverMovies != null && !discoverMovies.isEmpty();
+        boolean haveShows = discoverShows != null && !discoverShows.isEmpty();
+        if (haveMovies || haveShows) {
+            TextView note = tv("Popular on JustWatch in " + regionPhrase()
+                    + ". Tap a poster for details and where to watch it.", 12, Ui.MUTED, false);
+            note.setLineSpacing(0, 1.15f);
+            add(resultsContainer, note, MATCH, WRAP, 0, 4, 0, 0);
+            String region = regionPhrase().toUpperCase(Locale.US);
+            addDiscoverRow("POPULAR MOVIES \u00B7 " + region, discoverMovies);
+            addDiscoverRow("POPULAR TV SHOWS \u00B7 " + region, discoverShows);
+            return;
+        }
+        if (discoverLoading) {
+            add(resultsContainer, tv("Loading popular titles in " + regionPhrase() + "\u2026",
+                    12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 18, 0, 0);
+            return;
+        }
+        if (!discoverError.isEmpty()) {
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackground(Ui.card());
+            card.setPadding(dp(16), dp(16), dp(16), dp(16));
+            card.addView(tv("Couldn't load popular titles", 15, Ui.TEXT, true),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            TextView body = tv(discoverError, 12.5f, Ui.MUTED, false);
+            body.setLineSpacing(0, 1.15f);
+            add(card, body, MATCH, WRAP, 0, 5, 0, 0);
+            TextView retry = Ui.button(this, "Try again", 12, Ui.BTN_SECONDARY);
+            retry.setOnClickListener(v -> reloadDiscover());
+            add(card, retry, WRAP, dp(Ui.BTN_HEIGHT), 0, 10, 0, 0);
+            add(resultsContainer, card, MATCH, WRAP, 0, 14, 0, 0);
+        }
+    }
+
+    private void loadDiscover() {
+        final int sequence = ++discoverSeq;
+        discoverLoading = true;
+        discoverError = "";
+        discoverCountry = country;
+        final String usedCountry = country;
+        final String usedLanguage = language;
+        netPool.execute(() -> {
+            List<JustWatchClient.Title> movies = null;
+            List<JustWatchClient.Title> shows = null;
+            try {
+                movies = JustWatchClient.popular(usedCountry, usedLanguage, "MOVIE");
+            } catch (Exception e) {
+                Log.w(TAG, "Popular movies load failed", e);
+            }
+            try {
+                shows = JustWatchClient.popular(usedCountry, usedLanguage, "SHOW");
+            } catch (Exception e) {
+                Log.w(TAG, "Popular shows load failed", e);
+            }
+            final List<JustWatchClient.Title> movieList = movies;
+            final List<JustWatchClient.Title> showList = shows;
+            main.post(() -> {
+                if (sequence != discoverSeq) {
+                    return;
+                }
+                discoverLoading = false;
+                if (movieList == null && showList == null) {
+                    discoverMovies = null;
+                    discoverShows = null;
+                    discoverError = "Check your internet connection and try again.";
+                } else {
+                    discoverMovies = movieList == null ? new ArrayList<>() : movieList;
+                    discoverShows = showList == null ? new ArrayList<>() : showList;
+                    discoverError = "";
+                }
+                boolean onStartScreen = activeTab == TAB_SEARCH && !showingDetail
+                        && currentQuery.isEmpty() && !"WATCHLIST".equals(typeFilter)
+                        && !"CINEMA".equals(typeFilter) && normalizedInput().isEmpty();
+                if (onStartScreen) {
+                    renderDiscover();
+                }
+            });
+        });
+    }
+
+    private void addDiscoverRow(String label, List<JustWatchClient.Title> titles) {
+        if (titles == null || titles.isEmpty()) {
+            return;
+        }
+        add(resultsContainer, Ui.eyebrow(this, label), MATCH, WRAP, 0, 18, 0, 0);
+        HorizontalScrollView scroller = new HorizontalScrollView(this);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(10), 0, 0);
+        for (final JustWatchClient.Title title : titles) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(112), WRAP);
+            params.rightMargin = dp(10);
+            row.addView(buildDiscoverCard(title), params);
+        }
+        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
+        resultsContainer.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    private LinearLayout buildDiscoverCard(final JustWatchClient.Title title) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setContentDescription(title.title + (title.year > 0 ? ", " + title.year : ""));
+        card.setOnClickListener(v -> openDetail(title));
+
+        FrameLayout posterBox = new FrameLayout(this);
+        int posterColor = POSTER_COLORS[(title.title.hashCode() & 0x7fffffff) % POSTER_COLORS.length];
+        posterBox.setBackground(Ui.rounded(Ui.R_CONTROL, posterColor, 0, 0));
+        posterBox.setClipToOutline(true);
+        TextView placeholder = tv(initials(title.title), 23, 0x99FFFFFF, true);
+        placeholder.setGravity(Gravity.CENTER);
+        placeholder.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        posterBox.addView(placeholder, new FrameLayout.LayoutParams(MATCH, MATCH));
+        ImageView poster = new ImageView(this);
+        poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        poster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        posterBox.addView(poster, new FrameLayout.LayoutParams(MATCH, MATCH));
+        images.load(title.posterUrl, poster);
+        card.addView(posterBox, new LinearLayout.LayoutParams(dp(112), dp(168)));
+
+        TextView name = tv(title.title, 12, Ui.TEXT, true);
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        name.setLineSpacing(0, 1.08f);
+        add(card, name, MATCH, WRAP, 0, 7, 0, 0);
+        if (title.year > 0) {
+            add(card, tv(String.valueOf(title.year), 11, Ui.MUTED, false), MATCH, WRAP, 0, 2, 0, 0);
+        }
+        return card;
     }
 
     private void addStep(LinearLayout parent, String number, String title, String body) {
