@@ -14,6 +14,7 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -39,6 +40,8 @@ import java.util.concurrent.ExecutorService;
 final class WatchListPane {
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+    private static final String PREF_SORT = "watch_sort";
+    private static final String PREF_FILTER = "watch_filter";
 
     interface Listener {
         /** Opens a streaming title detail screen. */
@@ -65,6 +68,11 @@ final class WatchListPane {
     private String country;
     private String language;
     private String regionPhrase;
+
+    /** Sort order: "recent" (newest first), "az", or "za". Saved on the phone. */
+    private String sortMode = "recent";
+    /** Filter: "ALL", "MOVIE", "SHOW", "EPISODE", or "PLEX". Saved on the phone. */
+    private String filterMode = "ALL";
 
     private final List<Favorites.Title> watchTitles = new ArrayList<>();
     private final Map<String, JustWatchClient.Title> availability = new HashMap<>();
@@ -93,6 +101,13 @@ final class WatchListPane {
         this.language = language;
         this.regionPhrase = regionPhrase;
         this.listener = listener;
+
+        String storedSort = prefs.getString(PREF_SORT, "recent");
+        sortMode = ("az".equals(storedSort) || "za".equals(storedSort)) ? storedSort : "recent";
+        String storedFilter = prefs.getString(PREF_FILTER, "ALL");
+        filterMode = ("MOVIE".equals(storedFilter) || "SHOW".equals(storedFilter)
+                || "EPISODE".equals(storedFilter) || "PLEX".equals(storedFilter))
+                ? storedFilter : "ALL";
 
         content = new LinearLayout(activity);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -166,10 +181,10 @@ final class WatchListPane {
         availMissing.clear();
         final String usedCountry = country;
         final String usedLanguage = language;
-        // Plex items are on the user's own server. Only JustWatch titles need offers.
+        // Plex items get offers too: episodes look up their show title.
         final List<Favorites.Title> titles = new ArrayList<>();
         for (Favorites.Title fav : watchTitles) {
-            if (!fav.isPlex()) {
+            if (!lookupQuery(fav).isEmpty()) {
                 titles.add(fav);
             }
         }
@@ -187,8 +202,8 @@ final class WatchListPane {
                     JustWatchClient.Title match = null;
                     boolean failed = false;
                     try {
-                        List<JustWatchClient.Title> results =
-                                JustWatchClient.search(fav.title, usedCountry, usedLanguage, "");
+                        List<JustWatchClient.Title> results = JustWatchClient.search(
+                                lookupQuery(fav), usedCountry, usedLanguage, lookupType(fav));
                         match = bestMatch(results, fav);
                     } catch (Exception e) {
                         failed = true;
@@ -217,19 +232,47 @@ final class WatchListPane {
         }
     }
 
+    /** Title to search on JustWatch. Plex episodes use their show title. */
+    private static String lookupQuery(Favorites.Title fav) {
+        if (fav == null) {
+            return "";
+        }
+        String title = fav.title == null ? "" : fav.title.trim();
+        if (fav.isEpisode()) {
+            // A Plex episode on the Watch list keeps "Show \u00B7 S01E01 \u00B7 Title".
+            int sep = title.indexOf(" \u00B7 ");
+            if (sep > 0) {
+                return title.substring(0, sep).trim();
+            }
+        }
+        return title;
+    }
+
+    /** Object type for the JustWatch lookup: episodes look up their show. */
+    private static String lookupType(Favorites.Title fav) {
+        if (fav.isShow() || fav.isEpisode()) {
+            return "SHOW";
+        }
+        if ("MOVIE".equals(fav.type) || fav.isPlex()) {
+            return "MOVIE";
+        }
+        return "";
+    }
+
     private static JustWatchClient.Title bestMatch(List<JustWatchClient.Title> results,
                                                    Favorites.Title fav) {
         if (results == null) {
             return null;
         }
-        String wanted = normalize(fav.title);
+        String wanted = normalize(lookupQuery(fav));
+        boolean episode = fav.isEpisode();
         JustWatchClient.Title loose = null;
         for (JustWatchClient.Title item : results) {
             if (item.id != null && !item.id.isEmpty() && item.id.equals(fav.id)) {
                 return item;
             }
             if (normalize(item.title).equals(wanted)) {
-                if (item.year == 0 || fav.year == 0 || item.year == fav.year) {
+                if (episode || item.year == 0 || fav.year == 0 || item.year == fav.year) {
                     return item;
                 }
                 if (loose == null) {
@@ -383,12 +426,158 @@ final class WatchListPane {
         if (watchTitles.isEmpty()) {
             add(parent, tv("Your Watch list is empty. Search above to add a movie or show, or tap Add to Watch list on a title page or a Plex item.",
                     12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 12, 0, 0);
-        } else {
-            add(parent, heading("YOUR WATCH LIST"), MATCH, WRAP, 0, 16, 0, 0);
-            for (final Favorites.Title fav : watchTitles) {
-                add(parent, buildWatchCard(fav), MATCH, WRAP, 0, 9, 0, 0);
+            return;
+        }
+
+        List<Favorites.Title> visible = visibleTitles();
+        String listHeading = "YOUR WATCH LIST \u00B7 " + visible.size();
+        if (visible.size() != watchTitles.size()) {
+            listHeading = listHeading + " OF " + watchTitles.size();
+        }
+        add(parent, heading(listHeading), MATCH, WRAP, 0, 16, 0, 0);
+
+        add(parent, buildFilterChips(), MATCH, WRAP, 0, 10, 0, 0);
+        add(parent, buildSortChips(), MATCH, WRAP, 0, 8, 0, 0);
+
+        if (visible.isEmpty()) {
+            add(parent, tv(emptyFilterText(), 12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 14, 0, 0);
+            TextView showAll = Ui.button(activity, "Show all titles", 11.5f, Ui.BTN_SECONDARY);
+            showAll.setContentDescription("Show all titles on your Watch list");
+            showAll.setOnClickListener(v -> setFilter("ALL"));
+            add(parent, showAll, WRAP, dp(Ui.BTN_HEIGHT), 0, 10, 0, 0);
+            return;
+        }
+        for (final Favorites.Title fav : visible) {
+            add(parent, buildWatchCard(fav), MATCH, WRAP, 0, 9, 0, 0);
+        }
+    }
+
+    private View buildFilterChips() {
+        HorizontalScrollView scroller = new HorizontalScrollView(activity);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        addChip(scroller, row, "All", filterMode.equals("ALL"), () -> setFilter("ALL"));
+        addChip(scroller, row, "Movies", filterMode.equals("MOVIE"), () -> setFilter("MOVIE"));
+        addChip(scroller, row, "TV shows", filterMode.equals("SHOW"), () -> setFilter("SHOW"));
+        addChip(scroller, row, "Episodes", filterMode.equals("EPISODE"), () -> setFilter("EPISODE"));
+        addChip(scroller, row, "Plex", filterMode.equals("PLEX"), () -> setFilter("PLEX"));
+        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
+        return scroller;
+    }
+
+    private View buildSortChips() {
+        HorizontalScrollView scroller = new HorizontalScrollView(activity);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        addChip(scroller, row, "Recently added", sortMode.equals("recent"), () -> setSort("recent"));
+        addChip(scroller, row, "A to Z", sortMode.equals("az"), () -> setSort("az"));
+        addChip(scroller, row, "Z to A", sortMode.equals("za"), () -> setSort("za"));
+        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
+        return scroller;
+    }
+
+    private void addChip(final HorizontalScrollView scroller, LinearLayout row,
+                         String label, boolean selected, final Runnable onClick) {
+        TextView chip = Ui.button(activity, label, 12,
+                selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        chip.setContentDescription(label + (selected ? ", selected" : ""));
+        chip.setOnClickListener(v -> onClick.run());
+        if (selected) {
+            chip.post(() -> scroller.scrollTo(Math.max(0, chip.getLeft() - dp(16)), 0));
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
+        params.rightMargin = dp(8);
+        row.addView(chip, params);
+    }
+
+    /** Titles that pass the filter, in the chosen sort order. */
+    private List<Favorites.Title> visibleTitles() {
+        List<Favorites.Title> list = new ArrayList<>();
+        for (Favorites.Title fav : watchTitles) {
+            if (matchesFilter(fav)) {
+                list.add(fav);
             }
         }
+        if ("az".equals(sortMode) || "za".equals(sortMode)) {
+            final boolean backwards = "za".equals(sortMode);
+            Collections.sort(list, new Comparator<Favorites.Title>() {
+                @Override
+                public int compare(Favorites.Title a, Favorites.Title b) {
+                    String left = sortTitle(a);
+                    String right = sortTitle(b);
+                    int result = left.compareToIgnoreCase(right);
+                    if (result == 0) {
+                        result = left.compareTo(right);
+                    }
+                    return backwards ? -result : result;
+                }
+            });
+        } else {
+            // Recently added: newest first. New titles are added at the end of the saved list.
+            Collections.reverse(list);
+        }
+        return list;
+    }
+
+    private static String sortTitle(Favorites.Title fav) {
+        return fav == null || fav.title == null ? "" : fav.title.trim();
+    }
+
+    private boolean matchesFilter(Favorites.Title fav) {
+        if ("MOVIE".equals(filterMode)) {
+            return !fav.isShow() && !fav.isEpisode();
+        }
+        if ("SHOW".equals(filterMode)) {
+            return fav.isShow();
+        }
+        if ("EPISODE".equals(filterMode)) {
+            return fav.isEpisode();
+        }
+        if ("PLEX".equals(filterMode)) {
+            return fav.isPlex();
+        }
+        return true;
+    }
+
+    private String emptyFilterText() {
+        if ("MOVIE".equals(filterMode)) {
+            return "No movies on your Watch list.";
+        }
+        if ("SHOW".equals(filterMode)) {
+            return "No TV shows on your Watch list.";
+        }
+        if ("EPISODE".equals(filterMode)) {
+            return "No episodes on your Watch list.";
+        }
+        if ("PLEX".equals(filterMode)) {
+            return "No Plex items on your Watch list.";
+        }
+        return "No titles to show.";
+    }
+
+    private void setSort(String mode) {
+        String wanted = ("az".equals(mode) || "za".equals(mode)) ? mode : "recent";
+        if (wanted.equals(sortMode)) {
+            return;
+        }
+        sortMode = wanted;
+        prefs.edit().putString(PREF_SORT, sortMode).apply();
+        render();
+    }
+
+    private void setFilter(String mode) {
+        String wanted = ("MOVIE".equals(mode) || "SHOW".equals(mode)
+                || "EPISODE".equals(mode) || "PLEX".equals(mode)) ? mode : "ALL";
+        if (wanted.equals(filterMode)) {
+            return;
+        }
+        filterMode = wanted;
+        prefs.edit().putString(PREF_FILTER, filterMode).apply();
+        render();
     }
 
     private LinearLayout buildAddRow(final JustWatchClient.Title title) {
@@ -501,8 +690,10 @@ final class WatchListPane {
             removeParams.leftMargin = dp(8);
             buttons.addView(remove, removeParams);
             add(column, buttons, MATCH, WRAP, 0, 8, 0, 0);
+            // Plex items also show where to watch, looked up by title on JustWatch.
+            addAvailability(column, fav, false);
         } else {
-            addAvailability(column, fav);
+            addAvailability(column, fav, true);
             TextView remove = Ui.button(activity, "Remove", 10.5f, Ui.BTN_SECONDARY);
             remove.setContentDescription("Remove " + fav.title + " from your Watch list");
             remove.setOnClickListener(v -> removeWatchTitle(fav));
@@ -512,10 +703,7 @@ final class WatchListPane {
     }
 
     /** Adds where-to-watch text and service buttons that open the watch link. */
-    private void addAvailability(LinearLayout column, Favorites.Title fav) {
-        if (fav.isPlex()) {
-            return;
-        }
+    private void addAvailability(LinearLayout column, Favorites.Title fav, boolean leadPrimary) {
         String key = fav.key();
         if (availLoading.contains(key) || (!availability.containsKey(key)
                 && !availError.contains(key) && !availMissing.contains(key))) {
@@ -571,8 +759,9 @@ final class WatchListPane {
             final JustWatchClient.Offer offer = choices.get(i);
             String label = watchLabel(offer);
             TextView button = Ui.button(activity, label, 10.5f,
-                    i == 0 ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-            button.setContentDescription("Watch " + fav.title + " on " + ServiceCatalog.shortName(offer.service));
+                    (i == 0 && leadPrimary) ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+            button.setContentDescription("Watch " + lookupQuery(fav) + " on "
+                    + ServiceCatalog.shortName(offer.service));
             button.setOnClickListener(v -> openWatchLink(offer));
             LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(WRAP, dp(34));
             buttonParams.rightMargin = dp(6);

@@ -31,7 +31,7 @@ public final class PlexClient {
     private PlexClient() {}
 
     public static final String PRODUCT = "Field of Streams";
-    public static final String VERSION = "1.33.0";
+    public static final String VERSION = "1.34.1";
     private static final String PLEX_TV = "https://plex.tv";
     private static final String USER_AGENT = "FieldOfStreams/" + VERSION + " (Android)";
 

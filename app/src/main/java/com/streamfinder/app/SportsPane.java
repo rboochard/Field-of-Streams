@@ -1329,9 +1329,19 @@ final class SportsPane {
         TextView probe = tv("", 14.5f, Ui.TEXT, true);
         float widest = Math.max(probe.getPaint().measureText(safe(event.homeName)),
                 probe.getPaint().measureText(safe(event.awayName)));
+        int valueWidth = (event.isLive() || event.isFinal())
+                ? dp(38) : recordWidth(event.homeRecord, event.awayRecord);
         int available = activity.getResources().getDisplayMetrics().widthPixels
-                - dp(40 + 20 + 80) - watchColumnWidth(event);
+                - dp(40 + 20 + 80) - watchColumnWidth(event) - valueWidth;
         return Math.max(dp(56), Math.min((int) Math.ceil(widest) + dp(2), available));
+    }
+
+    /** Width that holds the longer team record on one line, for example 19-17-1. */
+    private int recordWidth(String homeRecord, String awayRecord) {
+        TextView probe = tv("", 11.5f, Ui.MUTED, false);
+        float width = Math.max(probe.getPaint().measureText(safe(homeRecord)),
+                probe.getPaint().measureText(safe(awayRecord)));
+        return (int) Math.ceil(width) + dp(1);
     }
 
     private static String safe(String value) {
@@ -1381,12 +1391,17 @@ final class SportsPane {
         row.addView(nameView, nameParams);
 
         TextView valueView;
+        int valueWidth;
         if (event.isLive() || event.isFinal()) {
             valueView = tv(score.isEmpty() ? "\u2013" : score, 15.5f, loser ? Ui.MUTED : Ui.TEXT, true);
+            valueWidth = dp(38);
         } else {
             valueView = tv(record, 11.5f, Ui.MUTED, false);
+            valueWidth = recordWidth(event.homeRecord, event.awayRecord);
         }
-        LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(dp(38), WRAP);
+        valueView.setSingleLine(true);
+        valueView.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(valueWidth, WRAP);
         valueParams.leftMargin = dp(6);
         row.addView(valueView, valueParams);
         return row;

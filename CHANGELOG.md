@@ -2,6 +2,25 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.34.1 — 2026-12-24
+
+### Fixed
+- **Team records on Sports game cards** now stay on one line. Before, longer records such as **19-17-1** wrapped to two lines. The record column now sizes to the text, and team names make room for it.
+
+### Note
+- Version 1.34.1 (versionCode 43). APK output is `dist/FieldOfStreams-1.34.1.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
+## 1.34.0 — 2026-12-24
+
+### Added
+- **Watch list filter chips**: **All**, **Movies**, **TV shows**, **Episodes**, and **Plex**. The heading shows how many titles show, for example **YOUR WATCH LIST · 4 OF 7**. A filter with no matches says so and has a **Show all titles** button.
+- **Watch list sort chips**: **Recently added** (newest first, the default), **A to Z**, and **Z to A**. Sort and filter stay on the phone.
+- **Where to watch on Plex items in the Watch list**. Plex movies, shows, and episodes on the list now show the streaming services from JustWatch for your region, with up to two service buttons that open the official app or website. An episode uses its show title for the lookup. **Open** still opens the item in Plex.
+
+### Note
+- Offers on the Watch list, including Plex items, need an internet connection. The region (**i** > Region) sets the country for these offers. **Refresh** in the Search top bar checks them again.
+- Version 1.34.0 (versionCode 42). APK output is `dist/FieldOfStreams-1.34.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.33.0 — 2026-12-24
 
 ### Added
