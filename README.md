@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.29.0.apk](dist/FieldOfStreams-1.29.0.apk).
+1. Download [FieldOfStreams-1.32.0.apk](dist/FieldOfStreams-1.32.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -69,10 +69,13 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Finds your Plex Media Server, preferring a local connection first, then remote, then relay.
 - Local-only servers: the app keeps your saved server. When it is not reachable, it says the server may be local only and asks you to connect to your home Wi-Fi. With Plex sign-in, it also looks up the server again and tries remote and relay connections when you are away. Manual URL and token setup stays on that address and works at home only.
 - Lists your Movies and TV Shows, with a poster grid and search across your server.
+- **Offline cache**: when your Plex server cannot be reached, the Plex screen shows the library list and items saved from your last visit, with an **Offline · Saved items** note. It also shows saved episodes for shows you opened before. Saved posters show from the phone's image cache. Playing a video still needs the server. Signing out of Plex removes the saved Plex data.
 - Opens TV shows to show their episodes.
 - **Add to Watch list** on a Plex movie, show, or episode screen adds it to the Watch list in Search. Tap the same button again to remove it.
+- **Where to watch** on a Plex movie or episode screen lists streaming offers for the title from JustWatch in your region, with the offer type (Free, Subscription, Rent, Buy, or In theaters), the price when there is one, and an **Open** button that starts the official app or website. A Plex show screen shows up to two service buttons under **Where to watch**. The region (**i** > Region) sets the country for these offers.
 - Plays direct-play video in a full-screen player inside the app, with play, pause, replay, and seek controls.
 - Saves the playback position for each video on the phone. When you open a video again, the player asks **Resume from 12:34?** or **Start over**. The saved position is cleared when the video finishes or is near its start or end.
+- **Continue watching** at the top of the Plex screen shows the movies and episodes that have a saved position, newest first, with a progress bar and a **Resume** button. **Resume** starts the video at the saved point without asking again, and a resumed episode still offers **Next episode** when it ends. The row shows only for the connected server and holds up to 10 items.
 - Shows a **Next episode** button when an episode ends and another episode follows in the show. The next episode plays in the same player.
 - Picture-in-picture. Press Home while a video plays, or tap **PiP** in the player, to keep watching in a small floating window over other apps.
 - **Cast** button in the player. It opens the phone's own Cast or screen mirror settings. Pick a TV there, then return to play. This mirrors the phone screen to the TV. It does not stream directly to a Chromecast from inside the app.
@@ -90,7 +93,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.29.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.32.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

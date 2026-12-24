@@ -149,6 +149,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        images.init(getApplicationContext());
         country = prefs.getString(PREF_COUNTRY, defaultCountry());
         language = languageFor(country);
         loadServiceSort();
@@ -547,6 +548,7 @@ public class MainActivity extends Activity {
                 openPlex();
             }
         });
+        plexPane.setRegion(country, language, regionPhrase());
         favoritesPane = new FavoritesPane(this, prefs, netPool, main, country, language, regionPhrase(),
                 new FavoritesPane.Listener() {
                     @Override
@@ -2782,6 +2784,9 @@ public class MainActivity extends Activity {
         language = newLanguage;
         prefs.edit().putString(PREF_COUNTRY, country).apply();
         refreshRegionTexts();
+        if (plexPane != null) {
+            plexPane.setRegion(country, language, regionPhrase());
+        }
         if (favoritesPane != null) {
             favoritesPane.setRegion(country, language, regionPhrase());
         }

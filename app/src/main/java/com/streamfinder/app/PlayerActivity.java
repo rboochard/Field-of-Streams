@@ -2,6 +2,7 @@ package com.streamfinder.app;
 
 import android.app.Activity;
 import android.app.PictureInPictureParams;
+import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -52,6 +53,7 @@ public class PlayerActivity extends Activity {
     public static final String EXTRA_NEXT_TITLES = "next_titles";
     public static final String EXTRA_NEXT_SUBTITLES = "next_subtitles";
     public static final String EXTRA_NEXT_URLS = "next_urls";
+    public static final String EXTRA_RESUME_NOW = "resume_now";
 
     private static final String PLEX_PACKAGE = "com.plexapp.android";
     private static final String PREF_PLAYBACK = "plex_playback";
@@ -97,6 +99,7 @@ public class PlayerActivity extends Activity {
     private String[] queueUrls = new String[0];
     private long resumePositionMs = 0;
     private boolean resumePromptShowing = false;
+    private boolean resumeNow = false;
     private long lastSavedAt = 0;
     private boolean inPipMode = false;
     private boolean enteringPip = false;
@@ -157,6 +160,23 @@ public class PlayerActivity extends Activity {
     public static void launch(Activity from, String title, String subtitle, String url, String token,
                               String playbackKey, String[] nextKeys, String[] nextTitles,
                               String[] nextSubtitles, String[] nextUrls) {
+        from.startActivity(buildIntent(from, title, subtitle, url, token, playbackKey,
+                nextKeys, nextTitles, nextSubtitles, nextUrls));
+    }
+
+    /** Opens the player and jumps straight to the saved position, without the resume question. */
+    public static void launchResume(Activity from, String title, String subtitle, String url,
+                                    String token, String playbackKey, String[] nextKeys,
+                                    String[] nextTitles, String[] nextSubtitles, String[] nextUrls) {
+        Intent intent = buildIntent(from, title, subtitle, url, token, playbackKey,
+                nextKeys, nextTitles, nextSubtitles, nextUrls);
+        intent.putExtra(EXTRA_RESUME_NOW, true);
+        from.startActivity(intent);
+    }
+
+    private static Intent buildIntent(Activity from, String title, String subtitle, String url, String token,
+                                      String playbackKey, String[] nextKeys, String[] nextTitles,
+                                      String[] nextSubtitles, String[] nextUrls) {
         Intent intent = new Intent(from, PlayerActivity.class);
         intent.putExtra(EXTRA_TITLE, title == null ? "" : title);
         intent.putExtra(EXTRA_SUBTITLE, subtitle == null ? "" : subtitle);
@@ -167,7 +187,7 @@ public class PlayerActivity extends Activity {
         intent.putExtra(EXTRA_NEXT_TITLES, nextTitles == null ? new String[0] : nextTitles);
         intent.putExtra(EXTRA_NEXT_SUBTITLES, nextSubtitles == null ? new String[0] : nextSubtitles);
         intent.putExtra(EXTRA_NEXT_URLS, nextUrls == null ? new String[0] : nextUrls);
-        from.startActivity(intent);
+        return intent;
     }
 
     @Override
@@ -185,6 +205,7 @@ public class PlayerActivity extends Activity {
         queueTitles = stringArray(intent, EXTRA_NEXT_TITLES);
         queueSubtitles = stringArray(intent, EXTRA_NEXT_SUBTITLES);
         queueUrls = stringArray(intent, EXTRA_NEXT_URLS);
+        resumeNow = intent.getBooleanExtra(EXTRA_RESUME_NOW, false);
 
         streamHeaders = new HashMap<>();
         if (!tokenValue.isEmpty()) {
@@ -231,6 +252,8 @@ public class PlayerActivity extends Activity {
                     prepared = true;
                     completed = false;
                     resumePromptShowing = false;
+                    final boolean jumpToSaved = resumeNow;
+                    resumeNow = false;
                     loading.setVisibility(View.GONE);
                     errorPanel.setVisibility(View.GONE);
                     if (endPanel != null) {
@@ -249,6 +272,22 @@ public class PlayerActivity extends Activity {
                     long saved = savedPosition(videoKey);
                     boolean canResume = saved >= MIN_RESUME_MS
                             && (duration <= 0 || duration - saved >= END_MARGIN_MS);
+                    if (canResume && jumpToSaved) {
+                        resumePositionMs = saved;
+                        completed = false;
+                        bottomBar.setVisibility(View.VISIBLE);
+                        seekBar.setProgress((int) Math.min(saved, Math.max(duration, 0)));
+                        timeText.setText(formatTime((int) saved));
+                        try {
+                            mp.seekTo((int) saved);
+                            mp.start();
+                        } catch (Exception e) {
+                            showError("Playback stopped. Try again.");
+                            return;
+                        }
+                        updatePlayPauseIcon();
+                        return;
+                    }
                     if (canResume) {
                         resumePositionMs = saved;
                         resumePromptShowing = true;
@@ -904,10 +943,15 @@ public class PlayerActivity extends Activity {
     }
 
     private long savedPosition(String key) {
-        if (key == null || key.isEmpty()) {
+        return savedPositionFor(this, key);
+    }
+
+    /** Reads the saved position for a playback key, for screens that show Continue watching. */
+    static long savedPositionFor(Context context, String key) {
+        if (context == null || key == null || key.isEmpty()) {
             return 0L;
         }
-        return playbackPrefs().getLong("pos_" + key, 0L);
+        return context.getSharedPreferences(PREF_PLAYBACK, MODE_PRIVATE).getLong("pos_" + key, 0L);
     }
 
     /** Saves the current position, or clears it when the video is near its start or its end. */
@@ -1006,6 +1050,7 @@ public class PlayerActivity extends Activity {
             resumePanel.setVisibility(View.GONE);
         }
         resumePromptShowing = false;
+        resumeNow = false;
         videoKey = safe(queueKeys[0]);
         videoTitle = queueTitles.length > 0 ? safe(queueTitles[0]) : "";
         videoSubtitle = queueSubtitles.length > 0 ? safe(queueSubtitles[0]) : "";
@@ -1051,7 +1096,7 @@ public class PlayerActivity extends Activity {
         return value == null ? new String[0] : value;
     }
 
-    private static String formatTime(int milliseconds) {
+    static String formatTime(int milliseconds) {
         long totalSeconds = Math.max(0, milliseconds) / 1000L;
         long hours = totalSeconds / 3600L;
         long minutes = (totalSeconds % 3600L) / 60L;

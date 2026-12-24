@@ -2,6 +2,42 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.32.0 — 2026-12-24
+
+### Added
+- **Where to watch on Plex items**. A Plex movie or episode screen now has a **Where to watch** section. It lists the streaming services from JustWatch for your region, with the offer type (Free, Subscription, Rent, Buy, or In theaters), the price when there is one, and an **Open** button that starts the official app or website.
+- A Plex show screen shows up to two streaming buttons under **Where to watch**, plus a **+N** note for the other services.
+- **More options on JustWatch** opens the JustWatch page for the title when JustWatch lists one.
+- The availability region (**i** > Region) sets the country for these offers. Offers are looked up again when the region changes.
+
+### Note
+- Offers come from JustWatch and need an internet connection. Your Plex library stays on your Plex server. When JustWatch has no match, the section says so. When the lookup fails, it shows **Try again**.
+- Version 1.32.0 (versionCode 40). APK output is `dist/FieldOfStreams-1.32.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
+## 1.31.0 — 2026-12-24
+
+### Added
+- **Offline Plex cache**. The Plex screen saves the library list, the first page of each library, and the episodes of the last shows you opened on the phone.
+- When the Plex server cannot be reached, the Plex screen shows the saved library list with an **Offline · Saved items** note and a banner. It shows the saved items or saved episodes instead of an error card.
+- Posters are now saved in a disk cache on the phone, so saved Plex items show their posters when the server is offline. The cache keeps up to 400 images.
+
+### Note
+- Saved Plex data is removed from the phone when you sign out of Plex. Library saved lists hold up to 120 items per library and up to 12 libraries. Episode lists hold up to 400 episodes for each of the 8 most recent shows.
+- Playing a video still needs the Plex server. Offline browsing shows saved lists only.
+- Version 1.31.0 (versionCode 39). APK output is `dist/FieldOfStreams-1.31.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
+## 1.30.0 — 2026-12-23
+
+### Added
+- **Continue watching** at the top of the Plex screen. It lists the movies and episodes on the connected server that have a saved playback position, newest first, with the saved time, a percent, and a progress bar.
+- Tap **Resume** on a card to start that video at the saved point. The player does not ask **Resume from ...?** again.
+- An episode started with **Resume** keeps the episodes after it, so **Next episode** still appears when it ends. The queue is saved with the card, and its play links are rebuilt for the current server address.
+- **Resume** moves an item to the front of the row. The row holds up to 10 items and hides an item when its progress is cleared (finished, started over, or near the start or end).
+
+### Note
+- Version 1.30.0 (versionCode 38). APK output is `dist/FieldOfStreams-1.30.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- README updated for 1.30.0, including the download and build output links that still named 1.29.0.
+
 ## 1.29.0 — 2026-12-23
 
 ### Changed
