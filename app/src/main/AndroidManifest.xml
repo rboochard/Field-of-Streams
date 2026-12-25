@@ -79,6 +79,10 @@
                 <data android:scheme="content" android:mimeType="video/*" />
                 <data android:scheme="file" android:mimeType="video/*" />
             </intent-filter>
+            <!-- Home-screen shortcuts: Watch list and Sports. -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <activity

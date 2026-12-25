@@ -3475,6 +3475,10 @@ final class PlexPane {
                 ? "Opening " + offer.service + " for showtimes and tickets."
                 : "Opening " + ServiceCatalog.shortName(offer.service) + ". Sign in there to watch.";
         Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
+        // Open the title inside the service app when that app is on the phone.
+        if (ServiceApps.openInApp(activity, offer)) {
+            return;
+        }
         openExternal(offer.url);
     }
 

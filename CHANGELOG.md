@@ -2,6 +2,21 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.44.0 — 2026-12-25
+
+### Added
+- **Home-screen shortcuts.** Long-press the Field of Streams icon on the home screen to see **Watch list** and **Sports**. Tap one to open that screen.
+- **Share a title.** Title screens have a **Share** button in the top bar. It opens the Android share sheet with the title name, year, and its JustWatch page link.
+- **Open a title inside the service app.** When the service app is on your phone, the offer button on a title screen says **Open in app**. It sends the title link to the app, so the title opens inside the app. When the app does not take the link, the app's start screen opens. Watch list service buttons and the **Where to watch** buttons on Plex screens also open inside the installed service app. When the app is not installed, the buttons open the link as before.
+
+### Changed
+- The title screen top bar now has **Back** on the left and **Share** on the right.
+- The Search filter row no longer has a **Plex** chip. The Plex library is a full screen, not a search filter. Open it from the Services tab: tap the **Plex** tile, then **Plex library**.
+- The Watch list screen is simpler. The extra intro paragraph and the list heading are gone, and the **Watch list alerts** card sits below your titles instead of above them. The selected Search filter chip scrolls into view.
+
+### Note
+- Version 1.44.0 (versionCode 53). APK output is `dist/FieldOfStreams-1.44.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.43.0 — 2026-12-25
 
 ### Added

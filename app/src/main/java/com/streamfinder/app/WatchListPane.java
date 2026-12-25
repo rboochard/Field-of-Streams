@@ -367,11 +367,6 @@ final class WatchListPane {
     }
 
     private void renderContent(LinearLayout parent) {
-        TextView intro = tv("Your Watch list: movies and shows you want to watch. Tap a service button to open the place you can watch it. Search below to add a title, or tap Add to Watch list on any title page or Plex item.",
-                13.5f, Ui.MUTED, false);
-        intro.setLineSpacing(0, 1.15f);
-        add(parent, intro, MATCH, WRAP, 0, 12, 0, 0);
-
         LinearLayout searchRow = new LinearLayout(activity);
         searchRow.setOrientation(LinearLayout.HORIZONTAL);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -414,7 +409,7 @@ final class WatchListPane {
         LinearLayout.LayoutParams searchButtonParams = new LinearLayout.LayoutParams(WRAP, dp(48));
         searchButtonParams.leftMargin = dp(8);
         searchRow.addView(searchButton, searchButtonParams);
-        add(parent, searchRow, MATCH, WRAP, 0, 9, 0, 0);
+        add(parent, searchRow, MATCH, WRAP, 0, 12, 0, 0);
 
         if (addSearching) {
             add(parent, tv("Searching titles\u2026", 12.5f, Ui.MUTED, false),
@@ -436,20 +431,14 @@ final class WatchListPane {
         if (watchTitles.isEmpty()) {
             add(parent, tv("Your Watch list is empty. Search above to add a movie or show, or tap Add to Watch list on a title page or a Plex item.",
                     12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 12, 0, 0);
+            add(parent, buildAlertsCard(), MATCH, WRAP, 0, 16, 0, 0);
             return;
         }
 
         Map<String, String> nowLabels = watchNowLabels();
         List<Favorites.Title> visible = visibleTitles(nowLabels);
-        String listHeading = "YOUR WATCH LIST \u00B7 " + visible.size();
-        if (visible.size() != watchTitles.size()) {
-            listHeading = listHeading + " OF " + watchTitles.size();
-        }
-        add(parent, heading(listHeading), MATCH, WRAP, 0, 16, 0, 0);
-
-        add(parent, buildFilterChips(), MATCH, WRAP, 0, 10, 0, 0);
+        add(parent, buildFilterChips(), MATCH, WRAP, 0, 14, 0, 0);
         add(parent, buildSortChips(), MATCH, WRAP, 0, 8, 0, 0);
-        add(parent, buildAlertsCard(), MATCH, WRAP, 0, 10, 0, 0);
 
         if (visible.isEmpty()) {
             add(parent, tv(emptyFilterText(), 12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 14, 0, 0);
@@ -457,11 +446,13 @@ final class WatchListPane {
             showAll.setContentDescription("Show all titles on your Watch list");
             showAll.setOnClickListener(v -> setFilter("ALL"));
             add(parent, showAll, WRAP, dp(Ui.BTN_HEIGHT), 0, 10, 0, 0);
-            return;
+        } else {
+            for (final Favorites.Title fav : visible) {
+                add(parent, buildWatchCard(fav, nowLabels.get(fav.key())), MATCH, WRAP, 0, 9, 0, 0);
+            }
         }
-        for (final Favorites.Title fav : visible) {
-            add(parent, buildWatchCard(fav, nowLabels.get(fav.key())), MATCH, WRAP, 0, 9, 0, 0);
-        }
+        // The alerts card sits below the titles, so the list comes first.
+        add(parent, buildAlertsCard(), MATCH, WRAP, 0, 16, 0, 0);
     }
 
     private View buildFilterChips() {
@@ -1005,6 +996,10 @@ final class WatchListPane {
                 ? "Opening " + offer.service + " for showtimes and tickets."
                 : "Opening " + ServiceCatalog.shortName(offer.service) + ". Sign in there to watch.";
         Toast.makeText(activity, message, Toast.LENGTH_SHORT).show();
+        // Open the title inside the service app when that app is on the phone.
+        if (ServiceApps.openInApp(activity, offer)) {
+            return;
+        }
         if (listener != null) {
             listener.openExternal(offer.url, "Could not open " + offer.service + ".");
         }
@@ -1093,10 +1088,6 @@ final class WatchListPane {
             }
         }
         return builder.length() == 0 ? "?" : builder.toString();
-    }
-
-    private TextView heading(String text) {
-        return Ui.eyebrow(activity, text);
     }
 
     private LinearLayout cardBox() {

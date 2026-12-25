@@ -131,6 +131,7 @@ public class MainActivity extends Activity {
     private FrameLayout watchListHost;
     private LinearLayout recentContainer;
     private LinearLayout filterRow;
+    private HorizontalScrollView filterScroll;
     private View searchRow;
     private TextView resultsSummary;
     private TextView searchSubtitle;
@@ -955,8 +956,7 @@ public class MainActivity extends Activity {
         addFilterChip(filterRow, "TV shows", "SHOW");
         addFilterChip(filterRow, "In theaters", "CINEMA");
         addFilterChip(filterRow, "Watch list", "WATCHLIST");
-        addFilterChip(filterRow, "Plex", "PLEX");
-        HorizontalScrollView filterScroll = new HorizontalScrollView(this);
+        filterScroll = new HorizontalScrollView(this);
         filterScroll.setHorizontalScrollBarEnabled(false);
         filterScroll.setClipToPadding(false);
         filterScroll.addView(filterRow, new FrameLayout.LayoutParams(WRAP, WRAP));
@@ -995,10 +995,6 @@ public class MainActivity extends Activity {
     }
 
     private void addFilterChip(LinearLayout parent, String label, final String type) {
-        if ("PLEX".equals(type)) {
-            addPlexChip(parent);
-            return;
-        }
         TextView chip = tv(label, 12, Ui.MUTED, true);
         chip.setTag(type);
         chip.setOnClickListener(v -> onFilterClicked((String) v.getTag()));
@@ -1008,24 +1004,21 @@ public class MainActivity extends Activity {
         filterChips.add(chip);
     }
 
-    /** Plex chip: opens the Plex library screen. It is a button, not a filter. */
-    private void addPlexChip(LinearLayout parent) {
-        TextView chip = tv("Plex", 12, Ui.MUTED, true);
-        chip.setTag("PLEX");
-        chip.setContentDescription("Open your Plex library");
-        chip.setOnClickListener(v -> openPlex());
-        Ui.styleChip(chip, false);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
-        params.rightMargin = dp(8);
-        parent.addView(chip, params);
-    }
-
     private void updateFilterStyles() {
+        TextView selectedChip = null;
         for (TextView chip : filterChips) {
             Object tag = chip.getTag();
             boolean selected = typeFilter.equals(tag == null ? "" : tag.toString());
             Ui.styleChip(chip, selected);
             chip.setContentDescription(chip.getText() + (selected ? ", selected" : ""));
+            if (selected) {
+                selectedChip = chip;
+            }
+        }
+        // Keep the selected chip in view when the row scrolls.
+        final TextView chip = selectedChip;
+        if (filterScroll != null && chip != null) {
+            filterScroll.post(() -> filterScroll.scrollTo(Math.max(0, chip.getLeft() - dp(16)), 0));
         }
     }
 
@@ -2218,6 +2211,13 @@ public class MainActivity extends Activity {
         back.setOnClickListener(v -> closeDetail());
         topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
 
+        // Share sits at the right end of the top bar.
+        topBar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+        TextView share = Ui.button(this, "Share", 12, Ui.BTN_SECONDARY);
+        share.setContentDescription("Share " + title.title);
+        share.setOnClickListener(v -> shareTitle(title));
+        topBar.addView(share, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
+
         wrapper.addView(topBar, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         ScrollView scroll = new ScrollView(this);
@@ -2585,8 +2585,16 @@ public class MainActivity extends Activity {
             add(column, note, MATCH, WRAP, 0, 2, 0, 0);
         }
 
-        TextView open = Ui.button(this, offer.isInTheaters() ? "Tickets" : "Open", 12, Ui.BTN_PRIMARY);
-        open.setOnClickListener(v -> openOffer(offer));
+        // When the service app is on this phone, the button opens the title inside that app.
+        final boolean inApp = ServiceApps.canOpenInApp(this, offer);
+        String openLabel = offer.isInTheaters() ? "Tickets" : (inApp ? "Open in app" : "Open");
+        TextView open = Ui.button(this, openLabel, 12, Ui.BTN_PRIMARY);
+        if (inApp) {
+            open.setContentDescription("Open in the " + ServiceCatalog.shortName(offer.service) + " app");
+            open.setOnClickListener(v -> openOfferInApp(offer));
+        } else {
+            open.setOnClickListener(v -> openOffer(offer));
+        }
         LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(WRAP, dp(38));
         openParams.leftMargin = dp(8);
         row.addView(open, openParams);
@@ -2652,6 +2660,41 @@ public class MainActivity extends Activity {
                 : "Opening " + offer.service + ". Sign in there to watch.";
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
         openExternal(offer.url, "Could not open " + offer.service + ".");
+    }
+
+    /** Opens the title in the service app on this phone. Uses the web link if the app fails. */
+    private void openOfferInApp(JustWatchClient.Offer offer) {
+        String name = ServiceCatalog.shortName(offer.service);
+        Toast.makeText(this, "Opening " + name + " app. Sign in there to watch.",
+                Toast.LENGTH_SHORT).show();
+        if (!ServiceApps.openInApp(this, offer)) {
+            openOffer(offer);
+        }
+    }
+
+    /** Opens the Android share sheet with the title name and its JustWatch page. */
+    private void shareTitle(final JustWatchClient.Title title) {
+        String name = title.title == null ? "" : title.title.trim();
+        if (name.isEmpty()) {
+            Toast.makeText(this, "There is nothing to share.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        StringBuilder text = new StringBuilder(name);
+        if (title.year > 0) {
+            text.append(" (").append(title.year).append(")");
+        }
+        if (title.justWatchUrl != null && !title.justWatchUrl.isEmpty()) {
+            text.append("\n").append(title.justWatchUrl);
+        }
+        try {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, name);
+            send.putExtra(Intent.EXTRA_TEXT, text.toString());
+            startActivity(Intent.createChooser(send, "Share " + name));
+        } catch (Exception e) {
+            Toast.makeText(this, "Could not share this title.", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private int categoryColor(int rank) {
@@ -3105,6 +3148,21 @@ public class MainActivity extends Activity {
                 12, installed ? Ui.GREEN : Ui.DIM, true);
         add(box, statusLine, MATCH, WRAP, 0, 8, 0, 0);
 
+        // Plex has its own library screen inside the app, so the Plex tile opens it here.
+        final AlertDialog[] dialogHolder = new AlertDialog[1];
+        final boolean plexService = "Plex".equals(service.name);
+        if (plexService) {
+            TextView library = Ui.button(this, "Plex library", 12, Ui.BTN_PRIMARY);
+            library.setContentDescription("Open your Plex library in Field of Streams");
+            library.setOnClickListener(v -> {
+                if (dialogHolder[0] != null) {
+                    dialogHolder[0].dismiss();
+                }
+                openPlex();
+            });
+            add(box, library, MATCH, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
+        }
+
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
 
@@ -3118,7 +3176,7 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams webParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
         webParams.leftMargin = dp(8);
         actions.addView(web, webParams);
-        add(box, actions, MATCH, WRAP, 0, 14, 0, 0);
+        add(box, actions, MATCH, WRAP, 0, plexService ? 8 : 14, 0, 0);
 
         final String key = ServiceCatalog.keyFor(null, service.name);
         final boolean mine = myServices.contains(key);
@@ -3138,11 +3196,13 @@ public class MainActivity extends Activity {
         });
         add(box, plan, MATCH, dp(Ui.BTN_HEIGHT), 0, 8, 0, 0);
 
-        new AlertDialog.Builder(this)
+        AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle(service.name)
                 .setView(box)
                 .setNegativeButton("Close", null)
-                .show();
+                .create();
+        dialogHolder[0] = dialog;
+        dialog.show();
     }
 
     private void openServicePrimary(ServiceCatalog.Service service) {

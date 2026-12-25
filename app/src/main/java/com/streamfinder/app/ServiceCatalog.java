@@ -203,6 +203,20 @@ public final class ServiceCatalog {
         return key;
     }
 
+    /** The Android app package for a service, or empty when the service has no app in the list. */
+    public static String packageFor(String tech, String name) {
+        String key = keyFor(tech, name);
+        if (key.isEmpty()) {
+            return "";
+        }
+        for (Service service : SERVICES) {
+            if (keyFor(null, service.name).equals(key)) {
+                return service.pkg;
+            }
+        }
+        return "";
+    }
+
     /** Color for a provider returned by JustWatch, matched by its name or technical id. */
     public static int colorFor(String tech, String name) {
         String key = ((tech == null ? "" : tech) + " " + (name == null ? "" : name)).toLowerCase(Locale.US);

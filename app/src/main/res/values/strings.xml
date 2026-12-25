@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Field of Streams</string>
+    <string name="shortcut_watch_list">Watch list</string>
+    <string name="shortcut_watch_list_long">Open your Watch list</string>
+    <string name="shortcut_sports">Sports</string>
+    <string name="shortcut_sports_long">Open Sports scores</string>
 </resources>
