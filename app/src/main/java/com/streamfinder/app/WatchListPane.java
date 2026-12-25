@@ -479,25 +479,40 @@ final class WatchListPane {
         return scroller;
     }
 
-    /** Card that turns Watch list alerts on or off. */
+    /** Card that turns Watch list alerts on or off, and free title alerts on or off. */
     private View buildAlertsCard() {
         LinearLayout card = cardBox();
         card.setPadding(dp(14), dp(12), dp(14), dp(12));
         boolean on = WatchAlerts.isOn(activity);
+        boolean freeOn = WatchAlerts.isFreeOn(activity);
         String services = WatchAlerts.myServicesText(prefs);
         card.addView(tv("Watch list alerts", 14.5f, Ui.TEXT, true),
                 new LinearLayout.LayoutParams(MATCH, WRAP));
         String body;
-        if (on && services.isEmpty()) {
-            body = "On, but you have no marked services. Mark your services on the Services tab to get alerts.";
-        } else if (on) {
-            body = "On. You get a phone alert when a title on your Watch list is on your marked services: "
-                    + services + ". The app checks every 12 hours and when you open this list.";
-        } else if (services.isEmpty()) {
-            body = "Mark your services on the Services tab first. Alerts use only your marked services.";
+        if (on) {
+            if (!services.isEmpty() && freeOn) {
+                body = "On. You get a phone alert when a title on your Watch list is on your marked services: "
+                        + services + ", or when it becomes free on any service. The app checks every 12 hours and when you open this list.";
+            } else if (!services.isEmpty()) {
+                body = "On. You get a phone alert when a title on your Watch list is on your marked services: "
+                        + services + ". The app checks every 12 hours and when you open this list.";
+            } else if (freeOn) {
+                body = "On. You get a phone alert when a title on your Watch list becomes free on any service. The app checks every 12 hours and when you open this list.";
+            } else {
+                body = "On, but free titles and marked services are both off, so no alerts can show. Turn on Free titles, or mark your services on the Services tab.";
+            }
         } else {
-            body = "Get a phone alert when a title on your Watch list is on your marked services: "
-                    + services + ".";
+            if (!services.isEmpty() && freeOn) {
+                body = "Get a phone alert when a title on your Watch list is on your marked services: "
+                        + services + ", or when it becomes free on any service.";
+            } else if (!services.isEmpty()) {
+                body = "Get a phone alert when a title on your Watch list is on your marked services: "
+                        + services + ".";
+            } else if (freeOn) {
+                body = "Get a phone alert when a title on your Watch list becomes free on any service. Mark your services on the Services tab to also get alerts for the services you marked.";
+            } else {
+                body = "Mark your services on the Services tab, or turn on Free titles, to get alerts.";
+            }
         }
         TextView bodyView = tv(body, 12.5f, Ui.MUTED, false);
         bodyView.setLineSpacing(0, 1.15f);
@@ -506,7 +521,7 @@ final class WatchListPane {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        if (services.isEmpty() && !on) {
+        if (!on && services.isEmpty() && !freeOn) {
             TextView openServices = Ui.button(activity, "Open Services", 12, Ui.BTN_PRIMARY);
             openServices.setContentDescription("Open the Services tab to mark your services");
             openServices.setOnClickListener(v -> {
@@ -524,7 +539,32 @@ final class WatchListPane {
             row.addView(toggle, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
         }
         add(card, row, MATCH, WRAP, 0, 10, 0, 0);
+
+        // Free titles on or off. Free offers count on any service, not only the marked ones.
+        LinearLayout freeRow = new LinearLayout(activity);
+        freeRow.setOrientation(LinearLayout.HORIZONTAL);
+        freeRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView freeToggle = Ui.button(activity, freeOn ? "Free titles: On" : "Free titles: Off", 12,
+                freeOn ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        freeToggle.setContentDescription(freeOn
+                ? "Alerts for free titles on. Tap to turn off alerts for free titles."
+                : "Alerts for free titles off. Tap to turn on alerts for free titles.");
+        freeToggle.setOnClickListener(v -> toggleFreeAlerts());
+        freeRow.addView(freeToggle, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
+        add(card, freeRow, MATCH, WRAP, 0, 8, 0, 0);
         return card;
+    }
+
+    /** Turns the alerts for free titles on or off. */
+    private void toggleFreeAlerts() {
+        boolean wanted = !WatchAlerts.isFreeOn(activity);
+        WatchAlerts.setFree(activity, wanted);
+        render();
+        Toast.makeText(activity, wanted
+                ? "Alerts for free titles on." : "Alerts for free titles off.", Toast.LENGTH_SHORT).show();
+        if (wanted && WatchAlerts.isOn(activity)) {
+            checkAlertsNow();
+        }
     }
 
     /** Turns alerts on or off, and asks for the notification permission when needed. */
@@ -552,7 +592,11 @@ final class WatchListPane {
         WatchAlerts.setOn(activity, true, country, language);
         render();
         Toast.makeText(activity, "Watch list alerts are on.", Toast.LENGTH_SHORT).show();
-        // Alerts for the offers already on screen, then a full check in the background.
+        checkAlertsNow();
+    }
+
+    /** Alerts for the offers already on screen, then a full check in the background. */
+    private void checkAlertsNow() {
         for (final Favorites.Title fav : watchTitles) {
             JustWatchClient.Title match = availability.get(fav.key());
             if (match != null) {

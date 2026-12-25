@@ -2,6 +2,19 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.43.0 — 2026-12-25
+
+### Added
+- **Watch list alerts for free titles.** When Watch list alerts are on, the app also sends a phone alert when a title on your Watch list becomes free on any service, even a service you did not mark. The alert names the free services, for example "Dune is free on Tubi, Pluto TV". When the free alert is the only one, the alert says **Free on** and the **Open** button opens the free service app or website. A new **Free titles: On/Off** button on the Watch list alerts card turns these alerts on or off. Free title alerts are on by default.
+- Free title alerts work with no marked services. The Watch list alerts card still turns alerts on and off, and its text now says what alerts cover: your marked services and free titles.
+
+### Changed
+- An alert now names only the services that are new for a title. When a title gains a service, the alert shows that service. An alert that already showed does not show again when you change the free title setting or your marked services. A title that leaves the Watch list, or has no offers left, can alert again later.
+- **Back up my picks** now includes the free title alert setting.
+
+### Note
+- Version 1.43.0 (versionCode 52). APK output is `dist/FieldOfStreams-1.43.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.42.0 — 2026-12-25
 
 ### Added

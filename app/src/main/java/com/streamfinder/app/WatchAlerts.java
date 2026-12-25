@@ -25,9 +25,10 @@ import java.util.Set;
 
 /**
  * Watch list alerts. The app checks the Watch list titles and tells the user
- * when a title is on one of the services they marked on the Services tab.
- * Checks run when the Watch list loads and on a 12-hour alarm. Alerts stay on
- * the phone. No account or server is used.
+ * when a title is on one of the services they marked on the Services tab, or
+ * when a title becomes free on any service. Checks run when the Watch list
+ * loads and on a 12-hour alarm. Alerts stay on the phone. No account or
+ * server is used.
  */
 final class WatchAlerts {
     static final String PREFS = "streamfinder";
@@ -36,6 +37,7 @@ final class WatchAlerts {
     static final String PREF_COUNTRY = "watch_alerts_country";
     static final String PREF_LANGUAGE = "watch_alerts_language";
     static final String PREF_SERVICES = "my_services";
+    static final String PREF_FREE = "watch_alerts_free";
     static final String CHANNEL_ID = "watch_list_alerts";
     static final String ACTION_CHECK = "com.streamfinder.app.WATCH_ALERT_CHECK";
     static final String ACTION_OPEN_WATCH = "com.streamfinder.app.OPEN_WATCH_LIST";
@@ -49,6 +51,25 @@ final class WatchAlerts {
 
     static boolean isOn(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(PREF_ON, false);
+    }
+
+    /** True when alerts also cover titles that become free on any service. On by default. */
+    static boolean isFreeOn(Context context) {
+        return freeOn(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE));
+    }
+
+    static boolean freeOn(SharedPreferences prefs) {
+        return prefs == null || prefs.getBoolean(PREF_FREE, true);
+    }
+
+    /** Turns the alerts for free titles on or off. */
+    static void setFree(Context context, boolean on) {
+        Context app = appContext(context);
+        if (app == null) {
+            return;
+        }
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(PREF_FREE, on).apply();
     }
 
     /** Keys of the services the user marked on the Services tab. */
@@ -110,10 +131,18 @@ final class WatchAlerts {
     // Matching offers with the user's services
     // ---------------------------------------------------------------------
 
-    /** Offers on the marked services, best first, with one entry per service. */
-    static List<JustWatchClient.Offer> offersOnServices(JustWatchClient.Title match, Set<String> mine) {
+    /**
+     * Offers to tell the user about: on the marked services, and free offers on
+     * any service when free title alerts are on. Best first, one entry per service.
+     */
+    static List<JustWatchClient.Offer> offersToAlert(JustWatchClient.Title match, Set<String> mine,
+                                                     boolean includeFree) {
         List<JustWatchClient.Offer> found = new ArrayList<>();
-        if (match == null || match.offers == null || mine == null || mine.isEmpty()) {
+        if (match == null || match.offers == null || match.offers.isEmpty()) {
+            return found;
+        }
+        boolean hasMine = mine != null && !mine.isEmpty();
+        if (!hasMine && !includeFree) {
             return found;
         }
         List<JustWatchClient.Offer> sorted = new ArrayList<>(match.offers);
@@ -123,8 +152,10 @@ final class WatchAlerts {
             if (offer == null || offer.isInTheaters() || offer.url.isEmpty()) {
                 continue;
             }
+            boolean free = offer.rank == JustWatchClient.CAT_FREE;
             String key = ServiceCatalog.keyFor(offer.tech, offer.service);
-            if (!mine.contains(key)) {
+            boolean onMine = hasMine && mine.contains(key);
+            if (!onMine && !(includeFree && free)) {
                 continue;
             }
             // One entry per service, so basic and ad tiers do not both show.
@@ -135,22 +166,42 @@ final class WatchAlerts {
         return found;
     }
 
-    /** A stable text for the offers on the marked services, so a repeat check stays quiet. */
-    static String signature(List<JustWatchClient.Offer> offers) {
-        List<String> parts = new ArrayList<>();
-        for (JustWatchClient.Offer offer : offers) {
-            parts.add(ServiceCatalog.keyFor(offer.tech, offer.service) + "|" + offer.rank);
-        }
-        Collections.sort(parts);
-        return join(parts, ",");
+    /** One offer as a stable part for the alert record: service key and rank. */
+    static String part(JustWatchClient.Offer offer) {
+        return ServiceCatalog.keyFor(offer.tech, offer.service) + "|" + offer.rank;
     }
 
-    /** Service names for the alert text. Rent and buy offers say so. */
+    /** True when there is at least one offer and all of them are free. */
+    static boolean allFree(List<JustWatchClient.Offer> offers) {
+        boolean any = false;
+        for (JustWatchClient.Offer offer : offers) {
+            if (offer == null) {
+                continue;
+            }
+            any = true;
+            if (offer.rank != JustWatchClient.CAT_FREE) {
+                return false;
+            }
+        }
+        return any;
+    }
+
+    /** Service names for the alert text. Free, and rent or buy offers say so. */
     static String servicesText(List<JustWatchClient.Offer> offers) {
         List<String> names = new ArrayList<>();
+        boolean allFree = allFree(offers);
         for (JustWatchClient.Offer offer : offers) {
             String name = ServiceCatalog.shortName(offer.service);
-            names.add(offer.isPaid() ? name + " (rent or buy)" : name);
+            if (allFree) {
+                names.add(name);
+            } else if (offer.isPaid()) {
+                names.add(name + " (rent or buy)");
+            } else if (offer.rank == JustWatchClient.CAT_FREE) {
+                boolean ads = offer.note != null && offer.note.contains("ads");
+                names.add(name + (ads ? " (free with ads)" : " (free)"));
+            } else {
+                names.add(name);
+            }
         }
         return join(names, ", ");
     }
@@ -187,7 +238,7 @@ final class WatchAlerts {
             return;
         }
         Set<String> mine = myServices(prefs);
-        if (mine.isEmpty()) {
+        if (mine.isEmpty() && !freeOn(prefs)) {
             return;
         }
         String country = prefs.getString(PREF_COUNTRY, "US");
@@ -223,12 +274,14 @@ final class WatchAlerts {
         }
     }
 
-    /** Posts an alert when the title is on a marked service and this is new. Returns true if posted. */
+    /**
+     * Posts an alert for the offers that are new for this title: on a marked
+     * service, or free on any service. Returns true if posted.
+     */
     private static boolean handleTitle(Context app, SharedPreferences prefs, Favorites.Title fav,
                                        JustWatchClient.Title match, Set<String> mine) {
         String key = fav.key();
-        List<JustWatchClient.Offer> offers = offersOnServices(match, mine);
-        String sig = signature(offers);
+        List<JustWatchClient.Offer> offers = offersToAlert(match, mine, freeOn(prefs));
         // Two checks can run at once (the list and the 12-hour alarm), so read and write under one lock.
         synchronized (LOCK) {
             JSONObject sent = loadSent(prefs);
@@ -246,8 +299,9 @@ final class WatchAlerts {
                     changed = true;
                 }
             }
-            if (sig.isEmpty() || sig.equals(sent.optString(key, ""))) {
-                if (sig.isEmpty() && sent.has(key)) {
+            // A title with no offers to tell about now can alert again when an offer comes back.
+            if (offers.isEmpty()) {
+                if (sent.has(key)) {
                     sent.remove(key);
                     changed = true;
                 }
@@ -256,11 +310,41 @@ final class WatchAlerts {
                 }
                 return false;
             }
-            if (!postNotification(app, fav, offers)) {
+            // Keep every offer already told about, so a new service alerts once
+            // and a change of services or settings does not repeat an old alert.
+            Set<String> told = new HashSet<>();
+            String stored = sent.optString(key, "");
+            for (String oldPart : stored.split(",")) {
+                if (!oldPart.isEmpty()) {
+                    told.add(oldPart);
+                }
+            }
+            List<JustWatchClient.Offer> fresh = new ArrayList<>();
+            List<String> freshParts = new ArrayList<>();
+            for (JustWatchClient.Offer offer : offers) {
+                String p = part(offer);
+                if (!told.contains(p)) {
+                    fresh.add(offer);
+                    freshParts.add(p);
+                }
+            }
+            if (fresh.isEmpty()) {
+                if (changed) {
+                    prefs.edit().putString(PREF_SENT, sent.toString()).apply();
+                }
                 return false;
             }
+            if (!postNotification(app, fav, fresh)) {
+                if (changed) {
+                    prefs.edit().putString(PREF_SENT, sent.toString()).apply();
+                }
+                return false;
+            }
+            List<String> allParts = new ArrayList<>(told);
+            allParts.addAll(freshParts);
+            Collections.sort(allParts);
             try {
-                sent.put(key, sig);
+                sent.put(key, join(allParts, ","));
             } catch (Exception ignored) {
                 // The alert stays sent for this session.
             }
@@ -426,19 +510,20 @@ final class WatchAlerts {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
                     "Watch list alerts", NotificationManager.IMPORTANCE_DEFAULT);
-            channel.setDescription("Alerts when a Watch list title is on your services");
+            channel.setDescription("Alerts when a Watch list title is on your services or becomes free");
             manager.createNotificationChannel(channel);
         }
 
         String name = fav.title == null || fav.title.isEmpty() ? "Watch list title" : fav.title;
         String services = servicesText(offers);
-        String shortText = "On " + services;
+        boolean freeOnly = allFree(offers);
+        String shortText = (freeOnly ? "Free on " : "On ") + services;
         StringBuilder big = new StringBuilder();
         big.append(name);
         if (fav.year > 0) {
             big.append(" (").append(fav.year).append(")");
         }
-        big.append(" is on ").append(services).append(". Tap to open your Watch list.");
+        big.append(freeOnly ? " is free on " : " is on ").append(services).append(". Tap to open your Watch list.");
 
         int code = requestCode(fav.key());
         Intent open = new Intent(app, MainActivity.class);

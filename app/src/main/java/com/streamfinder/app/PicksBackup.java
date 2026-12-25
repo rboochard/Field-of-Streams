@@ -28,7 +28,8 @@ final class PicksBackup {
             "service_sort", "service_sort_dir", "service_sort_installed", "service_sort_plan",
             "recent",
             "game_reminders",
-            "watch_alerts_on", "watch_alerts_country", "watch_alerts_language"
+            "watch_alerts_on", "watch_alerts_country", "watch_alerts_language",
+            "watch_alerts_free"
     };
 
     private PicksBackup() {}
