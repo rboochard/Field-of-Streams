@@ -39,6 +39,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 import android.window.OnBackInvokedDispatcher;
 
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -65,6 +69,9 @@ public class MainActivity extends Activity {
     private static final String PREF_SERVICE_SORT_DIR = "service_sort_dir";
     private static final String PREF_SERVICE_SORT_INSTALLED = "service_sort_installed";
     private static final String PREF_SERVICE_SORT_PLAN = "service_sort_plan";
+    private static final String PREF_SETUP_DONE = "setup_done";
+    private static final int REQ_BACKUP = 4201;
+    private static final int REQ_RESTORE = 4202;
 
     private static final int TAB_SEARCH = 0;
     private static final int TAB_SPORTS = 1;
@@ -152,6 +159,7 @@ public class MainActivity extends Activity {
     private int discoverSeq = 0;
     private int activeTab = TAB_SEARCH;
     private boolean showingDetail = false;
+    private TextView firstRunRegionButton;
     private final ImageLoader images = ImageLoader.get();
 
     @Override
@@ -185,6 +193,9 @@ public class MainActivity extends Activity {
 
         showTab(TAB_SEARCH);
         handleIncomingIntent(getIntent());
+        if (!prefs.getBoolean(PREF_SETUP_DONE, false)) {
+            showFirstRunDialog();
+        }
     }
 
     @Override
@@ -2615,6 +2626,30 @@ public class MainActivity extends Activity {
         count.setLetterSpacing(0.02f);
         add(servicesBody, count, MATCH, WRAP, 2, 12, 0, 4);
 
+        TextView useInstalled = Ui.button(this, "Use installed apps", 11.5f, Ui.BTN_SECONDARY);
+        useInstalled.setContentDescription("Mark the services installed on this phone");
+        useInstalled.setOnClickListener(v -> {
+            int installed = installedServiceCount();
+            int added = markInstalledServices();
+            String message;
+            if (installed == 0) {
+                message = "No service apps found on this phone.";
+            } else if (added == 0) {
+                message = "All " + installed + " installed services are already marked.";
+            } else {
+                message = "Marked " + added + " installed " + (added == 1 ? "service" : "services") + ".";
+            }
+            Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+            if (added > 0) {
+                int scrollY = servicesScroll != null ? servicesScroll.getScrollY() : 0;
+                renderServices();
+                if (servicesScroll != null) {
+                    servicesScroll.post(() -> servicesScroll.scrollTo(0, scrollY));
+                }
+            }
+        });
+        add(servicesBody, useInstalled, WRAP, dp(Ui.BTN_HEIGHT), 0, 6, 0, 4);
+
         add(servicesBody, buildServiceGrid(), MATCH, WRAP, 0, 4, 0, 0);
 
         LinearLayout banner = new LinearLayout(this);
@@ -2652,6 +2687,33 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return false;
         }
+    }
+
+    private int installedServiceCount() {
+        int count = 0;
+        for (ServiceCatalog.Service service : ServiceCatalog.SERVICES) {
+            if (isServiceInstalled(service.pkg)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /** Marks every service whose app is on this phone. Returns how many were added. */
+    private int markInstalledServices() {
+        int added = 0;
+        for (ServiceCatalog.Service service : ServiceCatalog.SERVICES) {
+            if (!isServiceInstalled(service.pkg)) {
+                continue;
+            }
+            if (myServices.add(ServiceCatalog.keyFor(null, service.name))) {
+                added++;
+            }
+        }
+        if (added > 0) {
+            saveMyServices();
+        }
+        return added;
     }
 
     /** Moves the 1.22.0 sort setting to the new direction and modifier keys. */
@@ -2986,7 +3048,177 @@ public class MainActivity extends Activity {
                     setRegion(REGIONS[which][0], REGIONS[which][2]);
                 })
                 .setNegativeButton("Cancel", null)
+                .setOnDismissListener(dialog -> {
+                    if (firstRunRegionButton != null) {
+                        firstRunRegionButton.setText("Region: " + regionName());
+                    }
+                })
                 .show();
+    }
+
+    // ---------------------------------------------------------------------
+    // First-run setup, backup, and restore
+    // ---------------------------------------------------------------------
+
+    private void showFirstRunDialog() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(4), dp(20), dp(4));
+
+        TextView intro = tv("Choose your region and mark the services you use. Search then shows where to watch titles in your region and on your services. You can change both later on the Services tab and in the info (i) button.",
+                13, Ui.MUTED, false);
+        intro.setLineSpacing(0, 1.15f);
+        box.addView(intro, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        firstRunRegionButton = Ui.button(this, "Region: " + regionName(), 12, Ui.BTN_SECONDARY);
+        firstRunRegionButton.setContentDescription("Choose availability region");
+        firstRunRegionButton.setOnClickListener(v -> showRegionDialog());
+        add(box, firstRunRegionButton, MATCH, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
+
+        int installed = installedServiceCount();
+        TextView mark = Ui.button(this, "Mark services on this phone (" + installed + ")", 12,
+                installed > 0 ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        mark.setContentDescription("Mark the services installed on this phone");
+        TextView note = tv(installed > 0
+                        ? "This marks the " + installed + " streaming " + (installed == 1 ? "app" : "apps")
+                                + " found on this phone. You can add or remove services on the Services tab."
+                        : "No service apps found on this phone. You can mark services on the Services tab.",
+                12, Ui.DIM, false);
+        note.setLineSpacing(0, 1.15f);
+        mark.setOnClickListener(v -> {
+            int count = installedServiceCount();
+            int added = markInstalledServices();
+            String message;
+            if (count == 0) {
+                message = "No service apps found on this phone. You can mark services on the Services tab.";
+            } else if (added == 0) {
+                message = "All " + count + " installed services are already marked.";
+            } else {
+                message = "Marked " + added + " installed " + (added == 1 ? "service" : "services") + ".";
+            }
+            note.setText(message);
+        });
+        add(box, mark, MATCH, dp(Ui.BTN_HEIGHT), 0, 8, 0, 0);
+        add(box, note, MATCH, WRAP, 0, 6, 0, 0);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        new AlertDialog.Builder(this)
+                .setTitle("Welcome to Field of Streams")
+                .setView(scroll)
+                .setPositiveButton("Start", (dialog, which) -> {
+                    prefs.edit().putBoolean(PREF_SETUP_DONE, true).apply();
+                    renderServices();
+                })
+                .show();
+    }
+
+    private void startBackupPicks() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, "field-of-streams-picks.json");
+        try {
+            startActivityForResult(intent, REQ_BACKUP);
+        } catch (Exception e) {
+            Toast.makeText(this, "No file manager found to save the backup.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void startRestorePicks() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        try {
+            startActivityForResult(intent, REQ_RESTORE);
+        } catch (Exception e) {
+            Toast.makeText(this, "No file manager found to open the backup.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) {
+            return;
+        }
+        if (requestCode != REQ_BACKUP && requestCode != REQ_RESTORE) {
+            return;
+        }
+        final Uri uri = data.getData();
+        if (requestCode == REQ_BACKUP) {
+            try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+                if (out == null) {
+                    throw new Exception("No output stream");
+                }
+                out.write(PicksBackup.exportJson(prefs).getBytes(StandardCharsets.UTF_8));
+                Toast.makeText(this, "Picks saved to the file.", Toast.LENGTH_SHORT).show();
+            } catch (Exception e) {
+                Toast.makeText(this, "Couldn't save the backup file.", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+        String text;
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                getContentResolver().openInputStream(uri), StandardCharsets.UTF_8))) {
+            StringBuilder builder = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                builder.append(line).append('\n');
+            }
+            text = builder.toString();
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn't read the file.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final String json = text;
+        new AlertDialog.Builder(this)
+                .setTitle("Restore picks?")
+                .setMessage("This replaces your teams, favorites and theaters, Watch list, marked services, region, list sorts, and reminders on this phone with the ones in the file. Plex sign-in stays as it is.")
+                .setPositiveButton("Restore", (dialog, which) -> doRestorePicks(json))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void doRestorePicks(String json) {
+        try {
+            int count = PicksBackup.restore(prefs, json);
+            if (count == 0) {
+                Toast.makeText(this, "The file has no picks to restore.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            applyRestoredPicks();
+            Toast.makeText(this, "Restored your picks from the file.", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn't restore this file. Pick a Field of Streams backup file.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Reads the restored picks again and draws every tab with them. */
+    private void applyRestoredPicks() {
+        country = prefs.getString(PREF_COUNTRY, defaultCountry());
+        language = languageFor(country);
+        loadServiceSort();
+        loadMyServices();
+        refreshRegionTexts();
+        GameReminders.rescheduleAll(this);
+        WatchAlerts.setRegion(this, country, language);
+        WatchAlerts.ensureScheduled(this);
+        if (plexPane != null) {
+            plexPane.setRegion(country, language, regionPhrase());
+        }
+        if (favoritesPane != null) {
+            favoritesPane.setRegion(country, language, regionPhrase());
+        }
+        if (watchListPane != null) {
+            watchListPane.setRegion(country, language, regionPhrase());
+        }
+        if (forYouPane != null) {
+            forYouPane.setRegion(country, language);
+        }
+        renderServices();
+        showTab(activeTab);
     }
 
     private void setRegion(String code, String newLanguage) {
@@ -3036,17 +3268,46 @@ public class MainActivity extends Activity {
     }
 
     private void showAboutDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle("About Field of Streams")
-                .setMessage("Field of Streams finds movies and shows, shows where to watch them, and plays videos from your Plex server. It also shows sports scores and where games air.\n\n"
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(4), dp(20), dp(4));
+
+        TextView message = tv("Field of Streams finds movies and shows, shows where to watch them, and plays videos from your Plex server. It also shows sports scores and where games air.\n\n"
                         + "\u2022 Paid streaming services play in their official app or website. Sign in there. "
                         + "Field of Streams does not bypass DRM.\n"
                         + "\u2022 Plex uses your own Plex sign-in. The Plex token stays on this phone. "
                         + "Local videos play in the app with direct play.\n"
                         + "\u2022 Sports data comes from ESPN, and TV listings for some soccer games come from LiveSoccerTV. Availability data comes from JustWatch. Some links may be affiliate links.\n"
                         + "\u2022 When JustWatch lists no theater for a movie, Find showtimes opens the Fandango or Atom Tickets search page. Field of Streams is not affiliated with either site.\n"
-                        + "\u2022 Field of Streams is not affiliated with any streaming service.")
-                .setNeutralButton("Region (" + country + ")", (dialog, which) -> showRegionDialog())
+                        + "\u2022 Field of Streams is not affiliated with any streaming service.",
+                13, Ui.MUTED, false);
+        message.setLineSpacing(0, 1.15f);
+        box.addView(message, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        TextView region = Ui.button(this, "Region (" + country + ")", 12, Ui.BTN_SECONDARY);
+        region.setOnClickListener(v -> showRegionDialog());
+        add(box, region, MATCH, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
+
+        TextView backup = Ui.button(this, "Back up my picks", 12, Ui.BTN_SECONDARY);
+        backup.setContentDescription("Save your picks to a file");
+        backup.setOnClickListener(v -> startBackupPicks());
+        add(box, backup, MATCH, dp(Ui.BTN_HEIGHT), 0, 8, 0, 0);
+
+        TextView restore = Ui.button(this, "Restore my picks", 12, Ui.BTN_SECONDARY);
+        restore.setContentDescription("Restore your picks from a file");
+        restore.setOnClickListener(v -> startRestorePicks());
+        add(box, restore, MATCH, dp(Ui.BTN_HEIGHT), 0, 8, 0, 0);
+
+        TextView backupNote = tv("Back up saves your teams, favorites and theaters, Watch list, marked services, region, and reminders to one file. Plex sign-in is not in the file.",
+                12, Ui.DIM, false);
+        backupNote.setLineSpacing(0, 1.15f);
+        add(box, backupNote, MATCH, WRAP, 0, 8, 0, 0);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+        new AlertDialog.Builder(this)
+                .setTitle("About Field of Streams")
+                .setView(scroll)
                 .setPositiveButton("Close", null)
                 .show();
     }

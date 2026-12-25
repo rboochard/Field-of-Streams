@@ -60,6 +60,7 @@ final class SportsPane {
     private static final int MAX_MY_GAMES = 15;
     private static final int REQUEST_NOTIFY = 4101;
     private static final long LIVE_REFRESH_MS = 30000L;
+    private static final String PREF_MY_SERVICES = "sports_my_services";
 
     private final Activity activity;
     private final SharedPreferences prefs;
@@ -103,6 +104,8 @@ final class SportsPane {
     private boolean liveRefreshEnabled = false;
     private boolean silentRefreshing = false;
     private long lastLoadAt = 0L;
+    private boolean myServicesOnly = false;
+    private String servicesKey = "";
 
     SportsPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main,
                final Runnable onAbout) {
@@ -110,6 +113,7 @@ final class SportsPane {
         this.prefs = prefs;
         this.pool = pool;
         this.main = main;
+        myServicesOnly = prefs.getBoolean(PREF_MY_SERVICES, false);
 
         root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -160,7 +164,12 @@ final class SportsPane {
             myGamesError = "";
             loadMyTeamsGames();
         }
-        // A reminder may have fired or changed while the app was in the background.
+        // A reminder or the marked services may have changed while the app was in the background.
+        String services = WatchAlerts.myServices(prefs).toString();
+        if (!services.equals(servicesKey)) {
+            servicesKey = services;
+            render(true);
+        }
         if (!currentReminderSignature().equals(reminderSignature)) {
             render(true);
         }
@@ -813,6 +822,52 @@ final class SportsPane {
     }
 
     // ---------------------------------------------------------------------
+    // My services filter
+    // ---------------------------------------------------------------------
+
+    /** True when games are narrowed to the services the user marked. */
+    private boolean filterActive() {
+        return myServicesOnly && !WatchAlerts.myServices(prefs).isEmpty();
+    }
+
+    /** Games with at least one watch service the user marked. */
+    private List<SportsClient.Event> visibleEvents(List<SportsClient.Event> list) {
+        if (!filterActive()) {
+            return list;
+        }
+        Set<String> mine = WatchAlerts.myServices(prefs);
+        List<SportsClient.Event> shown = new ArrayList<>();
+        for (SportsClient.Event event : list) {
+            for (ServiceCatalog.Service service : event.watchServices) {
+                if (mine.contains(ServiceCatalog.keyFor(null, service.name))) {
+                    shown.add(event);
+                    break;
+                }
+            }
+        }
+        return shown;
+    }
+
+    private void setMyServicesOnly(boolean value) {
+        myServicesOnly = value;
+        prefs.edit().putBoolean(PREF_MY_SERVICES, value).apply();
+        render();
+    }
+
+    private void addFilterEmptyCard(String titleText, String bodyText) {
+        LinearLayout card = cardBox();
+        card.addView(tv(titleText, 16, Ui.TEXT, true),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
+        TextView body = tv(bodyText, 13, Ui.MUTED, false);
+        body.setLineSpacing(0, 1.15f);
+        add(card, body, MATCH, WRAP, 0, 6, 0, 0);
+        TextView clear = Ui.button(activity, "Show all games", 12, Ui.BTN_SECONDARY);
+        clear.setOnClickListener(v -> setMyServicesOnly(false));
+        add(card, clear, WRAP, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
+        add(content, card, MATCH, WRAP, 0, 12, 0, 0);
+    }
+
+    // ---------------------------------------------------------------------
     // Rendering
     // ---------------------------------------------------------------------
 
@@ -835,6 +890,13 @@ final class SportsPane {
         LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(MATCH, WRAP);
         menuParams.topMargin = dp(12);
         content.addView(buildMenu(), menuParams);
+
+        if (filterActive()) {
+            TextView filterNote = tv("Showing games on your services: "
+                            + WatchAlerts.myServicesText(prefs) + ".", 12, Ui.MUTED, false);
+            filterNote.setLineSpacing(0, 1.15f);
+            add(content, filterNote, MATCH, WRAP, 0, 8, 0, 0);
+        }
 
         if (hasLiveGames() && !loading && !teamLoading
                 && !(myTeamsView && myGamesLoading && myGames.isEmpty())) {
@@ -871,7 +933,7 @@ final class SportsPane {
         }
 
         Map<String, List<SportsClient.Event>> groups = new LinkedHashMap<>();
-        for (SportsClient.Event event : events) {
+        for (SportsClient.Event event : visibleEvents(events)) {
             List<SportsClient.Event> list = groups.get(event.leagueLabel);
             if (list == null) {
                 list = new ArrayList<>();
@@ -884,19 +946,29 @@ final class SportsPane {
             List<SportsClient.Event> leagueEvents = groups.get(selectedLeague);
             addHeading((selectedLeague).toUpperCase(Locale.US), 20);
             if (leagueEvents == null || leagueEvents.isEmpty()) {
-                addEmptyCard("No games on the scoreboard right now",
-                        "ESPN has no games for " + selectedLeague
-                                + " in the next week. Try Refresh later, or choose an earlier date when the season starts.",
-                        true);
+                if (filterActive()) {
+                    addFilterEmptyCard("No games on your services right now",
+                            "No " + selectedLeague + " games are on your marked services. Choose another league, or tap Show all games.");
+                } else {
+                    addEmptyCard("No games on the scoreboard right now",
+                            "ESPN has no games for " + selectedLeague
+                                    + " in the next week. Try Refresh later, or choose an earlier date when the season starts.",
+                            true);
+                }
             } else {
                 for (SportsClient.Event event : leagueEvents) {
                     add(content, buildEventCard(event), MATCH, WRAP, 0, 9, 0, 0);
                 }
             }
         } else if (groups.isEmpty()) {
-            addEmptyCard("No games on the scoreboard right now",
-                    "Try Refresh later, or choose an earlier date when the season starts.",
-                    false);
+            if (filterActive() && !events.isEmpty()) {
+                addFilterEmptyCard("No games on your services right now",
+                        "None of the games on the scoreboard are on your marked services. Try Refresh later, or tap Show all games.");
+            } else {
+                addEmptyCard("No games on the scoreboard right now",
+                        "Try Refresh later, or choose an earlier date when the season starts.",
+                        false);
+            }
         } else {
             for (Map.Entry<String, List<SportsClient.Event>> entry : groups.entrySet()) {
                 addHeading(entry.getKey().toUpperCase(Locale.US), 20);
@@ -952,7 +1024,13 @@ final class SportsPane {
             add(content, card, MATCH, WRAP, 0, 10, 0, 0);
             return;
         }
-        for (SportsClient.Event event : myGames) {
+        List<SportsClient.Event> shownMy = visibleEvents(myGames);
+        if (shownMy.isEmpty() && filterActive()) {
+            addFilterEmptyCard("No games on your services right now",
+                    "None of the upcoming games for your teams are on your marked services. Tap Show all games to see them.");
+            return;
+        }
+        for (SportsClient.Event event : shownMy) {
             add(content, buildMyGameCard(event), MATCH, WRAP, 0, 9, 0, 0);
         }
     }
@@ -1072,7 +1150,14 @@ final class SportsPane {
                     true);
             return;
         }
-        for (SportsClient.Event event : teamEvents) {
+        List<SportsClient.Event> shownTeam = visibleEvents(teamEvents);
+        if (shownTeam.isEmpty() && filterActive()) {
+            addFilterEmptyCard("No games on your services right now",
+                    "None of the upcoming games for " + selectedTeamName
+                            + " are on your marked services. Tap Show all games to see them.");
+            return;
+        }
+        for (SportsClient.Event event : shownTeam) {
             add(content, buildEventCard(event), MATCH, WRAP, 0, 9, 0, 0);
         }
     }
@@ -1122,6 +1207,18 @@ final class SportsPane {
         teamParams.leftMargin = dp(8);
         buttons.addView(teamButton, teamParams);
         box.addView(buttons, new LinearLayout.LayoutParams(MATCH, WRAP));
+
+        if (!WatchAlerts.myServices(prefs).isEmpty()) {
+            LinearLayout chipRow = new LinearLayout(activity);
+            chipRow.setOrientation(LinearLayout.HORIZONTAL);
+            TextView chip = Ui.button(activity, "My services", 11.5f,
+                    myServicesOnly ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+            chip.setContentDescription("Show only games on my services"
+                    + (myServicesOnly ? ", selected" : ""));
+            chip.setOnClickListener(v -> setMyServicesOnly(!myServicesOnly));
+            chipRow.addView(chip, new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT)));
+            add(box, chipRow, MATCH, WRAP, 0, 8, 0, 0);
+        }
 
         if (openMenu == MENU_LEAGUE) {
             box.addView(buildLeaguePanel(), panelParams());

@@ -2,6 +2,22 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.41.0 — 2026-12-25
+
+### Added
+- **For you uses your marked services.** Each suggestion shows **Free** or **On my services** under the title, the same labels as the Watch list. A new **Watchable now** chip hides suggestions you cannot watch now.
+- **Not interested** on each suggestion hides it for good. **Show hidden titles** at the bottom of the tab brings hidden titles back.
+- For you also suggests titles from your **Watch list**, not only from your favorites. A card says why it is there, for example "Because Dune is on your Watch list". Suggestions skip titles that are already favorites, on your Watch list, or hidden.
+- **Back up and restore your picks.** The info (**i**) button now opens a dialog with **Region**, **Back up my picks**, and **Restore my picks**. Back up saves your teams, favorites and theaters, Watch list, marked services, region, list sorts, and reminders to one JSON file. Restore replaces them on this phone from that file. Plex sign-in, Plex progress, and alert history stay on the phone.
+- **First-run setup.** On the first start, the app asks you to pick your region and offers to mark the service apps on your phone. You can change both later.
+- **Use installed apps** on the Services tab marks every service whose app is on the phone in one tap.
+- **My services** chip on the Sports tab. It shows only games with a watch button for a service you marked. With no marked services, the chip does not show.
+
+### Note
+- For you hides a title after you add it to your Watch list on the next reload, because Watch list titles are now suggestions sources and are not suggested again.
+- The About and first-run dialogs scroll when the phone uses large text.
+- Version 1.41.0 (versionCode 50). APK output is `dist/FieldOfStreams-1.41.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.40.0 — 2026-12-25
 
 ### Added

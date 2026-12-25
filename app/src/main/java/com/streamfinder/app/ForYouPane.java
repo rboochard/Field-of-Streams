@@ -14,6 +14,7 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -21,13 +22,19 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 
 /**
- * For you tab: titles suggested from the user's favorite movies and shows, with
- * JustWatch similar titles. The user can add a suggestion to the Watch list.
+ * For you tab: titles suggested from the user's favorite movies and shows and
+ * from the Watch list, with JustWatch similar titles. Suggestions show a Free
+ * or On my services label, and the user can hide a suggestion or add it to the
+ * Watch list.
  */
 final class ForYouPane {
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
-    private static final int MAX_SUGGESTIONS = 8;
+    private static final int MAX_SUGGESTIONS = 12;
+    private static final int MAX_FAVORITE_SEEDS = 3;
+    private static final int MAX_WATCH_SEEDS = 2;
+    private static final String PREF_HIDDEN = "foryou_hidden";
+    private static final String PREF_WATCHABLE = "foryou_watchable";
 
     interface Listener {
         /** Opens a title detail screen. */
@@ -39,7 +46,13 @@ final class ForYouPane {
 
     private static final class Suggestion {
         JustWatchClient.Title title;
-        String because;
+        String reason;
+        String label = "";
+    }
+
+    private static final class Seed {
+        Favorites.Title item;
+        String reason;
     }
 
     private final Activity activity;
@@ -56,13 +69,15 @@ final class ForYouPane {
     private String language;
 
     private final List<Favorites.Title> favoriteTitles = new ArrayList<>();
+    private final List<Favorites.Title> watchTitles = new ArrayList<>();
     private final List<Suggestion> suggestions = new ArrayList<>();
     private boolean suggestionsLoading = false;
     private String suggestionsError = "";
     private int suggestSeq = 0;
+    private boolean watchableOnly = false;
 
     private boolean regionDirty = false;
-    /** Keys of the favorite titles the current suggestions came from. */
+    /** Keys of the titles the current suggestions came from. */
     private String loadedSeeds = "";
 
     ForYouPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main,
@@ -74,6 +89,7 @@ final class ForYouPane {
         this.country = country;
         this.language = language;
         this.listener = listener;
+        this.watchableOnly = prefs.getBoolean(PREF_WATCHABLE, false);
 
         root = new LinearLayout(activity);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -114,9 +130,9 @@ final class ForYouPane {
     }
 
     void onShown() {
-        reloadFavorites();
+        reloadTitles();
         String seeds = seedKey();
-        // Load again when the favorites or the region changed since the last load.
+        // Load again when the favorites, the Watch list, or the region changed since the last load.
         if (regionDirty || !seeds.equals(loadedSeeds)) {
             regionDirty = false;
             loadedSeeds = seeds;
@@ -143,18 +159,20 @@ final class ForYouPane {
     }
 
     private void refreshAll() {
-        reloadFavorites();
+        reloadTitles();
         regionDirty = false;
         loadedSeeds = seedKey();
         loadSuggestions();
     }
 
-    private void reloadFavorites() {
+    private void reloadTitles() {
         favoriteTitles.clear();
         favoriteTitles.addAll(Favorites.loadFavoriteTitles(prefs));
+        watchTitles.clear();
+        watchTitles.addAll(Favorites.loadWatchList(prefs));
     }
 
-    /** Keys of the favorites that seed the suggestions. Plex items do not suggest titles. */
+    /** Keys of the titles that seed the suggestions. Plex items do not suggest titles. */
     private String seedKey() {
         StringBuilder builder = new StringBuilder();
         for (Favorites.Title fav : favoriteTitles) {
@@ -162,22 +180,57 @@ final class ForYouPane {
                 builder.append(fav.key()).append('\n');
             }
         }
+        builder.append("--\n");
+        for (Favorites.Title fav : watchTitles) {
+            if (!fav.isPlex()) {
+                builder.append(fav.key()).append('\n');
+            }
+        }
         return builder.toString();
     }
 
-    /** Finds titles like the user's favorite movies and shows, with JustWatch similar titles. */
+    /** Seeds: up to 3 favorite titles, then up to 2 titles from the Watch list. */
+    private List<Seed> buildSeeds() {
+        List<Seed> seeds = new ArrayList<>();
+        Set<String> used = new HashSet<>();
+        for (Favorites.Title fav : favoriteTitles) {
+            if (seeds.size() >= MAX_FAVORITE_SEEDS) {
+                break;
+            }
+            if (fav.isPlex() || !used.add(fav.key())) {
+                continue;
+            }
+            Seed seed = new Seed();
+            seed.item = fav;
+            seed.reason = "Because you like " + fav.title;
+            seeds.add(seed);
+        }
+        int watchSeeds = 0;
+        for (Favorites.Title fav : watchTitles) {
+            if (watchSeeds >= MAX_WATCH_SEEDS) {
+                break;
+            }
+            if (fav.isPlex() || used.contains(fav.key())) {
+                continue;
+            }
+            used.add(fav.key());
+            Seed seed = new Seed();
+            seed.item = fav;
+            seed.reason = "Because " + fav.title + " is on your Watch list";
+            seeds.add(seed);
+            watchSeeds++;
+        }
+        return seeds;
+    }
+
+    /** Finds titles like the user's favorites and Watch list, with JustWatch similar titles. */
     private void loadSuggestions() {
         suggestSeq++;
         final int mySeq = suggestSeq;
         suggestions.clear();
         suggestionsError = "";
         suggestionsLoading = false;
-        final List<Favorites.Title> seeds = new ArrayList<>();
-        for (Favorites.Title fav : favoriteTitles) {
-            if (!fav.isPlex()) {
-                seeds.add(fav);
-            }
-        }
+        final List<Seed> seeds = buildSeeds();
         if (seeds.isEmpty()) {
             render();
             return;
@@ -186,17 +239,17 @@ final class ForYouPane {
         render();
         final String usedCountry = country;
         final String usedLanguage = language;
-        final int total = Math.min(3, seeds.size());
+        final int total = seeds.size();
         final int[] pending = {total};
         final int[] failures = {0};
         for (int i = 0; i < total; i++) {
-            final Favorites.Title seed = seeds.get(i);
+            final Seed seed = seeds.get(i);
             try {
                 pool.execute(() -> {
                     List<JustWatchClient.Title> found = null;
                     boolean failed = false;
                     try {
-                        found = JustWatchClient.similar(seed.title, seed.type, usedCountry,
+                        found = JustWatchClient.similar(seed.item.title, seed.item.type, usedCountry,
                                 usedLanguage, 6);
                     } catch (Exception e) {
                         failed = true;
@@ -212,7 +265,7 @@ final class ForYouPane {
                             failures[0]++;
                         } else if (result != null) {
                             for (JustWatchClient.Title title : result) {
-                                addSuggestion(title, seed.title);
+                                addSuggestion(title, seed.reason);
                             }
                         }
                         if (pending[0] <= 0) {
@@ -237,12 +290,32 @@ final class ForYouPane {
         }
     }
 
-    private void addSuggestion(JustWatchClient.Title title, String because) {
+    private Set<String> hiddenKeys() {
+        Set<String> hidden = new HashSet<>();
+        String raw = prefs.getString(PREF_HIDDEN, "");
+        for (String part : raw.split("\n")) {
+            String key = part.trim();
+            if (!key.isEmpty()) {
+                hidden.add(key);
+            }
+        }
+        return hidden;
+    }
+
+    private void addSuggestion(JustWatchClient.Title title, String reason) {
         if (title == null || suggestions.size() >= MAX_SUGGESTIONS) {
             return;
         }
         String key = suggestionKey(title);
+        if (hiddenKeys().contains(key)) {
+            return;
+        }
         for (Favorites.Title fav : favoriteTitles) {
+            if (fav.key().equals(key)) {
+                return;
+            }
+        }
+        for (Favorites.Title fav : watchTitles) {
             if (fav.key().equals(key)) {
                 return;
             }
@@ -254,7 +327,7 @@ final class ForYouPane {
         }
         Suggestion suggestion = new Suggestion();
         suggestion.title = title;
-        suggestion.because = because;
+        suggestion.reason = reason;
         suggestions.add(suggestion);
     }
 
@@ -263,6 +336,25 @@ final class ForYouPane {
             return title.id;
         }
         return (title.title + "|" + title.year).toLowerCase(Locale.US);
+    }
+
+    private void setWatchableOnly(boolean value) {
+        watchableOnly = value;
+        prefs.edit().putBoolean(PREF_WATCHABLE, value).apply();
+        render();
+    }
+
+    /** Hides a suggestion for good. It stays hidden after Refresh. */
+    private void hideSuggestion(Suggestion suggestion) {
+        Set<String> hidden = hiddenKeys();
+        hidden.add(suggestionKey(suggestion.title));
+        prefs.edit().putString(PREF_HIDDEN, TextUtils.join("\n", hidden)).apply();
+        render(true);
+    }
+
+    private void showHiddenAgain() {
+        prefs.edit().remove(PREF_HIDDEN).apply();
+        refreshAll();
     }
 
     // ---------------------------------------------------------------------
@@ -283,42 +375,101 @@ final class ForYouPane {
     }
 
     private void renderContent(LinearLayout parent) {
-        TextView intro = tv("Titles like your favorite movies and shows, from JustWatch. Tap a suggestion for details and where to watch it. Add one to your Watch list to save it.",
+        TextView intro = tv("Titles like your favorites and Watch list, from JustWatch. Tap a suggestion for details and where to watch it. Add one to your Watch list to save it, or tap Not interested to hide it.",
                 13.5f, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
         add(parent, intro, MATCH, WRAP, 0, 12, 0, 0);
 
-        add(parent, heading("SUGGESTED FOR YOU"), MATCH, WRAP, 0, 18, 0, 0);
+        Set<String> mine = WatchAlerts.myServices(prefs);
+        Set<String> hidden = hiddenKeys();
+        List<Suggestion> visible = new ArrayList<>();
+        for (Suggestion suggestion : suggestions) {
+            suggestion.label = WatchNow.label(suggestion.title, mine);
+            if (hidden.contains(suggestionKey(suggestion.title))) {
+                continue;
+            }
+            if (!watchableOnly || !suggestion.label.isEmpty()) {
+                visible.add(suggestion);
+            }
+        }
 
-        if (favoriteTitles.isEmpty()) {
-            TextView hint = tv("Add a favorite movie or show on the Favorites tab or from any title page. Then this tab suggests other titles you might want to watch.",
-                    12.5f, Ui.MUTED, false);
-            hint.setLineSpacing(0, 1.15f);
-            add(parent, hint, MATCH, WRAP, 0, 8, 0, 0);
-            return;
+        String headingText = "SUGGESTED FOR YOU";
+        if (watchableOnly && !suggestions.isEmpty()) {
+            headingText = "WATCHABLE NOW \u00B7 " + visible.size();
         }
-        if (suggestionsLoading && suggestions.isEmpty()) {
-            add(parent, tv("Finding titles you might like\u2026", 12.5f, Ui.MUTED, false),
-                    MATCH, WRAP, 0, 8, 0, 0);
-            return;
-        }
-        if (!suggestionsError.isEmpty() && suggestions.isEmpty()) {
-            add(parent, messageCard("Couldn't load suggestions", suggestionsError, "Try again",
-                    () -> loadSuggestions()), MATCH, WRAP, 0, 8, 0, 0);
-            return;
-        }
+        add(parent, heading(headingText), MATCH, WRAP, 0, 18, 0, 0);
+
         if (suggestions.isEmpty()) {
-            add(parent, tv("No suggestions right now. Tap Refresh to try again, or add more favorites.",
+            if (buildSeeds().isEmpty()) {
+                TextView hint = tv("Add a favorite movie or show on the Favorites tab, or titles to your Watch list. Then this tab suggests other titles you might want to watch.",
+                        12.5f, Ui.MUTED, false);
+                hint.setLineSpacing(0, 1.15f);
+                add(parent, hint, MATCH, WRAP, 0, 8, 0, 0);
+                return;
+            }
+            if (suggestionsLoading) {
+                add(parent, tv("Finding titles you might like\u2026", 12.5f, Ui.MUTED, false),
+                        MATCH, WRAP, 0, 8, 0, 0);
+                return;
+            }
+            if (!suggestionsError.isEmpty()) {
+                add(parent, messageCard("Couldn't load suggestions", suggestionsError, "Try again",
+                        () -> loadSuggestions()), MATCH, WRAP, 0, 8, 0, 0);
+                return;
+            }
+            add(parent, tv("No suggestions right now. Tap Refresh to try again, or add more favorites or titles to your Watch list.",
                     12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 8, 0, 0);
             return;
         }
-        for (final Suggestion suggestion : suggestions) {
-            add(parent, buildSuggestionCard(suggestion), MATCH, WRAP, 0, 9, 0, 0);
+
+        add(parent, buildChips(), MATCH, WRAP, 0, 10, 0, 0);
+
+        if (visible.isEmpty()) {
+            String emptyText = watchableOnly
+                    ? "No suggestions you can watch now. Tap Refresh to try again, or pick All to see every suggestion."
+                    : "All suggestions are hidden.";
+            add(parent, tv(emptyText, 12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 10, 0, 0);
+            if (watchableOnly) {
+                TextView showAll = Ui.button(activity, "Show all suggestions", 11.5f, Ui.BTN_SECONDARY);
+                showAll.setContentDescription("Show all suggestions");
+                showAll.setOnClickListener(v -> setWatchableOnly(false));
+                add(parent, showAll, WRAP, dp(Ui.BTN_HEIGHT), 0, 10, 0, 0);
+            }
+        } else {
+            for (final Suggestion suggestion : visible) {
+                add(parent, buildSuggestionCard(suggestion), MATCH, WRAP, 0, 9, 0, 0);
+            }
         }
         if (suggestionsLoading) {
             add(parent, tv("Finding more titles\u2026", 11.5f, Ui.MUTED, false),
                     MATCH, WRAP, 0, 8, 0, 0);
         }
+
+        if (!hidden.isEmpty()) {
+            TextView showHidden = Ui.button(activity, "Show hidden titles (" + hidden.size() + ")", 11.5f,
+                    Ui.BTN_SECONDARY);
+            showHidden.setContentDescription("Show hidden titles again");
+            showHidden.setOnClickListener(v -> showHiddenAgain());
+            add(parent, showHidden, WRAP, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
+        }
+    }
+
+    private View buildChips() {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        addChip(row, "All", !watchableOnly, () -> setWatchableOnly(false));
+        addChip(row, "Watchable now", watchableOnly, () -> setWatchableOnly(true));
+        return row;
+    }
+
+    private void addChip(LinearLayout row, String label, boolean selected, final Runnable onClick) {
+        TextView chip = Ui.button(activity, label, 12,
+                selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        chip.setContentDescription(label + (selected ? ", selected" : ""));
+        chip.setOnClickListener(v -> onClick.run());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
+        params.rightMargin = dp(8);
+        row.addView(chip, params);
     }
 
     private LinearLayout buildSuggestionCard(final Suggestion suggestion) {
@@ -344,23 +495,60 @@ final class ForYouPane {
         columnParams.leftMargin = dp(12);
         card.addView(column, columnParams);
 
-        if (suggestion.because != null && !suggestion.because.isEmpty()) {
-            TextView reason = tv("Because you like " + suggestion.because, 11, Ui.DIM, true);
+        if (suggestion.reason != null && !suggestion.reason.isEmpty()) {
+            TextView reason = tv(suggestion.reason, 11, Ui.DIM, true);
             reason.setSingleLine(true);
             reason.setEllipsize(TextUtils.TruncateAt.END);
             column.addView(reason, new LinearLayout.LayoutParams(MATCH, WRAP));
         }
 
+        // Title, meta, and label on the left; Not interested at the right of the same row.
+        LinearLayout topRow = new LinearLayout(activity);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.TOP);
+
+        LinearLayout titleColumn = new LinearLayout(activity);
+        titleColumn.setOrientation(LinearLayout.VERTICAL);
+        topRow.addView(titleColumn, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
         TextView name = tv(title.title, 15, Ui.TEXT, true);
         name.setMaxLines(2);
         name.setEllipsize(TextUtils.TruncateAt.END);
-        add(column, name, MATCH, WRAP, 0, 3, 0, 0);
+        titleColumn.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        add(column, tv(metaText(title), 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
+        add(titleColumn, tv(metaText(title), 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
+
+        if (!suggestion.label.isEmpty()) {
+            int color = WatchNow.FREE.equals(suggestion.label) ? Ui.GREEN : Ui.BLUE;
+            TextView badge = tv(suggestion.label, 10, color, true);
+            badge.setSingleLine(true);
+            badge.setEllipsize(TextUtils.TruncateAt.END);
+            badge.setPadding(dp(7), dp(4), dp(7), dp(4));
+            badge.setBackground(Ui.rounded(Ui.R_SMALL, Ui.withAlpha(color, 0.16f), 0, 0));
+            add(titleColumn, badge, WRAP, WRAP, 0, 5, 0, 0);
+        }
+
+        TextView hide = Ui.text(activity, "Not interested", 10.5f, Ui.MUTED, true);
+        hide.setGravity(Gravity.CENTER);
+        hide.setSingleLine(true);
+        hide.setMinHeight(dp(34));
+        hide.setPadding(dp(8), 0, dp(2), 0);
+        hide.setBackground(Ui.ripple(Ui.rounded(Ui.R_CONTROL, 0x00000000, 0, 0), 0x33FFFFFF));
+        hide.setClickable(true);
+        hide.setFocusable(true);
+        hide.setContentDescription("Not interested in " + title.title + ", hide this suggestion");
+        hide.setOnClickListener(v -> hideSuggestion(suggestion));
+        LinearLayout.LayoutParams hideParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+        hideParams.leftMargin = dp(6);
+        topRow.addView(hide, hideParams);
+        column.addView(topRow, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         String where = suggestionWhere(title);
         if (!where.isEmpty()) {
-            add(column, tv(where, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 5, 0, 0);
+            TextView whereView = tv(where, 11.5f, Ui.MUTED, false);
+            whereView.setMaxLines(2);
+            whereView.setEllipsize(TextUtils.TruncateAt.END);
+            add(column, whereView, MATCH, WRAP, 0, 5, 0, 0);
         }
 
         final boolean onList = Favorites.isOnWatchList(prefs, title);

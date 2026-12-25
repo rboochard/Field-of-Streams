@@ -606,33 +606,12 @@ final class WatchListPane {
             if (match == null || match.offers == null) {
                 continue;
             }
-            String label = watchNowLabel(match, mine);
+            String label = WatchNow.label(match, mine);
             if (!label.isEmpty()) {
                 labels.put(fav.key(), label);
             }
         }
         return labels;
-    }
-
-    /**
-     * "Free" when any service has a free offer. "On my services" when a subscription
-     * offer is on a marked service. Rent, buy, and cinema offers do not count.
-     */
-    private static String watchNowLabel(JustWatchClient.Title match, Set<String> mine) {
-        boolean onMine = false;
-        for (JustWatchClient.Offer offer : match.offers) {
-            if (offer == null || offer.isInTheaters() || offer.isPaid()) {
-                continue;
-            }
-            if (offer.rank == JustWatchClient.CAT_FREE) {
-                return "Free";
-            }
-            if (offer.rank == JustWatchClient.CAT_SUB
-                    && mine.contains(ServiceCatalog.keyFor(offer.tech, offer.service))) {
-                onMine = true;
-            }
-        }
-        return onMine ? "On my services" : "";
     }
 
     /** Titles that pass the filter, in the chosen sort order. */
@@ -831,7 +810,7 @@ final class WatchListPane {
 
         if (nowLabel != null && !nowLabel.isEmpty()) {
             // Small label under the meta line: Free, or on a subscription service the user marked.
-            int color = "Free".equals(nowLabel) ? Ui.GREEN : Ui.BLUE;
+            int color = WatchNow.FREE.equals(nowLabel) ? Ui.GREEN : Ui.BLUE;
             TextView badge = tv(nowLabel, 10, color, true);
             badge.setSingleLine(true);
             badge.setEllipsize(TextUtils.TruncateAt.END);
