@@ -92,6 +92,11 @@
             android:name=".GameReminderReceiver"
             android:exported="false" />
 
+        <!-- Runs the Watch list alert check every 12 hours. -->
+        <receiver
+            android:name=".WatchAlertReceiver"
+            android:exported="false" />
+
         <!-- Sets saved game reminders again after a reboot or an app update. -->
         <receiver
             android:name=".ReminderBootReceiver"

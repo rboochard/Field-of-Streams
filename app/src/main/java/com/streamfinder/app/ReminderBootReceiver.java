@@ -15,6 +15,7 @@ public class ReminderBootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             GameReminders.rescheduleAll(context);
+            WatchAlerts.ensureScheduled(context);
         }
     }
 }

@@ -161,6 +161,7 @@ public class MainActivity extends Activity {
         loadServiceSort();
         loadMyServices();
         GameReminders.rescheduleAll(this);
+        WatchAlerts.ensureScheduled(this);
         netPool = Executors.newCachedThreadPool();
 
         setupWindow();
@@ -208,6 +209,12 @@ public class MainActivity extends Activity {
         // A game reminder notification was tapped: show the Sports tab.
         if (GameReminders.ACTION_OPEN_SPORTS.equals(action)) {
             showTab(TAB_SPORTS);
+            return;
+        }
+        // A Watch list alert was tapped: show the Watch list.
+        if (WatchAlerts.ACTION_OPEN_WATCH.equals(action)) {
+            showTab(TAB_SEARCH);
+            onFilterClicked("WATCHLIST");
             return;
         }
         String type = intent.getType() == null ? "" : intent.getType();
@@ -381,6 +388,7 @@ public class MainActivity extends Activity {
         // Sets game reminders again. This also picks up the exact alarm setting
         // when the user returns from Android settings.
         GameReminders.rescheduleAll(this);
+        WatchAlerts.ensureScheduled(this);
         if (showingDetail) {
             return;
         }
@@ -603,6 +611,11 @@ public class MainActivity extends Activity {
                     @Override
                     public void openExternal(String url, String errorMessage) {
                         MainActivity.this.openExternal(url, errorMessage);
+                    }
+
+                    @Override
+                    public void openServices() {
+                        showTab(TAB_SERVICES);
                     }
                 });
 

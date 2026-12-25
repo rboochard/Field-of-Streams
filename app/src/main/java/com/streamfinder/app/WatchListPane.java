@@ -1,7 +1,10 @@
 package com.streamfinder.app;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Handler;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -42,6 +45,7 @@ final class WatchListPane {
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final String PREF_SORT = "watch_sort";
     private static final String PREF_FILTER = "watch_filter";
+    private static final int REQUEST_NOTIFY = 4107;
 
     interface Listener {
         /** Opens a streaming title detail screen. */
@@ -55,6 +59,9 @@ final class WatchListPane {
 
         /** Opens a watch link in the service app or website. */
         void openExternal(String url, String errorMessage);
+
+        /** Opens the Services tab. */
+        void openServices();
     }
 
     private final Activity activity;
@@ -147,6 +154,7 @@ final class WatchListPane {
         country = newCountry;
         language = newLanguage;
         regionPhrase = newRegionPhrase;
+        WatchAlerts.setRegion(activity, newCountry, newLanguage);
         if (changed) {
             regionDirty = true;
         }
@@ -219,6 +227,7 @@ final class WatchListPane {
                             availError.add(key);
                         } else if (found != null) {
                             availability.put(key, found);
+                            WatchAlerts.onMatch(activity, prefs, fav, found);
                         } else {
                             availMissing.add(key);
                         }
@@ -233,7 +242,7 @@ final class WatchListPane {
     }
 
     /** Title to search on JustWatch. Plex episodes use their show title. */
-    private static String lookupQuery(Favorites.Title fav) {
+    static String lookupQuery(Favorites.Title fav) {
         if (fav == null) {
             return "";
         }
@@ -249,7 +258,7 @@ final class WatchListPane {
     }
 
     /** Object type for the JustWatch lookup: episodes look up their show. */
-    private static String lookupType(Favorites.Title fav) {
+    static String lookupType(Favorites.Title fav) {
         if (fav.isShow() || fav.isEpisode()) {
             return "SHOW";
         }
@@ -259,8 +268,8 @@ final class WatchListPane {
         return "";
     }
 
-    private static JustWatchClient.Title bestMatch(List<JustWatchClient.Title> results,
-                                                   Favorites.Title fav) {
+    static JustWatchClient.Title bestMatch(List<JustWatchClient.Title> results,
+                                           Favorites.Title fav) {
         if (results == null) {
             return null;
         }
@@ -438,6 +447,7 @@ final class WatchListPane {
 
         add(parent, buildFilterChips(), MATCH, WRAP, 0, 10, 0, 0);
         add(parent, buildSortChips(), MATCH, WRAP, 0, 8, 0, 0);
+        add(parent, buildAlertsCard(), MATCH, WRAP, 0, 10, 0, 0);
 
         if (visible.isEmpty()) {
             add(parent, tv(emptyFilterText(), 12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 14, 0, 0);
@@ -465,6 +475,93 @@ final class WatchListPane {
         addChip(scroller, row, "Plex", filterMode.equals("PLEX"), () -> setFilter("PLEX"));
         scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
         return scroller;
+    }
+
+    /** Card that turns Watch list alerts on or off. */
+    private View buildAlertsCard() {
+        LinearLayout card = cardBox();
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        boolean on = WatchAlerts.isOn(activity);
+        String services = WatchAlerts.myServicesText(prefs);
+        card.addView(tv("Watch list alerts", 14.5f, Ui.TEXT, true),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
+        String body;
+        if (on && services.isEmpty()) {
+            body = "On, but you have no marked services. Mark your services on the Services tab to get alerts.";
+        } else if (on) {
+            body = "On. You get a phone alert when a title on your Watch list is on your marked services: "
+                    + services + ". The app checks every 12 hours and when you open this list.";
+        } else if (services.isEmpty()) {
+            body = "Mark your services on the Services tab first. Alerts use only your marked services.";
+        } else {
+            body = "Get a phone alert when a title on your Watch list is on your marked services: "
+                    + services + ".";
+        }
+        TextView bodyView = tv(body, 12.5f, Ui.MUTED, false);
+        bodyView.setLineSpacing(0, 1.15f);
+        add(card, bodyView, MATCH, WRAP, 0, 5, 0, 0);
+
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        if (services.isEmpty() && !on) {
+            TextView openServices = Ui.button(activity, "Open Services", 12, Ui.BTN_PRIMARY);
+            openServices.setContentDescription("Open the Services tab to mark your services");
+            openServices.setOnClickListener(v -> {
+                if (listener != null) {
+                    listener.openServices();
+                }
+            });
+            row.addView(openServices, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
+        } else {
+            TextView toggle = Ui.button(activity, on ? "Turn off alerts" : "Turn on alerts", 12,
+                    on ? Ui.BTN_SECONDARY : Ui.BTN_PRIMARY);
+            toggle.setContentDescription(on
+                    ? "Turn off Watch list alerts" : "Turn on Watch list alerts");
+            toggle.setOnClickListener(v -> toggleAlerts());
+            row.addView(toggle, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
+        }
+        add(card, row, MATCH, WRAP, 0, 10, 0, 0);
+        return card;
+    }
+
+    /** Turns alerts on or off, and asks for the notification permission when needed. */
+    private void toggleAlerts() {
+        if (WatchAlerts.isOn(activity)) {
+            WatchAlerts.setOn(activity, false, country, language);
+            render();
+            Toast.makeText(activity, "Watch list alerts off.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33
+                && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(activity,
+                    "Allow notifications so alerts can show. Tap Turn on alerts again after you allow them.",
+                    Toast.LENGTH_LONG).show();
+            try {
+                activity.requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},
+                        REQUEST_NOTIFY);
+            } catch (Exception ignored) {
+                // The turn-on step checks the permission again.
+            }
+            return;
+        }
+        WatchAlerts.setOn(activity, true, country, language);
+        render();
+        Toast.makeText(activity, "Watch list alerts are on.", Toast.LENGTH_SHORT).show();
+        // Alerts for the offers already on screen, then a full check in the background.
+        for (final Favorites.Title fav : watchTitles) {
+            JustWatchClient.Title match = availability.get(fav.key());
+            if (match != null) {
+                WatchAlerts.onMatch(activity, prefs, fav, match);
+            }
+        }
+        try {
+            pool.execute(() -> WatchAlerts.checkNow(activity));
+        } catch (Exception ignored) {
+            // The next Watch list load checks again.
+        }
     }
 
     private View buildSortChips() {

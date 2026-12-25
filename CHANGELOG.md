@@ -2,6 +2,17 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.39.0 — 2026-12-25
+
+### Added
+- **Watch list alerts.** The Watch list has a new **Watch list alerts** card with a **Turn on alerts** button. When alerts are on, the phone shows a notification if a title on your Watch list is on one of the services you marked on the Services tab. The notification names the title and the services, and its **Open** button starts the service app (or the service website when the app is not installed). Tap the notification to open your Watch list.
+- The app checks the Watch list when the list opens and every 12 hours in the background. It tells you again only when the services for a title change, for example when a title is new on one of your services.
+- Alerts use only your marked services. With no services marked, the card shows an **Open Services** button. Allow notifications when Android asks.
+- The **Watch list alerts** card says when alerts are on and which services it uses. Tap **Turn off alerts** to stop the 12-hour check and remove any Watch list alert that is still in the notification shade.
+
+### Note
+- Version 1.39.0 (versionCode 48). APK output is `dist/FieldOfStreams-1.39.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.38.0 — 2026-12-25
 
 ### Changed

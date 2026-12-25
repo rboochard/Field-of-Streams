@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.38.0.apk](dist/FieldOfStreams-1.38.0.apk).
+1. Download [FieldOfStreams-1.39.0.apk](dist/FieldOfStreams-1.39.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -29,7 +29,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Local theaters with a showtimes link, such as Big Rapids Theater, show in a **Your theaters** card on movie detail screens with a **Showtimes** button that opens the theater's own showtimes page.
 - The **In theaters** chip shows movies with showtimes in your region, or searches only in-theater movies when you type a title. If JustWatch sends an empty list on a brief error, the app tries the search one more time.
 - Filter chips: **All**, **Movies**, **TV shows**, **In theaters**, **Watch list**, and **Plex**.
-- **Watch list** shows the movies and shows you want to watch. Streaming titles show buttons for the services where you can watch them; tap a button to open that service app or website. Plex items show **On your Plex** with an **Open** button, plus streaming offers from JustWatch for your region (Plex episodes use their show title). Every row has a **Remove** button. Use the search field inside the Watch list to add a title. Filter chips narrow the list to **All**, **Movies**, **TV shows**, **Episodes**, or **Plex**. Sort chips pick **Recently added**, **A to Z**, or **Z to A**. Sort and filter stay on the phone.
+- **Watch list** shows the movies and shows you want to watch. Streaming titles show buttons for the services where you can watch them; tap a button to open that service app or website. Plex items show **On your Plex** with an **Open** button, plus streaming offers from JustWatch for your region (Plex episodes use their show title). Every row has a **Remove** button. Use the search field inside the Watch list to add a title. Filter chips narrow the list to **All**, **Movies**, **TV shows**, **Episodes**, or **Plex**. Sort chips pick **Recently added**, **A to Z**, or **Z to A**. Sort and filter stay on the phone. The **Watch list alerts** card turns on phone alerts for titles that are on the services you marked on the Services tab. Alerts check when the list opens and every 12 hours in the background. The notification names the services and has an **Open** button for the first service app or website. Tap the notification to open the Watch list. Allow notifications when Android asks.
 - **Plex** opens your Plex library screen: a poster grid, library chips, and Plex search. The screen has a **Back** button to return to the tab you came from.
 - When your Plex server is connected, Search also shows matches from your Plex library in an "On your Plex" section. Tap a Plex result to open it in Plex.
 - Mark your services on the Services tab. Search and title details then show offers from those services only. With none marked, all services show.
@@ -95,7 +95,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.38.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.39.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 
