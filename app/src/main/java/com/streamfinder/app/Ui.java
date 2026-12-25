@@ -8,10 +8,14 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.RelativeSizeSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 
 import java.util.Locale;
@@ -123,12 +127,15 @@ public final class Ui {
         view.setAllCaps(false);
         view.setLetterSpacing(0f);
         view.setGravity(Gravity.CENTER);
-        view.setSingleLine(true);
+        view.setMaxLines(1);
         view.setEllipsize(TextUtils.TruncateAt.END);
         view.setMinHeight(dp(BTN_HEIGHT));
         view.setPadding(dp(18), 0, dp(18), 0);
         view.setClickable(true);
         view.setFocusable(true);
+        if (view.getAutoSizeTextType() == TextView.AUTO_SIZE_TEXT_TYPE_NONE) {
+            fit(view, 7f);
+        }
     }
 
     public static TextView button(Context context, CharSequence label, float sizeSp, int kind) {
@@ -161,8 +168,9 @@ public final class Ui {
     public static TextView eyebrow(Context context, CharSequence label) {
         TextView view = text(context, titleCase(label == null ? "" : label.toString()), 17, TEXT, true);
         view.setLetterSpacing(-0.01f);
-        view.setSingleLine(true);
+        view.setMaxLines(1);
         view.setEllipsize(TextUtils.TruncateAt.END);
+        fit(view, 11f);
         return view;
     }
 
@@ -170,8 +178,9 @@ public final class Ui {
     public static TextView caption(Context context, CharSequence label) {
         TextView view = text(context, titleCase(label == null ? "" : label.toString()), 12, MUTED, true);
         view.setLetterSpacing(0.02f);
-        view.setSingleLine(true);
+        view.setMaxLines(1);
         view.setEllipsize(TextUtils.TruncateAt.END);
+        fit(view, 8f);
         return view;
     }
 
@@ -192,12 +201,72 @@ public final class Ui {
         view.setAllCaps(false);
         view.setLetterSpacing(0f);
         view.setGravity(Gravity.CENTER);
-        view.setSingleLine(true);
+        view.setMaxLines(1);
         view.setEllipsize(TextUtils.TruncateAt.END);
         view.setMinHeight(dp(CHIP_HEIGHT));
         view.setPadding(dp(16), 0, dp(16), 0);
         view.setClickable(true);
         view.setFocusable(true);
+        if (view.getAutoSizeTextType() == TextView.AUTO_SIZE_TEXT_TYPE_NONE) {
+            fit(view, 6f);
+        }
+    }
+
+    /** True when the phone text size is set large. */
+    public static boolean largeText(Context context) {
+        return context.getResources().getConfiguration().fontScale >= 1.4f;
+    }
+
+    /**
+     * Shrinks a title block to fit its lines at large text, so the title does not end in an
+     * ellipsis. Call it after the text size is set. Returns the height to use for the view:
+     * a fixed height at large text, or WRAP_CONTENT at normal text.
+     */
+    public static int fitLines(TextView view, float sizeSp, int lines, float minSp) {
+        if (!largeText(view.getContext())) {
+            return ViewGroup.LayoutParams.WRAP_CONTENT;
+        }
+        view.setMaxLines(lines);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        fit(view, minSp);
+        float scaled = view.getResources().getDisplayMetrics().scaledDensity;
+        return Math.round(sizeSp * scaled * 1.5f * lines);
+    }
+
+    /**
+     * Hint for a text field. It keeps its screen size when the phone text size is large,
+     * so the hint stays whole instead of getting cut off.
+     */
+    public static void hint(TextView view, String text) {
+        float scale = view.getResources().getConfiguration().fontScale;
+        if (scale <= 1.0f) {
+            view.setHint(text);
+            return;
+        }
+        SpannableStringBuilder span = new SpannableStringBuilder(text);
+        span.setSpan(new RelativeSizeSpan(1f / scale), 0, span.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        view.setHint(span);
+    }
+
+    /**
+     * Lets a short one-line label shrink when the space is small, so large text
+     * is not cut off with an ellipsis. The label keeps its normal size when it fits.
+     */
+    public static void fit(TextView view, float minSp) {
+        if (view == null) {
+            return;
+        }
+        float scaled = view.getResources().getDisplayMetrics().scaledDensity;
+        if (scaled <= 0f) {
+            return;
+        }
+        int max = Math.round(view.getTextSize() / scaled);
+        int min = Math.max(5, Math.round(minSp));
+        if (max <= min) {
+            return;
+        }
+        view.setAutoSizeTextTypeUniformWithConfiguration(min, max, 1, TypedValue.COMPLEX_UNIT_SP);
     }
 
     public static TextView text(Context context, CharSequence value, float sizeSp, int color, boolean bold) {

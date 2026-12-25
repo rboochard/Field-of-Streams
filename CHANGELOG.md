@@ -2,6 +2,25 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.42.0 — 2026-12-25
+
+### Added
+- **Next episode plays by itself.** When a Plex episode ends and another episode follows, the player shows "Playing next episode in 5 seconds…" and counts down. A **Cancel** button stops the countdown, and **Next episode** still starts it by hand. The countdown stops when you leave the player or enter the small video window.
+- **Seasons for Plex shows.** A show with more than one season gets season chips (**All**, **Season 1**, and so on) on its episodes screen. **Next episode** still continues into the next season.
+- **Recently added** sort on Plex libraries. The library screen has **A to Z** and **Recently added** chips. The choice stays on the phone. Offline saved items keep the sort they were saved with.
+- **Plex server watched state.** Movies and episodes that are watched on your Plex server show a **Watched** label. The movie and episode screens get **Mark as watched** and **Mark as unwatched**. While a video plays, the player sends your position to the Plex server, and marks the video watched when it ends. **Continue watching** also shows movies and episodes in progress on the server (for example from Plex on a TV) and resumes them at that position.
+- **Now playing at your theaters.** On Favorites > **Theaters**, a **Now playing at your theaters** section lists the movies with showtimes that JustWatch lists for each favorite theater. Tap a movie for details. A theater with no listings shows a note, and a theater with its own showtimes link gets an **Open showtimes** button.
+- **Saved data for Search when offline.** Search keeps the last popular rows, the **In theaters** list, and recent search results on the phone. When JustWatch is unreachable, they show with an **Offline · Saved data from your last visit** note.
+- **Saved data for Sports when offline.** Sports keeps the last scoreboard, **My teams** games, and team schedules on the phone. When ESPN is unreachable, they show with an **Offline · Saved scores from your last check** note. The **My services** filter works on the saved games.
+- **Android backup** now saves your picks (the same list as **Back up my picks**). Plex sign-in, Plex playback positions, and saved Plex library data stay on the phone.
+
+### Changed
+- Plex sign-in data moved to its own settings file so Android backup copies your picks and leaves Plex sign-in out. Existing sign-in on the phone moves over on its own.
+- At very large text (200%), short labels shrink or move to their own row instead of ending in an ellipsis: bottom tab labels, buttons and chips (League and Team, Remind me, calendar, watch buttons), Sports team names, section headings, hints, badges, service tile names, and list and poster titles. Sports game cards put the watch buttons under the game at large text.
+
+### Note
+- Version 1.42.0 (versionCode 51). APK output is `dist/FieldOfStreams-1.42.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.41.0 — 2026-12-25
 
 ### Added

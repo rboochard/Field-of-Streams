@@ -497,8 +497,9 @@ final class ForYouPane {
 
         if (suggestion.reason != null && !suggestion.reason.isEmpty()) {
             TextView reason = tv(suggestion.reason, 11, Ui.DIM, true);
-            reason.setSingleLine(true);
+            reason.setMaxLines(1);
             reason.setEllipsize(TextUtils.TruncateAt.END);
+            Ui.fit(reason, 8f);
             column.addView(reason, new LinearLayout.LayoutParams(MATCH, WRAP));
         }
 
@@ -512,17 +513,17 @@ final class ForYouPane {
         topRow.addView(titleColumn, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
         TextView name = tv(title.title, 15, Ui.TEXT, true);
-        name.setMaxLines(2);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        titleColumn.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
+        int titleHeight = Ui.fitLines(name, 15, 2, 8f);
+        titleColumn.addView(name, new LinearLayout.LayoutParams(MATCH, titleHeight));
 
         add(titleColumn, tv(metaText(title), 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
 
         if (!suggestion.label.isEmpty()) {
             int color = WatchNow.FREE.equals(suggestion.label) ? Ui.GREEN : Ui.BLUE;
             TextView badge = tv(suggestion.label, 10, color, true);
-            badge.setSingleLine(true);
+            badge.setMaxLines(1);
             badge.setEllipsize(TextUtils.TruncateAt.END);
+            Ui.fit(badge, 8f);
             badge.setPadding(dp(7), dp(4), dp(7), dp(4));
             badge.setBackground(Ui.rounded(Ui.R_SMALL, Ui.withAlpha(color, 0.16f), 0, 0));
             add(titleColumn, badge, WRAP, WRAP, 0, 5, 0, 0);

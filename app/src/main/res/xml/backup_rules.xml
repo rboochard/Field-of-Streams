@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and older: save picks with Android backup, but keep Plex sign-in,
+     Plex playback positions, and saved Plex library data on this phone. -->
+<full-backup-content>
+    <exclude domain="sharedpref" path="plex_auth.xml" />
+    <exclude domain="sharedpref" path="plex_playback.xml" />
+    <exclude domain="file" path="plex_cache" />
+</full-backup-content>

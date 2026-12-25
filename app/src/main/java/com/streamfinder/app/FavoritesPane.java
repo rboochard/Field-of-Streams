@@ -1,7 +1,9 @@
 package com.streamfinder.app;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Handler;
 import android.text.Editable;
 import android.text.InputType;
@@ -40,6 +42,7 @@ final class FavoritesPane {
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
     private static final int PICKER_LIMIT = 60;
+    private static final int CINEMA_PER_THEATER = 8;
     private static final int VIEW_TEAMS = 0;
     private static final int VIEW_TITLES = 1;
     private static final int VIEW_THEATERS = 2;
@@ -88,6 +91,14 @@ final class FavoritesPane {
     private String pickerLeague = "";
     private boolean pickerLeagueMenuOpen = false;
     private String pickerFilter = "";
+
+    // Movies now playing at favorite theaters, from JustWatch cinema listings.
+    private List<JustWatchClient.Title> cinemaTitles = null;
+    private String cinemaTitlesCountry = "";
+    private String cinemaRequestedCountry = "";
+    private boolean cinemaLoading = false;
+    private String cinemaError = "";
+    private int cinemaSeq = 0;
 
     FavoritesPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main,
                   String country, String language, String regionPhrase, Listener listener,
@@ -199,6 +210,7 @@ final class FavoritesPane {
 
     void shutdown() {
         addSeq++;
+        cinemaSeq++;
     }
 
     private void refreshAll() {
@@ -209,6 +221,9 @@ final class FavoritesPane {
             loadAllTeams();
             render(true);
             return;
+        }
+        if (favView == VIEW_THEATERS && !favTheaters.isEmpty()) {
+            startCinemaLoad();
         }
         render(true);
     }
@@ -471,8 +486,9 @@ final class FavoritesPane {
             rowView.addView(column, columnParams);
 
             TextView name = tv(team.name, 14.5f, Ui.TEXT, true);
-            name.setSingleLine(true);
+            name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
+            Ui.fit(name, 8f);
             column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
             add(column, tv(team.leagueLabel, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 2, 0, 0);
 
@@ -528,8 +544,9 @@ final class FavoritesPane {
                 LinearLayout textColumn = new LinearLayout(activity);
                 textColumn.setOrientation(LinearLayout.VERTICAL);
                 TextView name = tv(theater.name, 14.5f, Ui.TEXT, true);
-                name.setSingleLine(true);
+                name.setMaxLines(1);
                 name.setEllipsize(TextUtils.TruncateAt.END);
+                Ui.fit(name, 8f);
                 textColumn.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
                 if (!theater.url.isEmpty()) {
                     textColumn.addView(tv("Local theater \u00B7 opens its showtimes page", 11.5f, Ui.MUTED, false),
@@ -551,6 +568,10 @@ final class FavoritesPane {
             add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
         }
 
+        if (!favTheaters.isEmpty()) {
+            renderNowPlaying(parent);
+        }
+
         add(parent, heading("ADD A THEATER"), MATCH, WRAP, 0, 18, 0, 0);
         LinearLayout list = cardBox();
         list.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -568,8 +589,9 @@ final class FavoritesPane {
             LinearLayout textColumn = new LinearLayout(activity);
             textColumn.setOrientation(LinearLayout.VERTICAL);
             TextView name = tv(theater, 14.5f, Ui.TEXT, true);
-            name.setSingleLine(true);
+            name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
+            Ui.fit(name, 8f);
             textColumn.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
             if (!showtimesUrl.isEmpty()) {
                 textColumn.addView(tv("Local theater \u00B7 opens its showtimes page", 11.5f, Ui.MUTED, false),
@@ -649,6 +671,223 @@ final class FavoritesPane {
         add(parent, credit, MATCH, WRAP, 0, 14, 0, 0);
     }
 
+    // ---------------------------------------------------------------------
+    // Now playing at the favorite theaters
+    // ---------------------------------------------------------------------
+
+    /** Movies at the favorite theaters, from JustWatch cinema listings for the region. */
+    private void renderNowPlaying(LinearLayout parent) {
+        ensureCinemaLoaded();
+        add(parent, heading("NOW PLAYING AT YOUR THEATERS"), MATCH, WRAP, 0, 18, 0, 0);
+        TextView note = tv("Movies with showtimes in " + regionPhrase
+                        + ". Tap a movie for details and tickets.",
+                12.5f, Ui.MUTED, false);
+        note.setLineSpacing(0, 1.15f);
+        add(parent, note, MATCH, WRAP, 0, 6, 0, 0);
+
+        if (!cinemaError.isEmpty()) {
+            add(parent, messageCard("Couldn't load showtimes", cinemaError, "Try again",
+                    () -> {
+                        startCinemaLoad();
+                        render(true);
+                    }), MATCH, WRAP, 0, 10, 0, 0);
+        }
+        if (cinemaLoading && (cinemaTitles == null || !cinemaTitlesCountry.equals(country))) {
+            add(parent, tv("Loading movies in theaters\u2026", 12.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 10, 0, 0);
+            return;
+        }
+        if (cinemaTitles == null) {
+            return;
+        }
+        if (cinemaTitles.isEmpty()) {
+            add(parent, tv("No movies in theaters in " + regionPhrase + " right now.",
+                    12.5f, Ui.MUTED, false), MATCH, WRAP, 0, 10, 0, 0);
+            return;
+        }
+        for (final Favorites.Theater theater : favTheaters) {
+            add(parent, buildTheaterNowCard(theater), MATCH, WRAP, 0, 10, 0, 0);
+        }
+        TextView credit = tv("Showtimes come from JustWatch listings. A ticket seller such as Fandango or Atom Tickets "
+                        + "shows the movies for the theaters it lists.",
+                11, Ui.DIM, false);
+        credit.setLineSpacing(0, 1.18f);
+        add(parent, credit, MATCH, WRAP, 0, 10, 0, 0);
+    }
+
+    private LinearLayout buildTheaterNowCard(final Favorites.Theater theater) {
+        LinearLayout card = cardBox();
+        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        TextView name = tv(theater.name, 14.5f, Ui.TEXT, true);
+        int nameHeight = Ui.fitLines(name, 14.5f, 2, 8f);
+        card.addView(name, new LinearLayout.LayoutParams(MATCH, nameHeight));
+
+        List<JustWatchClient.Title> playing = cinemaFor(theater);
+        if (playing.isEmpty()) {
+            TextView none = tv("No showtime listings for " + theater.name + " right now.",
+                    12.5f, Ui.MUTED, false);
+            none.setLineSpacing(0, 1.15f);
+            add(card, none, MATCH, WRAP, 0, 4, 0, 0);
+            if (!theater.url.isEmpty()) {
+                TextView open = pillButton("Open showtimes", false);
+                open.setContentDescription("Open the " + theater.name + " showtimes page");
+                open.setOnClickListener(v -> {
+                    Toast.makeText(activity, "Opening " + theater.name + " showtimes.", Toast.LENGTH_SHORT).show();
+                    openWeb(theater.url, "Could not open " + theater.name + ".");
+                });
+                add(card, open, MATCH, dp(Ui.BTN_HEIGHT), 0, 10, 0, 0);
+            }
+            return card;
+        }
+        int shown = Math.min(playing.size(), CINEMA_PER_THEATER);
+        for (int i = 0; i < shown; i++) {
+            add(card, buildCinemaMovieRow(playing.get(i)), MATCH, WRAP, 0, i == 0 ? 8 : 0, 0, 0);
+        }
+        if (playing.size() > shown) {
+            add(card, tv("And " + (playing.size() - shown) + " more at " + theater.name + ".",
+                    11.5f, Ui.DIM, false), MATCH, WRAP, 0, 8, 0, 0);
+        }
+        return card;
+    }
+
+    /** Movies in the listings with a cinema offer that matches this favorite theater. */
+    private List<JustWatchClient.Title> cinemaFor(Favorites.Theater theater) {
+        List<JustWatchClient.Title> out = new ArrayList<>();
+        if (theater == null || cinemaTitles == null) {
+            return out;
+        }
+        String wanted = ServiceCatalog.theaterKey("", theater.name);
+        if (wanted.isEmpty()) {
+            return out;
+        }
+        for (JustWatchClient.Title title : cinemaTitles) {
+            if (title == null || title.offers == null || title.isShow()) {
+                continue;
+            }
+            for (JustWatchClient.Offer offer : title.offers) {
+                if (offer == null || !offer.isInTheaters()) {
+                    continue;
+                }
+                if (ServiceCatalog.theaterKey(offer.tech, offer.service).equals(wanted)) {
+                    out.add(title);
+                    break;
+                }
+            }
+        }
+        return out;
+    }
+
+    private LinearLayout buildCinemaMovieRow(final JustWatchClient.Title title) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(Ui.ripple(Ui.rounded(Ui.R_CONTROL, 0x00000000, 0, 0), 0x33FFFFFF));
+        row.setPadding(dp(4), dp(8), dp(4), dp(8));
+        row.setClickable(true);
+        row.setFocusable(true);
+        row.setContentDescription(title.title + (title.year > 0 ? ", " + title.year : "")
+                + ", opens details and showtimes");
+        row.setOnClickListener(v -> {
+            if (listener != null) {
+                listener.openTitle(title);
+            }
+        });
+
+        row.addView(posterBox(title.posterUrl, title.title, dp(46), dp(64)),
+                new LinearLayout.LayoutParams(dp(46), dp(64)));
+
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        columnParams.leftMargin = dp(11);
+        row.addView(column, columnParams);
+
+        TextView name = tv(title.title, 14, Ui.TEXT, true);
+        int nameHeight = Ui.fitLines(name, 14, 2, 8f);
+        column.addView(name, new LinearLayout.LayoutParams(MATCH, nameHeight));
+
+        String meta = title.year > 0 ? title.year + " \u00B7 In theaters" : "In theaters";
+        add(column, tv(meta, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
+
+        TextView more = tv("Details  \u203A", 12, Ui.ACCENT, true);
+        LinearLayout.LayoutParams moreParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+        moreParams.leftMargin = dp(8);
+        row.addView(more, moreParams);
+        return row;
+    }
+
+    /** Starts the first load for the region when the Theaters view needs it. Does not render. */
+    private void ensureCinemaLoaded() {
+        if (favTheaters.isEmpty() || cinemaLoading) {
+            return;
+        }
+        if (cinemaTitles != null && cinemaTitlesCountry.equals(country)) {
+            return;
+        }
+        if (cinemaRequestedCountry.equals(country)) {
+            return;
+        }
+        startCinemaLoad();
+    }
+
+    /** Loads JustWatch cinema listings for the region on the shared pool. */
+    private void startCinemaLoad() {
+        cinemaSeq++;
+        final int mySeq = cinemaSeq;
+        final String usedCountry = country;
+        final String usedLanguage = language;
+        cinemaRequestedCountry = usedCountry;
+        cinemaLoading = true;
+        cinemaError = "";
+        try {
+            pool.execute(() -> {
+                List<JustWatchClient.Title> found = null;
+                boolean failed = false;
+                try {
+                    found = JustWatchClient.inTheaters(usedCountry, usedLanguage);
+                } catch (Exception e) {
+                    failed = true;
+                }
+                final List<JustWatchClient.Title> result = found;
+                final boolean error = failed;
+                main.post(() -> {
+                    if (mySeq != cinemaSeq) {
+                        return;
+                    }
+                    cinemaLoading = false;
+                    if (error || result == null) {
+                        cinemaError = "Couldn't load showtimes. Check your internet connection and try again.";
+                        if (!cinemaTitlesCountry.equals(usedCountry)) {
+                            cinemaTitles = null;
+                        }
+                    } else {
+                        cinemaTitles = result;
+                        cinemaTitlesCountry = usedCountry;
+                        cinemaError = "";
+                    }
+                    render(true);
+                });
+            });
+        } catch (Exception e) {
+            cinemaLoading = false;
+            cinemaError = "Couldn't load showtimes. Try again.";
+        }
+    }
+
+    private void openWeb(String url, String errorMessage) {
+        if (url == null || url.isEmpty()) {
+            Toast.makeText(activity, errorMessage, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+            intent.addCategory(Intent.CATEGORY_BROWSABLE);
+            activity.startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(activity, errorMessage, Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private static String normalizeTheaterUrl(String raw) {
         String url = raw == null ? "" : raw.trim();
         if (url.isEmpty()) {
@@ -681,7 +920,7 @@ final class FavoritesPane {
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
 
         final EditText input = new EditText(activity);
-        input.setHint("Add a favorite movie or show");
+        Ui.hint(input, "Add a favorite movie or show");
         input.setHintTextColor(Ui.DIM);
         input.setTextColor(Ui.TEXT);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -772,9 +1011,8 @@ final class FavoritesPane {
         row.addView(column, columnParams);
 
         TextView name = tv(title.title, 14, Ui.TEXT, true);
-        name.setMaxLines(2);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
+        int nameHeight = Ui.fitLines(name, 14, 2, 8f);
+        column.addView(name, new LinearLayout.LayoutParams(MATCH, nameHeight));
         add(column, tv(metaText(title), 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
 
         final boolean favorite = Favorites.isFavoriteTitle(prefs, title);
@@ -809,9 +1047,8 @@ final class FavoritesPane {
         card.addView(column, columnParams);
 
         TextView name = tv(fav.title, 15, Ui.TEXT, true);
-        name.setMaxLines(2);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
+        int nameHeight = Ui.fitLines(name, 15, 2, 8f);
+        column.addView(name, new LinearLayout.LayoutParams(MATCH, nameHeight));
 
         String kind = fav.isShow() ? "TV show" : "Movie";
         String meta = (fav.year > 0 ? fav.year + " \u00B7 " : "") + kind;
@@ -843,7 +1080,7 @@ final class FavoritesPane {
         filterRow.setOrientation(LinearLayout.HORIZONTAL);
         filterRow.setGravity(Gravity.CENTER_VERTICAL);
         final EditText input = new EditText(activity);
-        input.setHint("Find a team");
+        Ui.hint(input, "Find a team");
         input.setHintTextColor(Ui.DIM);
         input.setTextColor(Ui.TEXT);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -978,8 +1215,9 @@ final class FavoritesPane {
         row.addView(column, columnParams);
 
         TextView name = tv(team.name, 14, Ui.TEXT, true);
-        name.setSingleLine(true);
+        name.setMaxLines(1);
         name.setEllipsize(TextUtils.TruncateAt.END);
+        Ui.fit(name, 8f);
         column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
         add(column, tv(team.leagueLabel, 11, Ui.MUTED, false), MATCH, WRAP, 0, 2, 0, 0);
 

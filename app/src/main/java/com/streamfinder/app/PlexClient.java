@@ -31,7 +31,7 @@ public final class PlexClient {
     private PlexClient() {}
 
     public static final String PRODUCT = "Field of Streams";
-    public static final String VERSION = "1.41.0";
+    public static final String VERSION = "1.42.0";
     private static final String PLEX_TV = "https://plex.tv";
     private static final String USER_AGENT = "FieldOfStreams/" + VERSION + " (Android)";
 
@@ -124,7 +124,20 @@ public final class PlexClient {
         public int seasonIndex = -1;
         public int episodeIndex = -1;
         public long durationMs;
+        /** Epoch seconds when the item was added to the library, or 0 when unknown. */
+        public long addedAt;
+        /** Number of times Plex marks this item as watched, or 0 when unwatched. */
+        public int viewCount;
+        /** Playback position Plex has saved for this item, in milliseconds. */
+        public long viewOffsetMs;
+        /** Epoch seconds of the last view on Plex, or 0 when unknown. */
+        public long lastViewedAt;
         public final List<Part> parts = new ArrayList<>();
+
+        /** True when Plex marks this item as watched on the server. */
+        public boolean isWatched() {
+            return viewCount > 0;
+        }
 
         public boolean isShow() {
             return "show".equals(type) || "season".equals(type);
@@ -430,11 +443,22 @@ public final class PlexClient {
 
     public static Page fetchSectionItems(String serverUrl, String token, String clientId,
                                          String sectionKey, int start, int size) throws IOException {
+        return fetchSectionItems(serverUrl, token, clientId, sectionKey, start, size, "titleSort:asc");
+    }
+
+    /**
+     * Reads one page of a library. Sort is a Plex sort key such as titleSort:asc
+     * (A to Z) or addedAt:desc (recently added first).
+     */
+    public static Page fetchSectionItems(String serverUrl, String token, String clientId,
+                                         String sectionKey, int start, int size, String sort)
+            throws IOException {
         String base = normalizeServerUrl(serverUrl);
+        String order = sort == null || sort.isEmpty() ? "titleSort:asc" : sort;
         String url = base + "/library/sections/" + Uri.encode(sectionKey) + "/all"
                 + "?X-Plex-Container-Start=" + start
                 + "&X-Plex-Container-Size=" + size
-                + "&sort=titleSort:asc";
+                + "&sort=" + order;
         String text = get(url, clientId, token);
         try {
             JSONObject root = new JSONObject(text);
@@ -553,6 +577,71 @@ public final class PlexClient {
         }
     }
 
+    /**
+     * Items the Plex server says are in progress, such as episodes started on a TV
+     * or another phone. Each item carries the server's saved position.
+     */
+    public static List<Item> fetchOnDeck(String serverUrl, String token, String clientId)
+            throws IOException {
+        String base = normalizeServerUrl(serverUrl);
+        String text = get(base + "/library/onDeck", clientId, token);
+        try {
+            JSONObject root = new JSONObject(text);
+            JSONObject container = root.optJSONObject("MediaContainer");
+            List<Item> items = new ArrayList<>();
+            for (JSONObject raw : objects(container, "Metadata")) {
+                Item item = parseItem(raw);
+                if (!item.ratingKey.isEmpty()) {
+                    items.add(item);
+                    if (items.size() >= 40) {
+                        break;
+                    }
+                }
+            }
+            return items;
+        } catch (JSONException e) {
+            throw new IOException("Plex returned an unexpected Continue watching list.", e);
+        }
+    }
+
+    /**
+     * Marks an item watched or unwatched on the Plex server, so a TV and the phone
+     * share the same watched state.
+     */
+    public static boolean markWatched(String serverUrl, String token, String clientId,
+                                      String ratingKey, boolean watched) throws IOException {
+        if (ratingKey == null || ratingKey.isEmpty()) {
+            return false;
+        }
+        String base = normalizeServerUrl(serverUrl);
+        String url = base + (watched ? "/:/scrobble" : "/:/unscrobble")
+                + "?identifier=com.plexapp.plugins.library&key=" + Uri.encode(ratingKey);
+        return isSuccess(getStatus(url, clientId, token));
+    }
+
+    /**
+     * Tells the Plex server where playback is. State is playing, paused, or stopped.
+     * Plex uses this to update Continue watching for every Plex app on the account.
+     */
+    public static boolean reportProgress(String serverUrl, String token, String clientId,
+                                         String ratingKey, String state, long positionMs,
+                                         long durationMs) throws IOException {
+        if (ratingKey == null || ratingKey.isEmpty()) {
+            return false;
+        }
+        String base = normalizeServerUrl(serverUrl);
+        String playState = state == null || state.isEmpty() ? "playing" : state;
+        long time = Math.max(0L, positionMs);
+        long duration = Math.max(0L, durationMs);
+        String url = base + "/:/timeline?ratingKey=" + Uri.encode(ratingKey)
+                + "&key=" + Uri.encode("/library/metadata/" + ratingKey)
+                + "&state=" + Uri.encode(playState)
+                + "&time=" + time
+                + "&duration=" + duration
+                + "&identifier=com.plexapp.plugins.library&hasMDE=1";
+        return isSuccess(getStatus(url, clientId, token));
+    }
+
     public static String normalizeServerUrl(String raw) {
         if (raw == null) {
             return "";
@@ -632,6 +721,10 @@ public final class PlexClient {
         item.seasonIndex = raw.has("parentIndex") ? raw.optInt("parentIndex", -1) : -1;
         item.episodeIndex = raw.has("index") ? raw.optInt("index", -1) : -1;
         item.durationMs = raw.optLong("duration", 0);
+        item.addedAt = raw.optLong("addedAt", 0L);
+        item.viewCount = raw.optInt("viewCount", 0);
+        item.viewOffsetMs = raw.optLong("viewOffset", 0L);
+        item.lastViewedAt = raw.optLong("lastViewedAt", 0L);
         for (JSONObject media : objects(raw, "Media")) {
             String container = media.optString("container", "");
             String videoCodec = media.optString("videoCodec", "");
@@ -712,6 +805,35 @@ public final class PlexClient {
             connection.setRequestProperty("X-Plex-Token", token);
         }
         return connection;
+    }
+
+    private static boolean isSuccess(int status) {
+        return status >= 200 && status < 300;
+    }
+
+    /** Reads only the HTTP status, for Plex calls that can return an empty body. */
+    private static int getStatus(String url, String clientId, String token) throws IOException {
+        HttpURLConnection connection = null;
+        try {
+            connection = open(url, clientId, token);
+            connection.setRequestMethod("GET");
+            int code = connection.getResponseCode();
+            InputStream stream = code >= 200 && code < 300
+                    ? connection.getInputStream()
+                    : connection.getErrorStream();
+            if (stream != null) {
+                try {
+                    readAll(stream);
+                } catch (IOException ignored) {
+                    // The status is what matters for these calls.
+                }
+            }
+            return code;
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
     }
 
     private static String get(String url, String clientId, String token) throws IOException {

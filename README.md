@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.41.0.apk](dist/FieldOfStreams-1.41.0.apk).
+1. Download [FieldOfStreams-1.42.0.apk](dist/FieldOfStreams-1.42.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -22,6 +22,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 
 - Search movies and TV shows by title.
 - Before you type, the Search screen shows **Popular movies** and **Popular TV shows** for your region, from JustWatch. Tap a poster for details and where to watch it. **Refresh** reloads the rows.
+- **Saved data when offline**: Search keeps the last popular rows, the **In theaters** list, and recent search results on the phone. When JustWatch is unreachable, they show with an **Offline · Saved data from your last visit** note.
 - Compare offers as Free, Subscription, Rent, Buy, or In theaters.
 - Movies in theaters show an **In theaters** badge and ticket links for theater chains and ticket sellers (for example Fandango, AMC Theatres, and Atom Tickets). In-theater movies still show when you filter by your streaming services.
 - When JustWatch lists no theater for a movie, the detail screen shows **Find showtimes**, which opens the Fandango search page for the title, and **Atom Tickets**, which opens the Atom Tickets search page. A credit names both sites.
@@ -34,7 +35,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 - When your Plex server is connected, Search also shows matches from your Plex library in an "On your Plex" section. Tap a Plex result to open it in Plex.
 - Mark your services on the Services tab. Search and title details then show offers from those services only. With none marked, all services show.
 - Switch the availability region (for example, US or GB) in the **About** dialog. Tap the **i** button in the top bar of any tab.
-- **Back up and restore your picks** in the **About** dialog. **Back up my picks** saves your teams, favorites and theaters, Watch list, marked services, region, list sorts, and reminders to one JSON file. **Restore my picks** replaces them on this phone from that file. Plex sign-in, Plex progress, and alert history stay on the phone.
+- **Back up and restore your picks** in the **About** dialog. **Back up my picks** saves your teams, favorites and theaters, Watch list, marked services, region, list sorts, and reminders to one JSON file. **Restore my picks** replaces them on this phone from that file. Plex sign-in, Plex progress, and alert history stay on the phone. Android backup also saves your picks; Plex sign-in, Plex playback positions, and saved Plex library data stay on the phone.
 - **First-run setup.** On the first start, a **Welcome to Field of Streams** dialog asks for your region and offers to mark the service apps on your phone.
 - The bottom bar has five tabs: **Search**, **Sports**, **Favorites**, **For you**, and **Services**. Every tab has the same top bar: the tab name, a **Refresh** button, and the **i** (About) button.
 - Open official service apps and websites from the Services tab.
@@ -46,6 +47,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 ### Sports
 
 - Shows live games and upcoming matchups from ESPN. When a live game is on screen, scores refresh on their own every 30 seconds (All sports, a league, My teams, or a team schedule) with a **Live scores refresh every 30 seconds.** note. The timer stops when you leave the Sports tab or the app is in the background. A failed automatic refresh keeps the scores on screen. **Refresh** reloads at once.
+- **Saved data when offline**: Sports keeps the last scoreboard, **My teams** games, and team schedules on the phone. When ESPN is unreachable, they show with an **Offline · Saved scores from your last check** note. The **My services** filter works on the saved games.
 - The **My services** chip narrows the list to games with a watch button for a service you marked on the Services tab. It shows only when you marked at least one service. With no matching games, **Show all games** turns the chip off.
 - The **League** and **Team** menus narrow the list. **Team** starts with **My teams**, which shows upcoming games for your favorite teams, with dates, times, TV listings, and "Open" buttons for the matching service apps. Soccer teams use league fixtures from the current and next month. Favorite teams are picked in Favorites.
 - Covers NFL, NBA, NHL, MLB, College Football, and College Basketball.
@@ -60,6 +62,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 
 - Filter chips at the top: **Teams** (default), **Movies & shows**, and **Theaters**.
 - The **Theaters** view lists the theater chains and ticket sites from JustWatch listings (for example AMC Theatres, Cinemark, Regal Cinemas, and Atom Tickets), plus **Big Rapids Theater** with a link to its own showtimes page. Add or remove favorites; they stay on the phone.
+- **Now playing at your theaters** on the Theaters view lists the movies with showtimes that JustWatch lists for each favorite theater. Tap a movie for details. A theater with no listings shows a note, and a theater with its own showtimes link gets an **Open showtimes** button.
 - **Add your own theater** takes a theater name and a showtimes link, so a small local theater can be a favorite too. Its **Showtimes** button then shows on movie detail screens.
 - The Teams view lists your favorite teams and has an **Add teams** button that opens the team picker. Their upcoming games show on the Sports tab in the Team menu under **My teams**.
 - The team picker has a name search and the same League menu as Sports, with all leagues, including soccer.
@@ -80,15 +83,16 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Sign in with Plex on plex.tv using a PIN. Field of Streams never sees your Plex password.
 - Finds your Plex Media Server, preferring a local connection first, then remote, then relay.
 - Local-only servers: the app keeps your saved server. When it is not reachable, it says the server may be local only and asks you to connect to your home Wi-Fi. With Plex sign-in, it also looks up the server again and tries remote and relay connections when you are away. Manual URL and token setup stays on that address and works at home only.
-- Lists your Movies and TV Shows, with a poster grid and search across your server.
+- Lists your Movies and TV Shows, with a poster grid and search across your server. Library screens have **A to Z** and **Recently added** sort chips; the choice stays on the phone.
 - **Offline cache**: when your Plex server cannot be reached, the Plex screen shows the library list and items saved from your last visit, with an **Offline · Saved items** note. It also shows saved episodes for shows you opened before. Saved posters show from the phone's image cache. Playing a video still needs the server. Signing out of Plex removes the saved Plex data.
-- Opens TV shows to show their episodes.
+- Opens TV shows to show their episodes. A show with more than one season gets season chips (**All**, **Season 1**, and so on). **Next episode** still continues into the next season.
 - **Add to Watch list** on a Plex movie, show, or episode screen adds it to the Watch list in Search. Tap the same button again to remove it.
 - **Where to watch** on a Plex movie or episode screen lists streaming offers for the title from JustWatch in your region, with the offer type (Free, Subscription, Rent, Buy, or In theaters), the price when there is one, and an **Open** button that starts the official app or website. A Plex show screen shows up to two service buttons under **Where to watch**. The region (**i** > Region) sets the country for these offers.
 - Plays direct-play video in a full-screen player inside the app, with play, pause, replay, and seek controls.
 - Saves the playback position for each video on the phone. When you open a video again, the player asks **Resume from 12:34?** or **Start over**. The saved position is cleared when the video finishes or is near its start or end.
-- **Continue watching** at the top of the Plex screen shows the movies and episodes that have a saved position, newest first, with a progress bar and a **Resume** button. **Resume** starts the video at the saved point without asking again, and a resumed episode still offers **Next episode** when it ends. The row shows only for the connected server and holds up to 10 items.
-- Shows a **Next episode** button when an episode ends and another episode follows in the show. The next episode plays in the same player.
+- **Continue watching** at the top of the Plex screen shows the movies and episodes that have a saved position, newest first, with a progress bar and a **Resume** button. **Resume** starts the video at the saved point without asking again, and a resumed episode still offers **Next episode** when it ends. The row shows only for the connected server and holds up to 10 items. When your Plex server is online, the row also shows movies and episodes in progress on the server (for example from Plex on a TV) and resumes them at that position.
+- **Watched state from your Plex server**: movies and episodes watched on the server show a **Watched** label. The movie and episode screens get **Mark as watched** and **Mark as unwatched**. While a video plays, the player sends your position to the server and marks the video watched when it ends.
+- Shows a **Next episode** button when an episode ends and another episode follows in the show. The next episode plays in the same player. After 5 seconds the player starts the next episode on its own, with a **Cancel** button; the countdown stops when you leave the player or enter the small video window.
 - Picture-in-picture. Press Home while a video plays, or tap **PiP** in the player, to keep watching in a small floating window over other apps.
 - **Cast** button in the player. It opens the phone's own Cast or screen mirror settings. Pick a TV there, then return to play. This mirrors the phone screen to the TV. It does not stream directly to a Chromecast from inside the app.
 - Includes a manual server URL and token option for a server that discovery does not find.
@@ -106,7 +110,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.41.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.42.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

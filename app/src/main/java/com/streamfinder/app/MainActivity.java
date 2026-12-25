@@ -21,6 +21,7 @@ import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 import android.util.Log;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -50,6 +51,7 @@ import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -70,6 +72,13 @@ public class MainActivity extends Activity {
     private static final String PREF_SERVICE_SORT_INSTALLED = "service_sort_installed";
     private static final String PREF_SERVICE_SORT_PLAN = "service_sort_plan";
     private static final String PREF_SETUP_DONE = "setup_done";
+    // Plex sign-in lives in its own settings file so Android backup leaves it on this phone.
+    private static final String PLEX_AUTH_PREFS = "plex_auth";
+    private static final String[] PLEX_AUTH_KEYS = {
+            "plex_client_id", "plex_account_token", "plex_server_token", "plex_server_url",
+            "plex_server_name", "plex_server_label", "plex_server_id", "plex_manual",
+            "plex_continue"
+    };
     private static final int REQ_BACKUP = 4201;
     private static final int REQ_RESTORE = 4202;
 
@@ -156,16 +165,20 @@ public class MainActivity extends Activity {
     private boolean discoverLoading = false;
     private String discoverError = "";
     private String discoverCountry = "";
+    private boolean discoverSaved = false;
     private int discoverSeq = 0;
     private int activeTab = TAB_SEARCH;
     private boolean showingDetail = false;
     private TextView firstRunRegionButton;
+    private SharedPreferences plexAuthPrefs;
     private final ImageLoader images = ImageLoader.get();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        plexAuthPrefs = getSharedPreferences(PLEX_AUTH_PREFS, MODE_PRIVATE);
+        migratePlexAuth();
         images.init(getApplicationContext());
         country = prefs.getString(PREF_COUNTRY, defaultCountry());
         language = languageFor(country);
@@ -195,6 +208,38 @@ public class MainActivity extends Activity {
         handleIncomingIntent(getIntent());
         if (!prefs.getBoolean(PREF_SETUP_DONE, false)) {
             showFirstRunDialog();
+        }
+    }
+
+    /** Moves Plex sign-in keys out of the picks file, so Android backup does not copy them. */
+    private void migratePlexAuth() {
+        Map<String, ?> saved = prefs.getAll();
+        boolean moved = false;
+        boolean removed = false;
+        SharedPreferences.Editor toAuth = plexAuthPrefs.edit();
+        SharedPreferences.Editor fromPicks = prefs.edit();
+        for (String key : PLEX_AUTH_KEYS) {
+            if (!saved.containsKey(key)) {
+                continue;
+            }
+            if (!plexAuthPrefs.contains(key)) {
+                Object value = saved.get(key);
+                if (value instanceof String) {
+                    toAuth.putString(key, (String) value);
+                    moved = true;
+                } else if (value instanceof Boolean) {
+                    toAuth.putBoolean(key, (Boolean) value);
+                    moved = true;
+                }
+            }
+            fromPicks.remove(key);
+            removed = true;
+        }
+        if (moved) {
+            toAuth.apply();
+        }
+        if (removed) {
+            fromPicks.apply();
         }
     }
 
@@ -556,7 +601,7 @@ public class MainActivity extends Activity {
         root.addView(contentHost, new LinearLayout.LayoutParams(MATCH, 0, 1f));
 
         sportsPane = new SportsPane(this, prefs, netPool, main, this::showAboutDialog);
-        plexPane = new PlexPane(this, prefs, netPool, main, new PlexPane.Listener() {
+        plexPane = new PlexPane(this, prefs, plexAuthPrefs, netPool, main, new PlexPane.Listener() {
             @Override
             public void onBack() {
                 closePlex();
@@ -722,6 +767,9 @@ public class MainActivity extends Activity {
         icon.setImageResource(iconRes);
         item.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
         TextView text = tv(label, 10.5f, Ui.MUTED, true);
+        // Shrink the tab label at large text so it never gets cut off.
+        text.setSingleLine(true);
+        text.setAutoSizeTextTypeUniformWithConfiguration(6, 10, 1, TypedValue.COMPLEX_UNIT_SP);
         add(item, text, WRAP, WRAP, 0, 2, 0, 0);
 
         navItems.add(item);
@@ -867,7 +915,7 @@ public class MainActivity extends Activity {
         searchRow = inputRow;
 
         searchInput = new EditText(this);
-        searchInput.setHint("Search movies and shows");
+        Ui.hint(searchInput, "Search movies and shows");
         searchInput.setHintTextColor(Ui.DIM);
         searchInput.setTextColor(Ui.TEXT);
         searchInput.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
@@ -1142,6 +1190,10 @@ public class MainActivity extends Activity {
             Exception error = null;
             try {
                 result = JustWatchClient.search(query, usedCountry, usedLanguage, usedType);
+                if (result != null && !result.isEmpty()) {
+                    SearchCache.saveSearch(getApplicationContext(), usedCountry, usedType,
+                            query, result);
+                }
             } catch (Exception e) {
                 error = e;
                 Log.w(TAG, "Search failed", e);
@@ -1152,7 +1204,7 @@ public class MainActivity extends Activity {
                 if (sequence != searchSeq) {
                     return;
                 }
-                onSearchFinished(query, found, failure, remember, usedCountry);
+                onSearchFinished(query, found, failure, remember, usedCountry, usedType);
             });
         });
     }
@@ -1179,6 +1231,9 @@ public class MainActivity extends Activity {
             Exception error = null;
             try {
                 result = JustWatchClient.inTheaters(usedCountry, usedLanguage);
+                if (result != null && !result.isEmpty()) {
+                    SearchCache.saveInTheaters(getApplicationContext(), usedCountry, result);
+                }
             } catch (Exception e) {
                 error = e;
                 Log.w(TAG, "Theaters load failed", e);
@@ -1197,6 +1252,17 @@ public class MainActivity extends Activity {
     private void onTheatersFinished(List<JustWatchClient.Title> results, Exception error, String usedCountry) {
         searchLoading = false;
         if (error != null || results == null) {
+            List<JustWatchClient.Title> saved = SearchCache.loadInTheaters(this, usedCountry);
+            if (saved != null && !saved.isEmpty()) {
+                lastResults = saved;
+                lastCountry = usedCountry;
+                resultsSummary.setVisibility(View.VISIBLE);
+                resultsSummary.setText(saved.size() + (saved.size() == 1 ? " movie" : " movies")
+                        + " in theaters in " + regionPhraseFor(usedCountry) + " \u00B7 Saved data");
+                renderResults(saved, usedCountry);
+                addSavedBanner();
+                return;
+            }
             resultsSummary.setVisibility(View.VISIBLE);
             resultsSummary.setText("Couldn't load movies in theaters");
             renderError();
@@ -1261,9 +1327,20 @@ public class MainActivity extends Activity {
     }
 
     private void onSearchFinished(String query, List<JustWatchClient.Title> results, Exception error,
-                                  boolean remember, String usedCountry) {
+                                  boolean remember, String usedCountry, String usedType) {
         searchLoading = false;
         if (error != null || results == null) {
+            List<JustWatchClient.Title> saved = SearchCache.loadSearch(this, usedCountry, usedType, query);
+            if (saved != null && !saved.isEmpty()) {
+                lastResults = saved;
+                lastCountry = usedCountry;
+                resultsSummary.setVisibility(View.VISIBLE);
+                resultsSummary.setText(saved.size() + (saved.size() == 1 ? " result" : " results")
+                        + " for \u201C" + query + "\u201D \u00B7 Saved data");
+                renderResults(saved, usedCountry);
+                addSavedBanner();
+                return;
+            }
             resultsSummary.setVisibility(View.VISIBLE);
             resultsSummary.setText("Search failed");
             renderError();
@@ -1319,6 +1396,29 @@ public class MainActivity extends Activity {
         });
         add(card, retry, WRAP, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
         resultsContainer.addView(card, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    /** Notice shown above saved results when the phone has no network. */
+    private LinearLayout savedNotice() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(Ui.rounded(Ui.R_CARD, Ui.withAlpha(Ui.TEXT, 0.10f), 0, 0));
+        box.setPadding(dp(13), dp(11), dp(13), dp(11));
+        TextView text = tv("Offline \u00B7 Saved data from your last visit. Connect to the internet to update it.",
+                12.5f, Ui.MUTED, false);
+        text.setLineSpacing(0, 1.15f);
+        box.addView(text, new LinearLayout.LayoutParams(MATCH, WRAP));
+        return box;
+    }
+
+    /** Puts the saved-data notice at the top of the result list. */
+    private void addSavedBanner() {
+        if (resultsContainer == null || resultsContainer.getChildCount() == 0) {
+            return;
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, WRAP);
+        params.bottomMargin = dp(12);
+        resultsContainer.addView(savedNotice(), 0, params);
     }
 
     private void renderResults(List<JustWatchClient.Title> results, String usedCountry) {
@@ -1457,9 +1557,8 @@ public class MainActivity extends Activity {
         String displayName = item.isEpisode() && !item.showTitle.isEmpty()
                 ? item.showTitle : item.title;
         TextView titleView = tv(displayName, 14.5f, Ui.TEXT, true);
-        titleView.setMaxLines(2);
-        titleView.setEllipsize(TextUtils.TruncateAt.END);
-        column.addView(titleView, new LinearLayout.LayoutParams(MATCH, WRAP));
+        int titleHeight = Ui.fitLines(titleView, 14.5f, 2, 8f);
+        column.addView(titleView, new LinearLayout.LayoutParams(MATCH, titleHeight));
 
         if (item.isEpisode() && !item.title.isEmpty()) {
             TextView episode = tv(item.title, 12, Ui.MUTED, false);
@@ -1544,9 +1643,8 @@ public class MainActivity extends Activity {
         card.addView(right, rightParams);
 
         TextView titleView = tv(title.title, 16, Ui.TEXT, true);
-        titleView.setMaxLines(2);
-        titleView.setEllipsize(TextUtils.TruncateAt.END);
-        right.addView(titleView, new LinearLayout.LayoutParams(MATCH, WRAP));
+        int titleHeight = Ui.fitLines(titleView, 16, 2, 8f);
+        right.addView(titleView, new LinearLayout.LayoutParams(MATCH, titleHeight));
 
         TextView meta = tv(metaLine(title), 12, Ui.MUTED, false);
         add(right, meta, MATCH, WRAP, 0, 4, 0, 0);
@@ -1602,9 +1700,10 @@ public class MainActivity extends Activity {
         for (int i = 0; i < shown; i++) {
             TextView badge = badgeViews.get(i);
             int color = badgeColors.get(i);
-            badge.setSingleLine(true);
+            badge.setMaxLines(1);
             badge.setEllipsize(TextUtils.TruncateAt.END);
             badge.setMaxWidth(dp(160));
+            Ui.fit(badge, 7.5f);
             badge.setPadding(dp(7), dp(4), dp(7), dp(4));
             badge.setBackground(Ui.rounded(Ui.R_SMALL, Ui.withAlpha(color, 0.16f), 0, 0));
             LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(WRAP, WRAP);
@@ -1616,8 +1715,9 @@ public class MainActivity extends Activity {
                     ? "Not streaming in " + usedCountry
                     : "Not on your services";
             TextView none = tv(label, 10, Ui.MUTED, true);
-            none.setSingleLine(true);
+            none.setMaxLines(1);
             none.setEllipsize(TextUtils.TruncateAt.END);
+            Ui.fit(none, 7.5f);
             none.setPadding(dp(8), dp(4), dp(8), dp(4));
             none.setBackground(Ui.rounded(Ui.R_SMALL, Ui.SURFACE_2, 0, 0));
             badges.addView(none, new LinearLayout.LayoutParams(WRAP, WRAP));
@@ -1736,12 +1836,16 @@ public class MainActivity extends Activity {
             discoverLoading = false;
             discoverMovies = null;
             discoverShows = null;
+            discoverSaved = false;
             discoverError = "";
             loadDiscover();
         }
         boolean haveMovies = discoverMovies != null && !discoverMovies.isEmpty();
         boolean haveShows = discoverShows != null && !discoverShows.isEmpty();
         if (haveMovies || haveShows) {
+            if (discoverSaved) {
+                add(resultsContainer, savedNotice(), MATCH, WRAP, 0, 6, 0, 0);
+            }
             TextView note = tv("Popular on JustWatch in " + regionPhrase()
                     + ". Tap a poster for details and where to watch it.", 12, Ui.MUTED, false);
             note.setLineSpacing(0, 1.15f);
@@ -1785,11 +1889,17 @@ public class MainActivity extends Activity {
             List<JustWatchClient.Title> shows = null;
             try {
                 movies = JustWatchClient.popular(usedCountry, usedLanguage, "MOVIE");
+                if (movies != null && !movies.isEmpty()) {
+                    SearchCache.savePopular(getApplicationContext(), usedCountry, "MOVIE", movies);
+                }
             } catch (Exception e) {
                 Log.w(TAG, "Popular movies load failed", e);
             }
             try {
                 shows = JustWatchClient.popular(usedCountry, usedLanguage, "SHOW");
+                if (shows != null && !shows.isEmpty()) {
+                    SearchCache.savePopular(getApplicationContext(), usedCountry, "SHOW", shows);
+                }
             } catch (Exception e) {
                 Log.w(TAG, "Popular shows load failed", e);
             }
@@ -1801,12 +1911,27 @@ public class MainActivity extends Activity {
                 }
                 discoverLoading = false;
                 if (movieList == null && showList == null) {
-                    discoverMovies = null;
-                    discoverShows = null;
-                    discoverError = "Check your internet connection and try again.";
+                    // No network: show the popular titles saved from the last visit.
+                    List<JustWatchClient.Title> savedMovies = SearchCache.loadPopular(
+                            MainActivity.this, usedCountry, "MOVIE");
+                    List<JustWatchClient.Title> savedShows = SearchCache.loadPopular(
+                            MainActivity.this, usedCountry, "SHOW");
+                    boolean hasMovies = savedMovies != null && !savedMovies.isEmpty();
+                    boolean hasShows = savedShows != null && !savedShows.isEmpty();
+                    if (hasMovies || hasShows) {
+                        discoverMovies = savedMovies == null ? new ArrayList<>() : savedMovies;
+                        discoverShows = savedShows == null ? new ArrayList<>() : savedShows;
+                        discoverSaved = true;
+                        discoverError = "";
+                    } else {
+                        discoverMovies = null;
+                        discoverShows = null;
+                        discoverError = "Check your internet connection and try again.";
+                    }
                 } else {
                     discoverMovies = movieList == null ? new ArrayList<>() : movieList;
                     discoverShows = showList == null ? new ArrayList<>() : showList;
+                    discoverSaved = false;
                     discoverError = "";
                 }
                 boolean onStartScreen = activeTab == TAB_SEARCH && !showingDetail
@@ -1863,10 +1988,9 @@ public class MainActivity extends Activity {
         card.addView(posterBox, new LinearLayout.LayoutParams(dp(112), dp(168)));
 
         TextView name = tv(title.title, 12, Ui.TEXT, true);
-        name.setMaxLines(2);
-        name.setEllipsize(TextUtils.TruncateAt.END);
         name.setLineSpacing(0, 1.08f);
-        add(card, name, MATCH, WRAP, 0, 7, 0, 0);
+        int nameHeight = Ui.fitLines(name, 12, 2, 7f);
+        add(card, name, MATCH, nameHeight, 0, 7, 0, 0);
         if (title.year > 0) {
             add(card, tv(String.valueOf(title.year), 11, Ui.MUTED, false), MATCH, WRAP, 0, 2, 0, 0);
         }
@@ -1978,8 +2102,9 @@ public class MainActivity extends Activity {
             });
 
             TextView words = Ui.text(this, query, 12.5f, Ui.TEXT, true);
-            words.setSingleLine(true);
+            words.setMaxLines(1);
             words.setEllipsize(TextUtils.TruncateAt.END);
+            Ui.fit(words, 9f);
             words.setMaxWidth(dp(160));
             words.setPadding(dp(14), 0, dp(6), 0);
             words.setGravity(Gravity.CENTER_VERTICAL);
@@ -2486,8 +2611,9 @@ public class MainActivity extends Activity {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(0, dp(10), 0, 0);
             TextView name = tv(theater.name, 14.5f, Ui.TEXT, true);
-            name.setSingleLine(true);
+            name.setMaxLines(1);
             name.setEllipsize(TextUtils.TruncateAt.END);
+            Ui.fit(name, 8f);
             row.addView(name, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
             TextView showtimes = Ui.button(this, "Showtimes", 12, Ui.BTN_PRIMARY);
@@ -2938,10 +3064,17 @@ public class MainActivity extends Activity {
 
         TextView name = tv(tileName(service.name), 9.5f, Ui.TEXT, true);
         name.setGravity(Gravity.CENTER);
-        name.setMaxLines(2);
-        name.setMinLines(2);
-        name.setEllipsize(TextUtils.TruncateAt.END);
         name.setLineSpacing(0, 0.95f);
+        if (Ui.largeText(this)) {
+            // One line at large text, shrunk to fit, so a long name does not break mid-word.
+            name.setMaxLines(1);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            Ui.fit(name, 5.5f);
+        } else {
+            name.setMaxLines(2);
+            name.setMinLines(2);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+        }
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(MATCH, WRAP);
         nameParams.topMargin = dp(5);
         tile.addView(name, nameParams);
@@ -2949,7 +3082,9 @@ public class MainActivity extends Activity {
         TextView status = tv(installed ? "Installed" : (mine ? "In plan" : "Not installed"),
                 8.5f, installed ? Ui.GREEN : (mine ? Ui.ACCENT : Ui.DIM), true);
         status.setGravity(Gravity.CENTER);
-        status.setSingleLine(true);
+        status.setMaxLines(1);
+        status.setEllipsize(TextUtils.TruncateAt.END);
+        Ui.fit(status, 6f);
         LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(MATCH, WRAP);
         statusParams.topMargin = dp(1);
         tile.addView(status, statusParams);

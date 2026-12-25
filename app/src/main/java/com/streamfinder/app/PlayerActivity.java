@@ -72,6 +72,11 @@ public class PlayerActivity extends Activity {
     private static final long MIN_RESUME_MS = 5000L;
     private static final long END_MARGIN_MS = 15000L;
     private static final long SAVE_EVERY_MS = 2000L;
+    /** How often the player tells the Plex server where playback is. */
+    private static final long PLEX_REPORT_EVERY_MS = 10000L;
+    // Seconds before the next episode starts by itself after an episode ends.
+    private static final int NEXT_COUNTDOWN_SECONDS = 5;
+    private static final long COUNTDOWN_STEP_MS = 1000L;
     private static final int MATCH = FrameLayout.LayoutParams.MATCH_PARENT;
     private static final int WRAP = FrameLayout.LayoutParams.WRAP_CONTENT;
 
@@ -91,6 +96,8 @@ public class PlayerActivity extends Activity {
     private TextView resumeLabel;
     private LinearLayout endPanel;
     private TextView endLabel;
+    private TextView endCountdown;
+    private TextView endCancel;
     private LinearLayout tracksPanel;
     private LinearLayout tracksList;
     private TextView captionView;
@@ -101,6 +108,8 @@ public class PlayerActivity extends Activity {
     private Map<String, String> streamHeaders = new HashMap<>();
     private boolean prepared = false;
     private boolean completed = false;
+    private boolean countdownActive = false;
+    private int countdownLeft = 0;
     private boolean scrubbing = false;
     private int videoWidth = 0;
     private int videoHeight = 0;
@@ -116,6 +125,7 @@ public class PlayerActivity extends Activity {
     private boolean resumePromptShowing = false;
     private boolean resumeNow = false;
     private long lastSavedAt = 0;
+    private long lastPlexReportAt = 0;
     private boolean inPipMode = false;
     private boolean enteringPip = false;
     private boolean skipAutoPip = false;
@@ -166,10 +176,35 @@ public class PlayerActivity extends Activity {
                         && SystemClock.uptimeMillis() - lastSavedAt >= SAVE_EVERY_MS) {
                     lastSavedAt = SystemClock.uptimeMillis();
                     savePosition();
+                    if (SystemClock.uptimeMillis() - lastPlexReportAt >= PLEX_REPORT_EVERY_MS) {
+                        reportToPlex("playing");
+                    }
                 }
                 updatePlayPauseIcon();
             }
             handler.postDelayed(this, 500);
+        }
+    };
+
+    /** Counts down to the next episode, then starts it with the queue as it is now. */
+    private final Runnable nextCountdown = new Runnable() {
+        @Override
+        public void run() {
+            if (!countdownActive) {
+                return;
+            }
+            if (queueKeys.length == 0 || inPipMode || isFinishing() || isDestroyed()) {
+                stopNextCountdown();
+                return;
+            }
+            countdownLeft--;
+            if (countdownLeft <= 0) {
+                stopNextCountdown();
+                playNextEpisode();
+                return;
+            }
+            updateCountdownText();
+            handler.postDelayed(this, COUNTDOWN_STEP_MS);
         }
     };
 
@@ -277,6 +312,7 @@ public class PlayerActivity extends Activity {
         releasePlayer();
         resumePromptShowing = false;
         lastSavedAt = 0;
+        lastPlexReportAt = 0;
         if (resumePanel != null) {
             resumePanel.setVisibility(View.GONE);
         }
@@ -342,6 +378,7 @@ public class PlayerActivity extends Activity {
                             return;
                         }
                         updatePlayPauseIcon();
+                        reportToPlex("playing");
                         return;
                     }
                     if (canResume) {
@@ -360,6 +397,7 @@ public class PlayerActivity extends Activity {
                     bottomBar.setVisibility(View.VISIBLE);
                     mp.start();
                     updatePlayPauseIcon();
+                    reportToPlex("playing");
                 }
             });
             player.setOnCompletionListener(new MediaPlayer.OnCompletionListener() {
@@ -375,6 +413,7 @@ public class PlayerActivity extends Activity {
                         seekBar.setProgress(duration);
                         timeText.setText(formatTime(duration));
                     }
+                    markWatchedOnPlex();
                     clearSavedPosition();
                     showEndPanel();
                 }
@@ -430,6 +469,7 @@ public class PlayerActivity extends Activity {
     }
 
     private void releasePlayer() {
+        stopNextCountdown();
         prepared = false;
         MediaPlayer player = mediaPlayer;
         mediaPlayer = null;
@@ -580,6 +620,10 @@ public class PlayerActivity extends Activity {
                 if (prepared && player != null) {
                     try {
                         completed = false;
+                        stopNextCountdown();
+                        if (endPanel != null) {
+                            endPanel.setVisibility(View.GONE);
+                        }
                         player.seekTo(bar.getProgress());
                     } catch (Exception ignored) {
                         // Ignore seeks while the player is shutting down.
@@ -710,11 +754,33 @@ public class PlayerActivity extends Activity {
         endLabelParams.topMargin = dp(6);
         endPanel.addView(endLabel, endLabelParams);
 
+        endCountdown = uiText("", 12.5f, Ui.ACCENT, false);
+        endCountdown.setGravity(Gravity.CENTER);
+        endCountdown.setLineSpacing(0, 1.1f);
+        endCountdown.setVisibility(View.GONE);
+        LinearLayout.LayoutParams countdownParams = new LinearLayout.LayoutParams(MATCH, WRAP);
+        countdownParams.topMargin = dp(8);
+        endPanel.addView(endCountdown, countdownParams);
+
+        LinearLayout endActions = new LinearLayout(this);
+        endActions.setOrientation(LinearLayout.HORIZONTAL);
+        endActions.setGravity(Gravity.CENTER_VERTICAL);
+
         TextView nextButton = Ui.button(this, "Next episode", 13, Ui.BTN_PRIMARY);
         nextButton.setOnClickListener(v -> playNextEpisode());
-        LinearLayout.LayoutParams nextParams = new LinearLayout.LayoutParams(MATCH, dp(Ui.BTN_HEIGHT));
-        nextParams.topMargin = dp(14);
-        endPanel.addView(nextButton, nextParams);
+        endActions.addView(nextButton, new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f));
+
+        endCancel = Ui.button(this, "Cancel", 12.5f, Ui.BTN_SECONDARY);
+        endCancel.setContentDescription("Cancel next episode");
+        endCancel.setOnClickListener(v -> cancelNextCountdown());
+        endCancel.setVisibility(View.GONE);
+        LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT));
+        cancelParams.leftMargin = dp(10);
+        endActions.addView(endCancel, cancelParams);
+
+        LinearLayout.LayoutParams endActionsParams = new LinearLayout.LayoutParams(MATCH, WRAP);
+        endActionsParams.topMargin = dp(14);
+        endPanel.addView(endActions, endActionsParams);
 
         FrameLayout.LayoutParams endParams = new FrameLayout.LayoutParams(WRAP, WRAP, Gravity.CENTER);
         endParams.leftMargin = dp(28);
@@ -1387,12 +1453,17 @@ public class PlayerActivity extends Activity {
             if (player.isPlaying()) {
                 player.pause();
                 savePosition();
+                reportToPlex("paused");
                 updatePlayPauseIcon();
                 return;
             }
             int duration = player.getDuration();
             boolean atEnd = completed || (duration > 0 && player.getCurrentPosition() >= duration - 500);
             if (atEnd) {
+                stopNextCountdown();
+                if (endPanel != null) {
+                    endPanel.setVisibility(View.GONE);
+                }
                 SurfaceTexture surface = textureView == null ? null : textureView.getSurfaceTexture();
                 if (surface != null) {
                     startPlayback(surface);
@@ -1402,6 +1473,7 @@ public class PlayerActivity extends Activity {
                 completed = false;
             }
             player.start();
+            reportToPlex("playing");
         } catch (Exception e) {
             showError("Playback stopped. Try again.");
             return;
@@ -1419,6 +1491,7 @@ public class PlayerActivity extends Activity {
     }
 
     private void showError(String message) {
+        stopNextCountdown();
         prepared = false;
         completed = false;
         resumePromptShowing = false;
@@ -1477,6 +1550,7 @@ public class PlayerActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        stopNextCountdown();
         boolean keepPlaying = inPipMode || enteringPip
                 || (Build.VERSION.SDK_INT >= 26 && isInPictureInPictureMode());
         MediaPlayer player = mediaPlayer;
@@ -1489,11 +1563,15 @@ public class PlayerActivity extends Activity {
             updatePlayPauseIcon();
         }
         savePosition();
+        if (!keepPlaying) {
+            reportToPlex("paused");
+        }
     }
 
     @Override
     protected void onStop() {
         super.onStop();
+        stopNextCountdown();
         // If the app went to the background without a small window, do not keep audio playing.
         if (!inPipMode && !(Build.VERSION.SDK_INT >= 26 && isInPictureInPictureMode())) {
             MediaPlayer player = mediaPlayer;
@@ -1576,6 +1654,7 @@ public class PlayerActivity extends Activity {
         inPipMode = isInPip;
         enteringPip = false;
         if (isInPip) {
+            stopNextCountdown();
             if (topBar != null) {
                 topBar.setVisibility(View.GONE);
             }
@@ -1630,10 +1709,67 @@ public class PlayerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (!completed) {
+            reportToPlex("stopped");
+        }
         savePosition();
+        stopNextCountdown();
         handler.removeCallbacks(progressUpdater);
         releasePlayer();
         super.onDestroy();
+    }
+
+    /**
+     * Sends the current playback position to the Plex server, so Continue watching
+     * and the next episode show the same place in other Plex apps.
+     */
+    private void reportToPlex(final String state) {
+        if (!canLoadTracks()) {
+            return;
+        }
+        MediaPlayer player = mediaPlayer;
+        if (player == null || !prepared) {
+            return;
+        }
+        final String ratingKey = ratingKeyFromKey(videoKey);
+        final long positionMs;
+        final long durationMs;
+        try {
+            durationMs = Math.max(player.getDuration(), 0);
+            positionMs = completed ? durationMs : Math.max(player.getCurrentPosition(), 0);
+        } catch (Exception e) {
+            return;
+        }
+        lastPlexReportAt = SystemClock.uptimeMillis();
+        final String usedServer = serverUrl;
+        final String usedToken = tokenValue;
+        final String usedClient = clientId;
+        new Thread(() -> {
+            try {
+                PlexClient.reportProgress(usedServer, usedToken, usedClient,
+                        ratingKey, state, positionMs, durationMs);
+            } catch (Exception ignored) {
+                // Progress sharing needs the server. Playback itself does not.
+            }
+        }).start();
+    }
+
+    /** Marks the video watched on the Plex server when it finishes. */
+    private void markWatchedOnPlex() {
+        if (!canLoadTracks()) {
+            return;
+        }
+        final String ratingKey = ratingKeyFromKey(videoKey);
+        final String usedServer = serverUrl;
+        final String usedToken = tokenValue;
+        final String usedClient = clientId;
+        new Thread(() -> {
+            try {
+                PlexClient.markWatched(usedServer, usedToken, usedClient, ratingKey, true);
+            } catch (Exception ignored) {
+                // Finished state needs the server. Playback itself does not.
+            }
+        }).start();
     }
 
     private SharedPreferences playbackPrefs() {
@@ -1701,6 +1837,10 @@ public class PlayerActivity extends Activity {
         if (!prepared || player == null) {
             return;
         }
+        stopNextCountdown();
+        if (endPanel != null) {
+            endPanel.setVisibility(View.GONE);
+        }
         resumePromptShowing = false;
         if (resumePanel != null) {
             resumePanel.setVisibility(View.GONE);
@@ -1729,15 +1869,64 @@ public class PlayerActivity extends Activity {
 
     private void showEndPanel() {
         if (queueKeys.length == 0 || endPanel == null || inPipMode) {
+            stopNextCountdown();
             return;
         }
         String nextName = queueTitles.length > 0 ? safe(queueTitles[0]) : "";
         endLabel.setText(nextName.isEmpty() ? "The next episode is ready." : "Up next: " + nextName);
         endPanel.setVisibility(View.VISIBLE);
         endPanel.bringToFront();
+        startNextCountdown();
+    }
+
+    /** Starts the 5-second countdown that plays the next episode by itself. */
+    private void startNextCountdown() {
+        if (queueKeys.length == 0 || inPipMode || endPanel == null) {
+            return;
+        }
+        handler.removeCallbacks(nextCountdown);
+        countdownLeft = NEXT_COUNTDOWN_SECONDS;
+        countdownActive = true;
+        if (endCancel != null) {
+            endCancel.setVisibility(View.VISIBLE);
+        }
+        updateCountdownText();
+        handler.postDelayed(nextCountdown, COUNTDOWN_STEP_MS);
+    }
+
+    /** Stops the countdown but leaves the end panel so Next episode still works by hand. */
+    private void cancelNextCountdown() {
+        stopNextCountdown();
+    }
+
+    /** Stops and clears the countdown timer. Safe to call at any time. */
+    private void stopNextCountdown() {
+        handler.removeCallbacks(nextCountdown);
+        countdownActive = false;
+        countdownLeft = 0;
+        if (endCountdown != null) {
+            endCountdown.setVisibility(View.GONE);
+        }
+        if (endCancel != null) {
+            endCancel.setVisibility(View.GONE);
+        }
+    }
+
+    private void updateCountdownText() {
+        if (endCountdown == null) {
+            return;
+        }
+        if (!countdownActive || countdownLeft <= 0) {
+            endCountdown.setVisibility(View.GONE);
+            return;
+        }
+        endCountdown.setVisibility(View.VISIBLE);
+        endCountdown.setText("Playing next episode in " + countdownLeft
+                + (countdownLeft == 1 ? " second\u2026" : " seconds\u2026"));
     }
 
     private void playNextEpisode() {
+        stopNextCountdown();
         if (queueKeys.length == 0) {
             return;
         }

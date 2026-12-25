@@ -82,6 +82,10 @@ final class PlexPane {
     private static final String PREF_MANUAL = "plex_manual";
     private static final String PREF_CLIENT_ID = "plex_client_id";
     private static final String PREF_CONTINUE = "plex_continue";
+    private static final String PREF_LIB_SORT = "plex_lib_sort";
+    private static final String SORT_AZ = "titleSort:asc";
+    private static final String SORT_RECENT = "addedAt:desc";
+    private static final String PLAYBACK_PREFS = "plex_playback";
     private static final int MAX_CONTINUE = 10;
 
     private static final int[] POSTER_COLORS = {
@@ -89,7 +93,10 @@ final class PlexPane {
     };
 
     private final Activity activity;
+    /** Picks on this phone: Watch list, favorites. */
     private final SharedPreferences prefs;
+    /** Plex sign-in, saved positions, and Plex-only settings. Not part of Android backup. */
+    private final SharedPreferences authPrefs;
     private final ExecutorService pool;
     private final Handler main;
     private final Listener listener;
@@ -139,6 +146,13 @@ final class PlexPane {
     private final List<PlexClient.Item> episodes = new ArrayList<>();
     private boolean episodesLoading = false;
     private String episodesError = "";
+    /** Selected season on the open show screen, or empty for all seasons. */
+    private String episodesSeason = "";
+    /** Plex sort for library items: A to Z or Recently added. */
+    private String librarySort = SORT_AZ;
+    /** Items the Plex server reports as in progress, newest first. */
+    private final List<PlexClient.Item> onDeck = new ArrayList<>();
+    private boolean onDeckLoaded = false;
 
     private boolean overlayShowing = false;
     private PlexClient.Item detailItem = null;
@@ -168,34 +182,37 @@ final class PlexPane {
         }
     };
 
-    PlexPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main,
-             Listener listener) {
+    PlexPane(Activity activity, SharedPreferences prefs, SharedPreferences authPrefs,
+             ExecutorService pool, Handler main, Listener listener) {
         this.activity = activity;
         this.prefs = prefs;
+        this.authPrefs = authPrefs;
         this.pool = pool;
         this.main = main;
         this.listener = listener;
 
-        String storedClientId = prefs.getString(PREF_CLIENT_ID, "");
+        String storedClientId = authPrefs.getString(PREF_CLIENT_ID, "");
         if (storedClientId.isEmpty()) {
             storedClientId = PlexClient.newClientId();
-            prefs.edit().putString(PREF_CLIENT_ID, storedClientId).apply();
+            authPrefs.edit().putString(PREF_CLIENT_ID, storedClientId).apply();
         }
         clientId = storedClientId;
 
-        accountToken = prefs.getString(PREF_ACCOUNT_TOKEN, "");
-        serverToken = prefs.getString(PREF_SERVER_TOKEN, "");
+        accountToken = authPrefs.getString(PREF_ACCOUNT_TOKEN, "");
+        serverToken = authPrefs.getString(PREF_SERVER_TOKEN, "");
         if (serverToken.isEmpty()) {
             serverToken = accountToken;
         }
-        serverUrl = prefs.getString(PREF_SERVER_URL, "");
-        serverName = prefs.getString(PREF_SERVER_NAME, "");
-        serverLabel = prefs.getString(PREF_SERVER_LABEL, "");
-        serverId = prefs.getString(PREF_SERVER_ID, "");
-        manualMode = prefs.getBoolean(PREF_MANUAL, false);
+        serverUrl = authPrefs.getString(PREF_SERVER_URL, "");
+        serverName = authPrefs.getString(PREF_SERVER_NAME, "");
+        serverLabel = authPrefs.getString(PREF_SERVER_LABEL, "");
+        serverId = authPrefs.getString(PREF_SERVER_ID, "");
+        manualMode = authPrefs.getBoolean(PREF_MANUAL, false);
         if (manualMode) {
             accountToken = "";
         }
+        librarySort = SORT_RECENT.equals(authPrefs.getString(PREF_LIB_SORT, SORT_AZ))
+                ? SORT_RECENT : SORT_AZ;
 
         root = new FrameLayout(activity);
         root.setBackgroundColor(Ui.BG);
@@ -404,6 +421,7 @@ final class PlexPane {
         }
         if (currentShow != null) {
             currentShow = null;
+            episodesSeason = "";
             episodesLoading = false;
             episodesError = "";
             episodes.clear();
@@ -515,7 +533,7 @@ final class PlexPane {
                                 serverName = "";
                                 serverLabel = "";
                                 libraries = null;
-                                prefs.edit().putString(PREF_ACCOUNT_TOKEN, token).apply();
+                                authPrefs.edit().putString(PREF_ACCOUNT_TOKEN, token).apply();
                                 discoverServers();
                             } else if (failed != null) {
                                 schedulePinPoll(4000);
@@ -657,7 +675,7 @@ final class PlexPane {
                                 return;
                             }
                             manualMode = false;
-                            accountToken = prefs.getString(PREF_ACCOUNT_TOKEN, accountToken);
+                            accountToken = authPrefs.getString(PREF_ACCOUNT_TOKEN, accountToken);
                             serverToken = connected.server.accessToken;
                             serverUrl = connected.connection.uri;
                             serverName = connected.server.name;
@@ -689,7 +707,7 @@ final class PlexPane {
     }
 
     private void saveConnection() {
-        prefs.edit()
+        authPrefs.edit()
                 .putString(PREF_ACCOUNT_TOKEN, accountToken)
                 .putString(PREF_SERVER_TOKEN, serverToken)
                 .putString(PREF_SERVER_URL, serverUrl)
@@ -878,7 +896,7 @@ final class PlexPane {
         detailHost.setVisibility(View.GONE);
         detailHost.removeAllViews();
         mainLayout.setVisibility(View.VISIBLE);
-        prefs.edit()
+        authPrefs.edit()
                 .remove(PREF_ACCOUNT_TOKEN)
                 .remove(PREF_SERVER_TOKEN)
                 .remove(PREF_SERVER_URL)
@@ -912,8 +930,9 @@ final class PlexPane {
             render();
             return;
         }
-                final int mySeq = ++seq;
+        final int mySeq = ++seq;
         final String cacheKey = serverKey();
+        final String sort = librarySort;
         loading = true;
 
         loadingText = "Connecting to " + (serverName.isEmpty() ? "your Plex server" : serverName) + "\u2026";
@@ -927,8 +946,11 @@ final class PlexPane {
         episodes.clear();
         episodesLoading = false;
         episodesError = "";
+        episodesSeason = "";
         searchActive = false;
         searchQuery = "";
+        onDeck.clear();
+        onDeckLoaded = false;
         render();
         try {
             pool.execute(new Runnable() {
@@ -963,7 +985,8 @@ final class PlexPane {
                             if (savedKey == null || !containsLibrary(saved, savedKey)) {
                                 savedKey = saved.get(0).key;
                             }
-                            savedPage = PlexCache.loadSection(activity, cacheKey, savedKey);
+                            savedPage = PlexCache.loadSection(activity, cacheKey,
+                                    sectionCacheKey(savedKey, sort));
                         }
                     } else if (found != null && !found.isEmpty()) {
                         PlexCache.saveLibraries(activity, cacheKey, found);
@@ -1026,6 +1049,7 @@ final class PlexPane {
                             }
                             selectedLibraryKey = key;
                             loadLibraryItems(key, true);
+                            loadOnDeck();
                             if (pendingOpenItem != null) {
                                 PlexClient.Item pending = pendingOpenItem;
                                 pendingOpenItem = null;
@@ -1108,6 +1132,8 @@ final class PlexPane {
         }
         final int mySeq = ++seq;
         final String cacheKey = serverKey();
+        final String sort = librarySort;
+        final String sectionCacheKey = sectionCacheKey(sectionKey, sort);
         final int start = replace ? 0 : items.size();
         itemsLoading = true;
         if (replace) {
@@ -1124,19 +1150,19 @@ final class PlexPane {
                     Exception failure = null;
                     try {
                         page = PlexClient.fetchSectionItems(serverUrl, serverToken, clientId,
-                                sectionKey, start, PAGE_SIZE);
+                                sectionKey, start, PAGE_SIZE, sort);
                     } catch (Exception e) {
                         failure = e;
                     }
                     boolean fromCache = false;
                     if (page == null && replace) {
-                        page = PlexCache.loadSection(activity, cacheKey, sectionKey);
+                        page = PlexCache.loadSection(activity, cacheKey, sectionCacheKey);
                         fromCache = page != null;
                         if (fromCache) {
                             failure = null;
                         }
                     } else if (page != null && replace) {
-                        PlexCache.saveSection(activity, cacheKey, sectionKey, page.items);
+                        PlexCache.saveSection(activity, cacheKey, sectionCacheKey, page.items);
                     }
                     final PlexClient.Page result = page;
                     final Exception failed = failure;
@@ -1187,6 +1213,7 @@ final class PlexPane {
         final String cacheKey = serverKey();
         currentShow = show;
         episodes.clear();
+        episodesSeason = "";
         episodesLoading = true;
         episodesError = "";
         searchActive = false;
@@ -1373,8 +1400,9 @@ final class PlexPane {
         top.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
 
         TextView name = tv(serverName.isEmpty() ? "Plex server" : serverName, 15, Ui.TEXT, true);
-        name.setSingleLine(true);
+        name.setMaxLines(1);
         name.setEllipsize(TextUtils.TruncateAt.END);
+        Ui.fit(name, 8f);
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
         nameParams.leftMargin = dp(8);
         top.addView(name, nameParams);
@@ -1382,8 +1410,9 @@ final class PlexPane {
 
         String status = serverLabel.isEmpty() ? "Connected" : serverLabel + " \u00B7 Connected";
         TextView label = tv(status, 11.5f, Ui.MUTED, false);
-        label.setSingleLine(true);
+        label.setMaxLines(1);
         label.setEllipsize(TextUtils.TruncateAt.END);
+        Ui.fit(label, 8f);
         add(card, label, MATCH, WRAP, 16, 4, 0, 0);
 
         TextView open = pillButton("Open Plex", true);
@@ -1612,6 +1641,9 @@ final class PlexPane {
         }
         addSearchRow(parent);
         addLibraryChips(parent);
+        if (!searchActive) {
+            addSortChips(parent);
+        }
 
         if (searchActive) {
             addSearchSummary(parent);
@@ -1683,8 +1715,9 @@ final class PlexPane {
         top.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
 
         TextView name = tv(serverName.isEmpty() ? "Plex server" : serverName, 15, Ui.TEXT, true);
-        name.setSingleLine(true);
+        name.setMaxLines(1);
         name.setEllipsize(TextUtils.TruncateAt.END);
+        Ui.fit(name, 8f);
         LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
         nameParams.leftMargin = dp(8);
         top.addView(name, nameParams);
@@ -1693,8 +1726,9 @@ final class PlexPane {
         String status = offline ? "Offline \u00B7 Saved items"
                 : serverLabel.isEmpty() ? "Connected" : serverLabel + " \u00B7 Connected";
         TextView label = tv(status, 11.5f, Ui.MUTED, false);
-        label.setSingleLine(true);
+        label.setMaxLines(1);
         label.setEllipsize(TextUtils.TruncateAt.END);
+        Ui.fit(label, 8f);
         add(card, label, MATCH, WRAP, 16, 4, 0, 0);
         add(parent, card, MATCH, WRAP, 0, 10, 0, 0);
     }
@@ -1705,7 +1739,7 @@ final class PlexPane {
         row.setGravity(Gravity.CENTER_VERTICAL);
 
         final EditText input = new EditText(activity);
-        input.setHint("Search your Plex");
+        Ui.hint(input, "Search your Plex");
         input.setHintTextColor(Ui.DIM);
         input.setTextColor(Ui.TEXT);
         input.setText(searchQuery);
@@ -1781,6 +1815,7 @@ final class PlexPane {
                     searchActive = false;
                     searchQuery = "";
                     currentShow = null;
+                    episodesSeason = "";
                     episodes.clear();
                     loadLibraryItems(library.key, true);
                 }
@@ -1796,6 +1831,45 @@ final class PlexPane {
         parent.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
 
+    /** Sort chips for library items: A to Z or Recently added. */
+    private void addSortChips(LinearLayout parent) {
+        HorizontalScrollView scroller = new HorizontalScrollView(activity);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(10), 0, dp(2));
+        addSortChip(row, "A to Z", SORT_AZ);
+        addSortChip(row, "Recently added", SORT_RECENT);
+        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
+        parent.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
+    private void addSortChip(LinearLayout row, String label, final String sort) {
+        final boolean selected = sort.equals(librarySort);
+        TextView chip = Ui.button(activity, label, 12,
+                selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        chip.setContentDescription(label + (selected ? ", selected" : ""));
+        chip.setOnClickListener(v -> {
+            if (sort.equals(librarySort)) {
+                return;
+            }
+            librarySort = sort;
+            authPrefs.edit().putString(PREF_LIB_SORT, sort).apply();
+            if (!selectedLibraryKey.isEmpty()) {
+                loadLibraryItems(selectedLibraryKey, true);
+            }
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
+        params.rightMargin = dp(8);
+        row.addView(chip, params);
+    }
+
+    /** Saved library cache name. A to Z keeps the old name, so saved lists still work. */
+    private static String sectionCacheKey(String sectionKey, String sort) {
+        return SORT_RECENT.equals(sort) ? sectionKey + "|recent" : sectionKey;
+    }
+
     private void addSearchSummary(LinearLayout parent) {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1803,8 +1877,9 @@ final class PlexPane {
         add(parent, row, MATCH, WRAP, 0, 12, 0, 0);
 
         TextView label = tv("Plex results for \u201C" + searchQuery + "\u201D", 12.5f, Ui.MUTED, false);
-        label.setSingleLine(true);
+        label.setMaxLines(1);
         label.setEllipsize(TextUtils.TruncateAt.END);
+        Ui.fit(label, 8f);
         row.addView(label, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
         TextView clear = pillButton("Clear", false);
@@ -1851,10 +1926,9 @@ final class PlexPane {
 
         cell.addView(imageBox(item), new LinearLayout.LayoutParams(MATCH, dp(156)));
         TextView title = tv(item.title, 12.5f, Ui.TEXT, true);
-        title.setMaxLines(2);
-        title.setEllipsize(TextUtils.TruncateAt.END);
         title.setLineSpacing(0, 1.05f);
-        add(cell, title, MATCH, WRAP, 0, 6, 0, 0);
+        int titleHeight = Ui.fitLines(title, 12.5f, 2, 7f);
+        add(cell, title, MATCH, titleHeight, 0, 6, 0, 0);
 
         TextView meta = tv(itemMeta(item), 11, Ui.MUTED, false);
         add(cell, meta, MATCH, WRAP, 0, 2, 0, 0);
@@ -1913,9 +1987,8 @@ final class PlexPane {
             row.addView(column, columnParams);
 
             TextView title = tv(item.title, 14.5f, Ui.TEXT, true);
-            title.setMaxLines(2);
-            title.setEllipsize(TextUtils.TruncateAt.END);
-            column.addView(title, new LinearLayout.LayoutParams(MATCH, WRAP));
+            int titleHeight = Ui.fitLines(title, 14.5f, 2, 8f);
+            column.addView(title, new LinearLayout.LayoutParams(MATCH, titleHeight));
 
             TextView meta = tv(itemMeta(item), 11.5f, Ui.MUTED, false);
             add(column, meta, MATCH, WRAP, 0, 3, 0, 0);
@@ -1948,6 +2021,7 @@ final class PlexPane {
         TextView back = pillButton("\u2190  Back", false);
         back.setOnClickListener(v -> {
             currentShow = null;
+            episodesSeason = "";
             episodesLoading = false;
             episodesError = "";
             episodes.clear();
@@ -1989,9 +2063,93 @@ final class PlexPane {
             }
             return;
         }
-        for (final PlexClient.Item episode : episodes) {
+        addSeasonChips(parent);
+        for (final PlexClient.Item episode : visibleEpisodes()) {
             add(parent, buildEpisodeCard(episode), MATCH, WRAP, 0, 9, 0, 0);
         }
+    }
+
+    /** Season chips on a show screen. Shown only when the show has more than one season. */
+    private void addSeasonChips(LinearLayout parent) {
+        final List<Integer> seasons = episodeSeasons();
+        if (seasons.size() < 2) {
+            episodesSeason = "";
+            return;
+        }
+        boolean found = episodesSeason.isEmpty();
+        for (Integer season : seasons) {
+            if (String.valueOf(season).equals(episodesSeason)) {
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            episodesSeason = "";
+        }
+        HorizontalScrollView scroller = new HorizontalScrollView(activity);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(10), 0, dp(2));
+        addSeasonChip(row, "All", episodesSeason.isEmpty(), () -> {
+            if (!episodesSeason.isEmpty()) {
+                episodesSeason = "";
+                render(true);
+            }
+        });
+        for (final Integer season : seasons) {
+            final String value = String.valueOf(season);
+            addSeasonChip(row, seasonLabel(season), value.equals(episodesSeason), () -> {
+                if (!value.equals(episodesSeason)) {
+                    episodesSeason = value;
+                    render(true);
+                }
+            });
+        }
+        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
+        add(parent, scroller, MATCH, WRAP, 0, 2, 0, 0);
+    }
+
+    private void addSeasonChip(LinearLayout row, String label, boolean selected, Runnable onTap) {
+        TextView chip = Ui.button(activity, label, 12,
+                selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        chip.setContentDescription(label + (selected ? ", selected" : ""));
+        chip.setOnClickListener(v -> onTap.run());
+        LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
+        chipParams.rightMargin = dp(8);
+        row.addView(chip, chipParams);
+    }
+
+    /** Distinct season numbers in the loaded episode list, lowest first. */
+    private List<Integer> episodeSeasons() {
+        Set<Integer> found = new LinkedHashSet<>();
+        for (PlexClient.Item episode : episodes) {
+            if (episode != null && episode.seasonIndex >= 0) {
+                found.add(episode.seasonIndex);
+            }
+        }
+        List<Integer> seasons = new ArrayList<>(found);
+        Collections.sort(seasons);
+        return seasons;
+    }
+
+    private static String seasonLabel(int season) {
+        return season == 0 ? "Specials" : "Season " + season;
+    }
+
+    /** Episodes for the chosen season chip, or every episode for All. */
+    private List<PlexClient.Item> visibleEpisodes() {
+        if (episodesSeason.isEmpty()) {
+            return episodes;
+        }
+        List<PlexClient.Item> list = new ArrayList<>();
+        for (PlexClient.Item episode : episodes) {
+            if (episode != null && String.valueOf(episode.seasonIndex).equals(episodesSeason)) {
+                list.add(episode);
+            }
+        }
+        return list;
     }
 
     private LinearLayout buildEpisodeCard(final PlexClient.Item episode) {
@@ -2022,6 +2180,9 @@ final class PlexPane {
         column.addView(title, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         String meta = episode.durationMs > 0 ? formatDuration(episode.durationMs) : "Episode";
+        if (episode.isWatched()) {
+            meta = meta + " \u00B7 Watched";
+        }
         add(column, tv(meta, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 2, 0, 0);
 
         String summary = cleanSummary(episode.summary);
@@ -2045,15 +2206,19 @@ final class PlexPane {
         if (item.isShow()) {
             return item.year.isEmpty() ? "TV show" : item.year + " \u00B7 TV show";
         }
+        String text;
         if (item.isEpisode()) {
             String code = item.episodeCode();
             String show = item.showTitle;
             if (!code.isEmpty() && !show.isEmpty()) {
-                return code + " \u00B7 " + show;
+                text = code + " \u00B7 " + show;
+            } else {
+                text = !show.isEmpty() ? show : "Episode";
             }
-            return !show.isEmpty() ? show : "Episode";
+        } else {
+            text = item.year.isEmpty() ? "Movie" : item.year + " \u00B7 Movie";
         }
-        return item.year.isEmpty() ? "Movie" : item.year + " \u00B7 Movie";
+        return item.isWatched() ? text + " \u00B7 Watched" : text;
     }
 
     private static String cleanSummary(String summary) {
@@ -2224,6 +2389,16 @@ final class PlexPane {
             add(body, notice, MATCH, WRAP, 0, 18, 0, 0);
         }
 
+        if (!item.isShow()) {
+            final boolean watched = item.isWatched();
+            TextView watchedButton = pillButton(watched ? "Mark as unwatched" : "Mark as watched", false);
+            watchedButton.setContentDescription(watched
+                    ? "Mark " + item.title + " as unwatched on your Plex server"
+                    : "Mark " + item.title + " as watched on your Plex server");
+            watchedButton.setOnClickListener(v -> toggleWatched(item));
+            add(body, watchedButton, MATCH, dp(Ui.BTN_HEIGHT), 0, 9, 0, 0);
+        }
+
         final boolean inWatchList = Favorites.isPlexOnWatchList(prefs, item);
         TextView watchButton = pillButton(
                 inWatchList ? "\u2605 In Watch list" : "\u2606 Add to Watch list", inWatchList);
@@ -2255,6 +2430,78 @@ final class PlexPane {
         }
 
         detailHost.addView(wrapper, new FrameLayout.LayoutParams(MATCH, MATCH));
+    }
+
+    /** Marks an item watched or unwatched on the Plex server. */
+    private void toggleWatched(final PlexClient.Item item) {
+        if (item == null || item.ratingKey.isEmpty()) {
+            return;
+        }
+        final boolean target = item.viewCount <= 0;
+        Toast.makeText(activity, target ? "Marking as watched\u2026" : "Marking as unwatched\u2026",
+                Toast.LENGTH_SHORT).show();
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    boolean ok = false;
+                    try {
+                        ok = PlexClient.markWatched(serverUrl, serverToken, clientId,
+                                item.ratingKey, target);
+                    } catch (Exception ignored) {
+                        // Reported below.
+                    }
+                    final boolean done = ok;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            if (!done) {
+                                Toast.makeText(activity,
+                                        "Couldn't update watched state on your Plex server.",
+                                        Toast.LENGTH_LONG).show();
+                                return;
+                            }
+                            applyWatched(item.ratingKey, target);
+                            Toast.makeText(activity,
+                                    target ? "Marked as watched on your Plex server."
+                                            : "Marked as unwatched on your Plex server.",
+                                    Toast.LENGTH_SHORT).show();
+                        }
+                    });
+                }
+            });
+        } catch (Exception e) {
+            Toast.makeText(activity, "Couldn't update watched state on your Plex server.",
+                    Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** Updates the watched state of matching items already on screen. */
+    private void applyWatched(String ratingKey, boolean watched) {
+        if (ratingKey == null || ratingKey.isEmpty()) {
+            return;
+        }
+        for (PlexClient.Item entry : items) {
+            updateWatched(entry, ratingKey, watched);
+        }
+        for (PlexClient.Item entry : episodes) {
+            updateWatched(entry, ratingKey, watched);
+        }
+        updateWatched(detailItem, ratingKey, watched);
+        render(true);
+        if (overlayShowing && detailItem != null) {
+            buildDetailOverlay(false);
+        }
+    }
+
+    private static void updateWatched(PlexClient.Item item, String ratingKey, boolean watched) {
+        if (item == null || !ratingKey.equals(item.ratingKey)) {
+            return;
+        }
+        item.viewCount = watched ? Math.max(1, item.viewCount) : 0;
+        if (watched) {
+            item.viewOffsetMs = 0L;
+        }
     }
 
     private PlexClient.Part firstPart(PlexClient.Item item) {
@@ -2492,7 +2739,141 @@ final class PlexPane {
         String partKey = "";
         long durationMs;
         long playedAt;
+        /** Position the Plex server saved, for items started on another Plex app. */
+        long serverPositionMs;
+        boolean fromServer;
         List<QueuedEpisode> next = new ArrayList<>();
+    }
+
+    /**
+     * Fetches items the Plex server says are in progress, such as shows started on
+     * a TV. When the server cannot be reached, the row keeps this phone's records.
+     */
+    private void loadOnDeck() {
+        if (serverUrl.isEmpty() || serverToken.isEmpty()) {
+            return;
+        }
+        final String url = serverUrl;
+        final String token = serverToken;
+        final String cid = clientId;
+        try {
+            pool.execute(new Runnable() {
+                @Override
+                public void run() {
+                    List<PlexClient.Item> found = null;
+                    try {
+                        found = PlexClient.fetchOnDeck(url, token, cid);
+                    } catch (Exception ignored) {
+                        // Offline: the row keeps this phone's records.
+                    }
+                    final List<PlexClient.Item> result = found;
+                    main.post(new Runnable() {
+                        @Override
+                        public void run() {
+                            onDeck.clear();
+                            onDeckLoaded = true;
+                            if (result != null) {
+                                for (PlexClient.Item entry : result) {
+                                    if (entry.ratingKey.isEmpty()) {
+                                        continue;
+                                    }
+                                    onDeck.add(entry);
+                                    if (onDeck.size() >= MAX_CONTINUE) {
+                                        break;
+                                    }
+                                }
+                            }
+                            if (currentShow == null && !searchActive && !loading && !overlayShowing) {
+                                render(true);
+                            }
+                        }
+                    });
+                }
+            });
+        } catch (Exception ignored) {
+            // The row keeps this phone's records.
+        }
+    }
+
+    /** Continue watching cards: this phone's records first, then Plex server on-deck items. */
+    private List<ContinueItem> continueItems() {
+        List<ContinueItem> merged = new ArrayList<>(loadContinue());
+        Set<String> seen = new LinkedHashSet<>();
+        for (ContinueItem entry : merged) {
+            seen.add(entry.key);
+        }
+        for (PlexClient.Item serverItem : onDeck) {
+            ContinueItem card = continueFromServer(serverItem);
+            if (card == null || !seen.add(card.key)) {
+                continue;
+            }
+            adoptServerProgress(card);
+            merged.add(card);
+            if (merged.size() >= MAX_CONTINUE) {
+                break;
+            }
+        }
+        return merged;
+    }
+
+    /** Turns a Plex server on-deck item into a Continue watching card. */
+    private ContinueItem continueFromServer(PlexClient.Item serverItem) {
+        if (serverItem == null) {
+            return null;
+        }
+        PlexClient.Part part = firstPart(serverItem);
+        String url = part == null ? "" : PlexClient.playUrl(serverUrl, part);
+        ContinueItem card = new ContinueItem();
+        card.key = playbackKey(serverItem);
+        card.title = serverItem.playableTitle();
+        String line;
+        if (serverItem.isEpisode()) {
+            line = episodeSubtitle(serverItem);
+        } else {
+            StringBuilder builder = new StringBuilder();
+            if (!serverItem.year.isEmpty()) {
+                builder.append(serverItem.year);
+            }
+            if (serverItem.durationMs > 0) {
+                if (builder.length() > 0) {
+                    builder.append(" \u00B7 ");
+                }
+                builder.append(formatDuration(serverItem.durationMs));
+            }
+            line = builder.toString();
+        }
+        if (!serverName.isEmpty()) {
+            line = line.isEmpty() ? serverName : line + " \u00B7 " + serverName;
+        }
+        card.subtitle = line;
+        card.thumb = serverItem.thumb;
+        card.url = url;
+        card.partKey = part == null ? "" : part.key;
+        card.durationMs = serverItem.durationMs > 0 ? serverItem.durationMs
+                : (part == null ? 0L : part.durationMs);
+        card.playedAt = serverItem.lastViewedAt > 0 ? serverItem.lastViewedAt * 1000L
+                : System.currentTimeMillis();
+        card.serverPositionMs = serverItem.viewOffsetMs;
+        card.fromServer = true;
+        return card;
+    }
+
+    /**
+     * Copies a server playback position into this phone's saved positions, so the
+     * player offers to resume where the TV stopped. Local progress wins when it exists.
+     */
+    private void adoptServerProgress(ContinueItem item) {
+        if (item == null || !item.fromServer || item.serverPositionMs <= 0L || item.key.isEmpty()) {
+            return;
+        }
+        if (PlayerActivity.savedPositionFor(activity, item.key) > 0L) {
+            return;
+        }
+        if (item.durationMs > 0L && item.serverPositionMs >= item.durationMs) {
+            return;
+        }
+        activity.getSharedPreferences(PLAYBACK_PREFS, Activity.MODE_PRIVATE).edit()
+                .putLong("pos_" + item.key, item.serverPositionMs).apply();
     }
 
     private ContinueItem parseContinue(JSONObject object) {
@@ -2599,13 +2980,13 @@ final class PlexPane {
             }
             array.put(object);
         }
-        prefs.edit().putString(PREF_CONTINUE, array.toString()).apply();
+        authPrefs.edit().putString(PREF_CONTINUE, array.toString()).apply();
     }
 
     /** Every saved record, newest first. */
     private List<ContinueItem> storedContinue() {
         List<ContinueItem> result = new ArrayList<>();
-        String raw = prefs.getString(PREF_CONTINUE, "");
+        String raw = authPrefs.getString(PREF_CONTINUE, "");
         if (raw == null || raw.isEmpty()) {
             return result;
         }
@@ -2642,7 +3023,7 @@ final class PlexPane {
     }
 
     private void addContinueRow(LinearLayout parent) {
-        final List<ContinueItem> list = loadContinue();
+        final List<ContinueItem> list = continueItems();
         if (list.isEmpty()) {
             return;
         }
@@ -2678,6 +3059,9 @@ final class PlexPane {
         add(card, title, MATCH, WRAP, 0, 6, 0, 0);
 
         long pos = PlayerActivity.savedPositionFor(activity, item.key);
+        if (pos <= 0L && item.serverPositionMs > 0L) {
+            pos = item.serverPositionMs;
+        }
         String clock = PlayerActivity.formatTime((int) pos);
         String metaText = "Resume at " + clock;
         if (item.durationMs > 0L) {
@@ -2708,6 +3092,16 @@ final class PlexPane {
     private void resumeContinue(ContinueItem item) {
         String url = playUrlFor(item.partKey, item.url);
         if (url.isEmpty()) {
+            // A server on-deck item may arrive without a file link. Load it fresh.
+            int sep = item.key.lastIndexOf('|');
+            String ratingKey = sep >= 0 ? item.key.substring(sep + 1) : "";
+            if (!ratingKey.isEmpty()) {
+                PlexClient.Item fetched = new PlexClient.Item();
+                fetched.ratingKey = ratingKey;
+                fetched.title = item.title;
+                playItem(fetched);
+                return;
+            }
             Toast.makeText(activity, "No playable file was found for this item.", Toast.LENGTH_SHORT).show();
             return;
         }

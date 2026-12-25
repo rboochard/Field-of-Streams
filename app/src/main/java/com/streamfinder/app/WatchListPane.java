@@ -377,7 +377,7 @@ final class WatchListPane {
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
 
         final EditText input = new EditText(activity);
-        input.setHint("Add a movie or show");
+        Ui.hint(input, "Add a movie or show");
         input.setHintTextColor(Ui.DIM);
         input.setTextColor(Ui.TEXT);
         input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
@@ -734,9 +734,8 @@ final class WatchListPane {
         row.addView(column, columnParams);
 
         TextView name = tv(title.title, 14, Ui.TEXT, true);
-        name.setMaxLines(2);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
+        int nameHeight = Ui.fitLines(name, 14, 2, 8f);
+        column.addView(name, new LinearLayout.LayoutParams(MATCH, nameHeight));
         add(column, tv(metaText(title), 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
 
         final boolean onList = Favorites.isOnWatchList(prefs, title);
@@ -800,9 +799,8 @@ final class WatchListPane {
         topRow.addView(titleColumn, new LinearLayout.LayoutParams(0, WRAP, 1f));
 
         TextView name = tv(fav.title, 15, Ui.TEXT, true);
-        name.setMaxLines(2);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        titleColumn.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
+        int nameHeight = Ui.fitLines(name, 15, 2, 8f);
+        titleColumn.addView(name, new LinearLayout.LayoutParams(MATCH, nameHeight));
 
         String kind = fav.isEpisode() ? "Episode" : (fav.isShow() ? "TV show" : "Movie");
         String meta = (fav.year > 0 ? fav.year + " \u00B7 " : "") + kind;
@@ -812,8 +810,9 @@ final class WatchListPane {
             // Small label under the meta line: Free, or on a subscription service the user marked.
             int color = WatchNow.FREE.equals(nowLabel) ? Ui.GREEN : Ui.BLUE;
             TextView badge = tv(nowLabel, 10, color, true);
-            badge.setSingleLine(true);
+            badge.setMaxLines(1);
             badge.setEllipsize(TextUtils.TruncateAt.END);
+            Ui.fit(badge, 8f);
             badge.setPadding(dp(7), dp(4), dp(7), dp(4));
             badge.setBackground(Ui.rounded(Ui.R_SMALL, Ui.withAlpha(color, 0.16f), 0, 0));
             add(titleColumn, badge, WRAP, WRAP, 0, 5, 0, 0);
@@ -870,6 +869,11 @@ final class WatchListPane {
         LinearLayout buttons = new LinearLayout(activity);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setGravity(Gravity.CENTER_VERTICAL);
+        // At large text each button gets its own full-width row, so the labels stay whole.
+        final boolean stackButtons = activity.getResources().getConfiguration().fontScale >= 1.4f;
+        if (stackButtons) {
+            buttons.setOrientation(LinearLayout.VERTICAL);
+        }
 
         if (fav.isPlex()) {
             TextView open = Ui.button(activity, "Open", 10.5f, Ui.BTN_PRIMARY);
@@ -880,8 +884,10 @@ final class WatchListPane {
                     listener.openPlex(fav);
                 }
             });
-            LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(WRAP, dp(34));
-            openParams.rightMargin = dp(6);
+            LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(
+                    stackButtons ? MATCH : WRAP, dp(34));
+            openParams.rightMargin = stackButtons ? 0 : dp(6);
+            openParams.bottomMargin = stackButtons ? dp(6) : 0;
             buttons.addView(open, openParams);
         }
 
@@ -897,8 +903,13 @@ final class WatchListPane {
                         + ServiceCatalog.shortName(offer.service));
                 button.setOnClickListener(v -> openWatchLink(offer));
                 // Service buttons share the free space, so Remove always fits at the right.
-                LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(0, dp(34), 1f);
-                buttonParams.rightMargin = dp(6);
+                LinearLayout.LayoutParams buttonParams = stackButtons
+                        ? new LinearLayout.LayoutParams(MATCH, dp(34))
+                        : new LinearLayout.LayoutParams(0, dp(34), 1f);
+                buttonParams.rightMargin = stackButtons ? 0 : dp(6);
+                if (stackButtons && i > 0) {
+                    buttonParams.topMargin = dp(6);
+                }
                 buttons.addView(button, buttonParams);
             }
             if (choices.size() > shown) {

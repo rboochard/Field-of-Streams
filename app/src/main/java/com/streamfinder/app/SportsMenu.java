@@ -33,7 +33,7 @@ final class SportsMenu {
         label.append(value).append(open ? "  \u25B4" : "  \u25BE");
         TextView button = Ui.button(activity, label, 11.5f,
                 open ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-        button.setSingleLine(true);
+        button.setMaxLines(1);
         button.setEllipsize(TextUtils.TruncateAt.END);
         button.setPadding(Ui.dp(8), 0, Ui.dp(8), 0);
         return button;

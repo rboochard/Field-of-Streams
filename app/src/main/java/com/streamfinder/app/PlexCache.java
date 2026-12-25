@@ -26,7 +26,7 @@ final class PlexCache {
     private static final int MAX_ITEMS = 120;
     private static final int MAX_EPISODES = 400;
     private static final int MAX_SHOWS = 8;
-    private static final int MAX_SECTIONS = 12;
+    private static final int MAX_SECTIONS = 24;
     private static final Object LOCK = new Object();
 
     static void saveLibraries(Context context, String serverKey, List<PlexClient.Library> libraries) {
@@ -222,6 +222,10 @@ final class PlexCache {
                 object.put("seasonIndex", item.seasonIndex);
                 object.put("episodeIndex", item.episodeIndex);
                 object.put("durationMs", item.durationMs);
+                object.put("addedAt", item.addedAt);
+                object.put("viewCount", item.viewCount);
+                object.put("viewOffsetMs", item.viewOffsetMs);
+                object.put("lastViewedAt", item.lastViewedAt);
                 JSONArray parts = new JSONArray();
                 for (PlexClient.Part part : item.parts) {
                     JSONObject raw = new JSONObject();
@@ -274,6 +278,10 @@ final class PlexCache {
         item.seasonIndex = object.optInt("seasonIndex", -1);
         item.episodeIndex = object.optInt("episodeIndex", -1);
         item.durationMs = object.optLong("durationMs", 0L);
+        item.addedAt = object.optLong("addedAt", 0L);
+        item.viewCount = object.optInt("viewCount", 0);
+        item.viewOffsetMs = object.optLong("viewOffsetMs", 0L);
+        item.lastViewedAt = object.optLong("lastViewedAt", 0L);
         JSONArray parts = object.optJSONArray("parts");
         if (parts != null) {
             for (int i = 0; i < parts.length(); i++) {
