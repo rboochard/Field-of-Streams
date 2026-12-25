@@ -69,7 +69,8 @@ public class MainActivity extends Activity {
     private static final int TAB_SEARCH = 0;
     private static final int TAB_SPORTS = 1;
     private static final int TAB_FAVORITES = 2;
-    private static final int TAB_SERVICES = 3;
+    private static final int TAB_FORYOU = 3;
+    private static final int TAB_SERVICES = 4;
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
@@ -102,6 +103,8 @@ public class MainActivity extends Activity {
     private View plexScreen;
     private SportsPane sportsPane;
     private FavoritesPane favoritesPane;
+    private ForYouPane forYouPane;
+    private View forYouScreen;
     private PlexPane plexPane;
     private WatchListPane watchListPane;
     private FrameLayout detailHost;
@@ -400,6 +403,8 @@ public class MainActivity extends Activity {
             sportsPane.onShown();
         } else if (activeTab == TAB_FAVORITES && favoritesPane != null) {
             favoritesPane.onShown();
+        } else if (activeTab == TAB_FORYOU && forYouPane != null) {
+            forYouPane.onShown();
         } else if (activeTab == TAB_SEARCH && "WATCHLIST".equals(typeFilter) && watchListPane != null) {
             watchListPane.onShown();
         }
@@ -412,6 +417,9 @@ public class MainActivity extends Activity {
         }
         if (favoritesPane != null) {
             favoritesPane.shutdown();
+        }
+        if (forYouPane != null) {
+            forYouPane.shutdown();
         }
         if (watchListPane != null) {
             watchListPane.shutdown();
@@ -577,13 +585,6 @@ public class MainActivity extends Activity {
                     public void openTitle(JustWatchClient.Title title) {
                         openDetail(title);
                     }
-
-                    @Override
-                    public void watchChanged() {
-                        if (watchListPane != null) {
-                            watchListPane.notifyChanged();
-                        }
-                    }
                 },
                 this::showAboutDialog);
         watchListPane = new WatchListPane(this, prefs, netPool, main, country, language, regionPhrase(),
@@ -619,6 +620,22 @@ public class MainActivity extends Activity {
                     }
                 });
 
+        forYouPane = new ForYouPane(this, prefs, netPool, main, country, language,
+                new ForYouPane.Listener() {
+                    @Override
+                    public void openTitle(JustWatchClient.Title title) {
+                        openDetail(title);
+                    }
+
+                    @Override
+                    public void watchChanged() {
+                        if (watchListPane != null) {
+                            watchListPane.notifyChanged();
+                        }
+                    }
+                },
+                this::showAboutDialog);
+
         searchScreen = buildSearchScreen();
         contentHost.addView(searchScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
 
@@ -629,6 +646,10 @@ public class MainActivity extends Activity {
         favoritesScreen = favoritesPane.getView();
         favoritesScreen.setVisibility(View.GONE);
         contentHost.addView(favoritesScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        forYouScreen = forYouPane.getView();
+        forYouScreen.setVisibility(View.GONE);
+        contentHost.addView(forYouScreen, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         servicesScreen = buildServicesScreen();
         servicesScreen.setVisibility(View.GONE);
@@ -662,9 +683,9 @@ public class MainActivity extends Activity {
         nav.setBackgroundColor(Ui.BG);
         nav.setPadding(dp(8), dp(6), dp(8), dp(8));
 
-        String[] labels = {"Search", "Sports", "Favorites", "Services"};
+        String[] labels = {"Search", "Sports", "Favorites", "For you", "Services"};
         int[] icons = {R.drawable.ic_search, R.drawable.ic_sports, R.drawable.ic_favorite,
-                R.drawable.ic_services};
+                R.drawable.ic_foryou, R.drawable.ic_services};
         for (int tab = 0; tab < labels.length; tab++) {
             LinearLayout item = buildNavItem(labels[tab], icons[tab], tab);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, MATCH, 1f);
@@ -708,6 +729,7 @@ public class MainActivity extends Activity {
         searchScreen.setVisibility(tab == TAB_SEARCH ? View.VISIBLE : View.GONE);
         sportsScreen.setVisibility(tab == TAB_SPORTS ? View.VISIBLE : View.GONE);
         favoritesScreen.setVisibility(tab == TAB_FAVORITES ? View.VISIBLE : View.GONE);
+        forYouScreen.setVisibility(tab == TAB_FORYOU ? View.VISIBLE : View.GONE);
         servicesScreen.setVisibility(tab == TAB_SERVICES ? View.VISIBLE : View.GONE);
         updateNav();
         hideKeyboard();
@@ -731,6 +753,8 @@ public class MainActivity extends Activity {
             sportsPane.onShown();
         } else if (tab == TAB_FAVORITES && favoritesPane != null) {
             favoritesPane.onShown();
+        } else if (tab == TAB_FORYOU && forYouPane != null) {
+            forYouPane.onShown();
         }
     }
 
@@ -2299,19 +2323,22 @@ public class MainActivity extends Activity {
         detailHost.removeAllViews();
         showingDetail = false;
         if (searchScreen != null && servicesScreen != null && sportsScreen != null
-                && favoritesScreen != null && plexScreen != null) {
+                && favoritesScreen != null && forYouScreen != null && plexScreen != null) {
             searchScreen.setVisibility(activeTab == TAB_SEARCH ? View.VISIBLE : View.GONE);
             sportsScreen.setVisibility(activeTab == TAB_SPORTS ? View.VISIBLE : View.GONE);
             favoritesScreen.setVisibility(activeTab == TAB_FAVORITES ? View.VISIBLE : View.GONE);
+            forYouScreen.setVisibility(activeTab == TAB_FORYOU ? View.VISIBLE : View.GONE);
             servicesScreen.setVisibility(activeTab == TAB_SERVICES ? View.VISIBLE : View.GONE);
             plexScreen.setVisibility(plexOpen ? View.VISIBLE : View.GONE);
         }
-        // A title page can change the Watch list or the favorites. Show the new state.
+        // A title page can change the Watch list, the favorites, or the suggestions. Show the new state.
         if (wasShowing) {
             if (activeTab == TAB_SEARCH && "WATCHLIST".equals(typeFilter) && watchListPane != null) {
                 watchListPane.onShown();
             } else if (activeTab == TAB_FAVORITES && favoritesPane != null) {
                 favoritesPane.onShown();
+            } else if (activeTab == TAB_FORYOU && forYouPane != null) {
+                forYouPane.onShown();
             }
         }
     }
@@ -2978,6 +3005,12 @@ public class MainActivity extends Activity {
         }
         if (watchListPane != null) {
             watchListPane.setRegion(country, language, regionPhrase());
+        }
+        if (forYouPane != null) {
+            forYouPane.setRegion(country, language);
+            if (activeTab == TAB_FORYOU) {
+                forYouPane.onShown();
+            }
         }
         if ("WATCHLIST".equals(typeFilter)) {
             showWatchListMode();

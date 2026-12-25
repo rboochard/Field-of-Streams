@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.39.0.apk](dist/FieldOfStreams-1.39.0.apk).
+1. Download [FieldOfStreams-1.40.0.apk](dist/FieldOfStreams-1.40.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -29,12 +29,12 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Local theaters with a showtimes link, such as Big Rapids Theater, show in a **Your theaters** card on movie detail screens with a **Showtimes** button that opens the theater's own showtimes page.
 - The **In theaters** chip shows movies with showtimes in your region, or searches only in-theater movies when you type a title. If JustWatch sends an empty list on a brief error, the app tries the search one more time.
 - Filter chips: **All**, **Movies**, **TV shows**, **In theaters**, **Watch list**, and **Plex**.
-- **Watch list** shows the movies and shows you want to watch. Streaming titles show buttons for the services where you can watch them; tap a button to open that service app or website. Plex items show **On your Plex** with an **Open** button, plus streaming offers from JustWatch for your region (Plex episodes use their show title). Every row has a **Remove** button. Use the search field inside the Watch list to add a title. Filter chips narrow the list to **All**, **Movies**, **TV shows**, **Episodes**, or **Plex**. Sort chips pick **Recently added**, **A to Z**, or **Z to A**. Sort and filter stay on the phone. The **Watch list alerts** card turns on phone alerts for titles that are on the services you marked on the Services tab. Alerts check when the list opens and every 12 hours in the background. The notification names the services and has an **Open** button for the first service app or website. Tap the notification to open the Watch list. Allow notifications when Android asks.
+- **Watch list** shows the movies and shows you want to watch. Streaming titles show buttons for the services where you can watch them; tap a button to open that service app or website. Plex items show **On your Plex** with an **Open** button, plus streaming offers from JustWatch for your region (Plex episodes use their show title). Every row has a **Remove** button. Use the search field inside the Watch list to add a title. Filter chips narrow the list to **All**, **Movies**, **TV shows**, **Episodes**, or **Plex**. Sort chips pick **Recently added**, **Watch now first**, **A to Z**, or **Z to A**. **Watch now first** puts titles you can watch now at the top. A card shows **On my services** when the title is on a subscription service you marked, or **Free** when a service offers it free; rent, buy, and in-theater offers get no label. Sort and filter stay on the phone. The **Watch list alerts** card turns on phone alerts for titles that are on the services you marked on the Services tab. Alerts check when the list opens and every 12 hours in the background. The notification names the services and has an **Open** button for the first service app or website. Tap the notification to open the Watch list. Allow notifications when Android asks.
 - **Plex** opens your Plex library screen: a poster grid, library chips, and Plex search. The screen has a **Back** button to return to the tab you came from.
 - When your Plex server is connected, Search also shows matches from your Plex library in an "On your Plex" section. Tap a Plex result to open it in Plex.
 - Mark your services on the Services tab. Search and title details then show offers from those services only. With none marked, all services show.
 - Switch the availability region (for example, US or GB) in the **About** dialog. Tap the **i** button in the top bar of any tab.
-- The bottom bar has four tabs: **Search**, **Sports**, **Favorites**, and **Services**. Every tab has the same top bar: the tab name, a **Refresh** button, and the **i** (About) button.
+- The bottom bar has five tabs: **Search**, **Sports**, **Favorites**, **For you**, and **Services**. Every tab has the same top bar: the tab name, a **Refresh** button, and the **i** (About) button.
 - Open official service apps and websites from the Services tab.
 - The service list is a grid of small tiles at the top of the Services tab, 4 to a row. Each tile shows the service icon and name, and **Installed**, **In plan**, or **Not installed**. Tiles in your plan have a lighter background. Tap a tile for its description and the **Open app** (or **Install**), **Website**, and **Add to my plan** (or **✓ In my plan**) buttons.
 - Sort the service grid: pick **A to Z** or **Z to A**, then switch **Installed first** or **My plan first** on to move those services to the top. You can pick only one of the two. The sort stays on the phone.
@@ -60,8 +60,13 @@ The APK is signed for local sideloading. It is not on Google Play.
 - The Teams view lists your favorite teams and has an **Add teams** button that opens the team picker. Their upcoming games show on the Sports tab in the Team menu under **My teams**.
 - The team picker has a name search and the same League menu as Sports, with all leagues, including soccer.
 - The **Movies & shows** view lists the movies and shows you like as favorites. Add one with the search field there, or tap **Add to favorites** on any title detail screen. Every row has a **Remove** button.
-- Under your favorites, **Suggested for you** lists titles that JustWatch marks as similar to your favorites, with the reason (for example "Because you like Dune") and where to watch each one. Tap a suggestion for details, or tap **Add to Watch list** to save it to your Watch list in Search. Suggestions skip titles that are already favorites.
-- Your favorites stay on the phone. They help you find new things to watch.
+- Your favorites stay on the phone. They help the **For you** tab suggest new things to watch.
+
+### For you
+
+- **Suggested for you** lists titles that JustWatch marks as similar to your favorite movies and shows, with the reason (for example "Because you like Dune") and where to watch each one. Tap a suggestion for details, or tap **Add to Watch list** to save it to your Watch list in Search. Suggestions skip titles that are already favorites.
+- **Refresh** reloads the suggestions. When the lookup fails, it shows **Try again**.
+- Suggestions come from JustWatch and need an internet connection. The region (**i** > Region) sets the country for them.
 
 ### Plex
 
@@ -95,7 +100,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.39.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.40.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

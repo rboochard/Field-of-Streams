@@ -76,7 +76,7 @@ final class WatchListPane {
     private String language;
     private String regionPhrase;
 
-    /** Sort order: "recent" (newest first), "az", or "za". Saved on the phone. */
+    /** Sort order: "recent" (newest first), "now" (Watch now first), "az", or "za". Saved on the phone. */
     private String sortMode = "recent";
     /** Filter: "ALL", "MOVIE", "SHOW", "EPISODE", or "PLEX". Saved on the phone. */
     private String filterMode = "ALL";
@@ -110,7 +110,8 @@ final class WatchListPane {
         this.listener = listener;
 
         String storedSort = prefs.getString(PREF_SORT, "recent");
-        sortMode = ("az".equals(storedSort) || "za".equals(storedSort)) ? storedSort : "recent";
+        sortMode = ("az".equals(storedSort) || "za".equals(storedSort) || "now".equals(storedSort))
+                ? storedSort : "recent";
         String storedFilter = prefs.getString(PREF_FILTER, "ALL");
         filterMode = ("MOVIE".equals(storedFilter) || "SHOW".equals(storedFilter)
                 || "EPISODE".equals(storedFilter) || "PLEX".equals(storedFilter))
@@ -438,7 +439,8 @@ final class WatchListPane {
             return;
         }
 
-        List<Favorites.Title> visible = visibleTitles();
+        Map<String, String> nowLabels = watchNowLabels();
+        List<Favorites.Title> visible = visibleTitles(nowLabels);
         String listHeading = "YOUR WATCH LIST \u00B7 " + visible.size();
         if (visible.size() != watchTitles.size()) {
             listHeading = listHeading + " OF " + watchTitles.size();
@@ -458,7 +460,7 @@ final class WatchListPane {
             return;
         }
         for (final Favorites.Title fav : visible) {
-            add(parent, buildWatchCard(fav), MATCH, WRAP, 0, 9, 0, 0);
+            add(parent, buildWatchCard(fav, nowLabels.get(fav.key())), MATCH, WRAP, 0, 9, 0, 0);
         }
     }
 
@@ -571,6 +573,7 @@ final class WatchListPane {
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         addChip(scroller, row, "Recently added", sortMode.equals("recent"), () -> setSort("recent"));
+        addChip(scroller, row, "Watch now first", sortMode.equals("now"), () -> setSort("now"));
         addChip(scroller, row, "A to Z", sortMode.equals("az"), () -> setSort("az"));
         addChip(scroller, row, "Z to A", sortMode.equals("za"), () -> setSort("za"));
         scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
@@ -591,8 +594,49 @@ final class WatchListPane {
         row.addView(chip, params);
     }
 
+    /** Labels for titles the user can watch now, by title key: "Free" or "On my services". */
+    private Map<String, String> watchNowLabels() {
+        Map<String, String> labels = new HashMap<>();
+        Set<String> mine = WatchAlerts.myServices(prefs);
+        for (Favorites.Title fav : watchTitles) {
+            if (fav == null || fav.isPlex()) {
+                continue;
+            }
+            JustWatchClient.Title match = availability.get(fav.key());
+            if (match == null || match.offers == null) {
+                continue;
+            }
+            String label = watchNowLabel(match, mine);
+            if (!label.isEmpty()) {
+                labels.put(fav.key(), label);
+            }
+        }
+        return labels;
+    }
+
+    /**
+     * "Free" when any service has a free offer. "On my services" when a subscription
+     * offer is on a marked service. Rent, buy, and cinema offers do not count.
+     */
+    private static String watchNowLabel(JustWatchClient.Title match, Set<String> mine) {
+        boolean onMine = false;
+        for (JustWatchClient.Offer offer : match.offers) {
+            if (offer == null || offer.isInTheaters() || offer.isPaid()) {
+                continue;
+            }
+            if (offer.rank == JustWatchClient.CAT_FREE) {
+                return "Free";
+            }
+            if (offer.rank == JustWatchClient.CAT_SUB
+                    && mine.contains(ServiceCatalog.keyFor(offer.tech, offer.service))) {
+                onMine = true;
+            }
+        }
+        return onMine ? "On my services" : "";
+    }
+
     /** Titles that pass the filter, in the chosen sort order. */
-    private List<Favorites.Title> visibleTitles() {
+    private List<Favorites.Title> visibleTitles(final Map<String, String> nowLabels) {
         List<Favorites.Title> list = new ArrayList<>();
         for (Favorites.Title fav : watchTitles) {
             if (matchesFilter(fav)) {
@@ -616,6 +660,16 @@ final class WatchListPane {
         } else {
             // Recently added: newest first. New titles are added at the end of the saved list.
             Collections.reverse(list);
+            if ("now".equals(sortMode)) {
+                // Titles with a label come first. The sort is stable, so each group stays newest first.
+                Collections.sort(list, new Comparator<Favorites.Title>() {
+                    @Override
+                    public int compare(Favorites.Title a, Favorites.Title b) {
+                        return Boolean.compare(nowLabels.get(a.key()) == null,
+                                nowLabels.get(b.key()) == null);
+                    }
+                });
+            }
         }
         return list;
     }
@@ -657,7 +711,7 @@ final class WatchListPane {
     }
 
     private void setSort(String mode) {
-        String wanted = ("az".equals(mode) || "za".equals(mode)) ? mode : "recent";
+        String wanted = ("az".equals(mode) || "za".equals(mode) || "now".equals(mode)) ? mode : "recent";
         if (wanted.equals(sortMode)) {
             return;
         }
@@ -719,7 +773,7 @@ final class WatchListPane {
         return row;
     }
 
-    private LinearLayout buildWatchCard(final Favorites.Title fav) {
+    private LinearLayout buildWatchCard(final Favorites.Title fav, String nowLabel) {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setBackground(Ui.cardRipple());
@@ -774,6 +828,17 @@ final class WatchListPane {
         String kind = fav.isEpisode() ? "Episode" : (fav.isShow() ? "TV show" : "Movie");
         String meta = (fav.year > 0 ? fav.year + " \u00B7 " : "") + kind;
         add(titleColumn, tv(meta, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
+
+        if (nowLabel != null && !nowLabel.isEmpty()) {
+            // Small label under the meta line: Free, or on a subscription service the user marked.
+            int color = "Free".equals(nowLabel) ? Ui.GREEN : Ui.BLUE;
+            TextView badge = tv(nowLabel, 10, color, true);
+            badge.setSingleLine(true);
+            badge.setEllipsize(TextUtils.TruncateAt.END);
+            badge.setPadding(dp(7), dp(4), dp(7), dp(4));
+            badge.setBackground(Ui.rounded(Ui.R_SMALL, Ui.withAlpha(color, 0.16f), 0, 0));
+            add(titleColumn, badge, WRAP, WRAP, 0, 5, 0, 0);
+        }
 
         TextView remove = Ui.text(activity, "Remove", 10.5f, Ui.MUTED, true);
         remove.setGravity(Gravity.CENTER);

@@ -2,6 +2,19 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.40.0 — 2026-12-25
+
+### Added
+- **Watch now labels on the Watch list.** A card gets a small **On my services** label when the title is on a subscription service you marked on the Services tab, or a **Free** label when a service offers it free. Rent, buy, and in-theater offers do not get a label. Plex items keep **On your Plex**.
+- **Watch now first** sort chip on the Watch list. It puts the labeled titles first, with the newest first in each group. The sort stays on the phone.
+- The labels follow your marked services. Change them on the Services tab, then return to the Watch list.
+- **For you tab.** The bottom bar now has a fifth tab, **For you**. It shows **Suggested for you**: titles that JustWatch marks as similar to your favorite movies and shows, with the reason (for example "Because you like Dune") and where to watch each one. Tap a suggestion for details, or **Add to Watch list** to save it. **Refresh** reloads the suggestions. **Suggested for you** is no longer in Favorites > Movies & shows.
+
+### Note
+- Labels need the loaded offers, so a card shows its label after the where-to-watch check finishes.
+- Suggestions need an internet connection. The region (**i** > Region) sets the country for them.
+- Version 1.40.0 (versionCode 49). APK output is `dist/FieldOfStreams-1.40.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.39.0 — 2026-12-25
 
 ### Added
