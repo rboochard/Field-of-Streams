@@ -487,12 +487,6 @@ final class FavoritesPane {
         back.setOnClickListener(v -> closePicker());
         topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
 
-        View spacer = new View(activity);
-        topBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-
-        TextView topLabel = tv("ADD TEAMS", 10, Ui.DIM, true);
-        topLabel.setLetterSpacing(0.12f);
-        topBar.addView(topLabel, new LinearLayout.LayoutParams(WRAP, WRAP));
         wrapper.addView(topBar, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         pickerScroll = new ScrollView(activity);

@@ -48,11 +48,11 @@ final class SportsMenu {
     }
 
     static TextView sectionLabel(Activity activity, String text) {
-        return Ui.eyebrow(activity, text);
+        return Ui.caption(activity, text);
     }
 
     static void addGroupLabel(Activity activity, LinearLayout panel, String text) {
-        TextView label = Ui.eyebrow(activity, text);
+        TextView label = Ui.caption(activity, text);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, WRAP);
         params.setMargins(0, Ui.dp(14), 0, 0);
         panel.addView(label, params);

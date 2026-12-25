@@ -631,15 +631,23 @@ public class MainActivity extends Activity {
         detailHost.setVisibility(View.GONE);
         contentHost.addView(detailHost, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        root.addView(buildBottomNav(), new LinearLayout.LayoutParams(MATCH, dp(66)));
+        root.addView(buildBottomNav(), new LinearLayout.LayoutParams(MATCH, WRAP));
     }
 
     private LinearLayout buildBottomNav() {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setBackgroundColor(Ui.BG);
+
+        View line = new View(this);
+        line.setBackgroundColor(Ui.SURFACE_2);
+        wrap.addView(line, new LinearLayout.LayoutParams(MATCH, dp(1)));
+
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(Gravity.CENTER_VERTICAL);
         nav.setBackgroundColor(Ui.BG);
-        nav.setPadding(dp(12), dp(4), dp(12), dp(8));
+        nav.setPadding(dp(8), dp(6), dp(8), dp(8));
 
         String[] labels = {"Search", "Sports", "Favorites", "Services"};
         int[] icons = {R.drawable.ic_search, R.drawable.ic_sports, R.drawable.ic_favorite,
@@ -652,7 +660,8 @@ public class MainActivity extends Activity {
             }
             nav.addView(item, params);
         }
-        return nav;
+        wrap.addView(nav, new LinearLayout.LayoutParams(MATCH, dp(62)));
+        return wrap;
     }
 
     private LinearLayout buildNavItem(String label, int iconRes, final int tab) {
@@ -666,9 +675,9 @@ public class MainActivity extends Activity {
 
         ImageView icon = new ImageView(this);
         icon.setImageResource(iconRes);
-        item.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+        item.addView(icon, new LinearLayout.LayoutParams(dp(24), dp(24)));
         TextView text = tv(label, 10.5f, Ui.MUTED, true);
-        add(item, text, WRAP, WRAP, 0, 3, 0, 0);
+        add(item, text, WRAP, WRAP, 0, 2, 0, 0);
 
         navItems.add(item);
         navIcons.add(icon);
@@ -750,7 +759,7 @@ public class MainActivity extends Activity {
     }
 
     private void styleNavItem(LinearLayout item, ImageView icon, TextView label, boolean selected) {
-        int color = selected ? Ui.ACCENT : Ui.MUTED;
+        int color = selected ? Ui.TEXT : Ui.DIM;
         if (icon != null) {
             icon.setColorFilter(color);
         }
@@ -759,8 +768,7 @@ public class MainActivity extends Activity {
         }
         if (item != null) {
             item.setBackground(Ui.ripple(
-                    Ui.rounded(Ui.R_CONTROL, selected ? Ui.SURFACE_2 : Color.TRANSPARENT,
-                            selected ? 1 : 0, Ui.OUTLINE), 0x22FFFFFF));
+                    Ui.rounded(Ui.R_CONTROL, Color.TRANSPARENT, 0, 0), 0x22FFFFFF));
         }
     }
 
@@ -820,7 +828,7 @@ public class MainActivity extends Activity {
         searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         searchInput.setSelectAllOnFocus(false);
         searchInput.setBackground(Ui.field());
-        searchInput.setPadding(dp(14), 0, dp(10), 0);
+        searchInput.setPadding(dp(20), 0, dp(14), 0);
         searchInput.setContentDescription("Search movies and shows");
         searchInput.setOnEditorActionListener((view, actionId, event) -> {
             boolean enter = event != null
@@ -910,7 +918,7 @@ public class MainActivity extends Activity {
         chip.setTag("PLEX");
         chip.setContentDescription("Open your Plex library");
         chip.setOnClickListener(v -> openPlex());
-        Ui.styleButton(chip, Ui.BTN_SECONDARY);
+        Ui.styleChip(chip, false);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
         params.rightMargin = dp(8);
         parent.addView(chip, params);
@@ -920,7 +928,7 @@ public class MainActivity extends Activity {
         for (TextView chip : filterChips) {
             Object tag = chip.getTag();
             boolean selected = typeFilter.equals(tag == null ? "" : tag.toString());
-            Ui.styleButton(chip, selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+            Ui.styleChip(chip, selected);
             chip.setContentDescription(chip.getText() + (selected ? ", selected" : ""));
         }
     }
@@ -1911,7 +1919,7 @@ public class MainActivity extends Activity {
             LinearLayout chip = new LinearLayout(this);
             chip.setOrientation(LinearLayout.HORIZONTAL);
             chip.setGravity(Gravity.CENTER_VERTICAL);
-            chip.setBackground(Ui.classic(Ui.BTN_SECONDARY));
+            chip.setBackground(Ui.rounded(Ui.R_PILL, Ui.SURFACE_2, 0, 0));
             chip.setClickable(true);
             chip.setFocusable(true);
             chip.setContentDescription(query);
@@ -1921,9 +1929,7 @@ public class MainActivity extends Activity {
                 startSearchFromInput();
             });
 
-            TextView words = Ui.text(this, query, 12, Ui.TEXT, true);
-            words.setAllCaps(true);
-            words.setLetterSpacing(0.06f);
+            TextView words = Ui.text(this, query, 12.5f, Ui.TEXT, true);
             words.setSingleLine(true);
             words.setEllipsize(TextUtils.TruncateAt.END);
             words.setMaxWidth(dp(160));
@@ -2039,12 +2045,6 @@ public class MainActivity extends Activity {
         back.setOnClickListener(v -> closeDetail());
         topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
 
-        View spacer = new View(this);
-        topBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-
-        TextView topLabel = tv("TITLE DETAILS", 10, Ui.DIM, true);
-        topLabel.setLetterSpacing(0.12f);
-        topBar.addView(topLabel, new LinearLayout.LayoutParams(WRAP, WRAP));
         wrapper.addView(topBar, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         ScrollView scroll = new ScrollView(this);
@@ -2066,7 +2066,7 @@ public class MainActivity extends Activity {
 
             View fade = new View(this);
             fade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0x000B1220, 0xFF0B1220}));
+                    new int[]{Ui.withAlpha(Ui.BG, 0f), Ui.BG}));
             FrameLayout.LayoutParams fadeParams = new FrameLayout.LayoutParams(MATCH, dp(110));
             fadeParams.gravity = Gravity.BOTTOM;
             hero.addView(fade, fadeParams);
@@ -2081,8 +2081,8 @@ public class MainActivity extends Activity {
         body.addView(Ui.eyebrow(this, title.isShow() ? "TV SHOW" : "MOVIE"),
                 new LinearLayout.LayoutParams(MATCH, WRAP));
 
-        TextView titleView = tv(title.title, 25, Ui.TEXT, true);
-        titleView.setLetterSpacing(-0.01f);
+        TextView titleView = tv(title.title, 28, Ui.TEXT, true);
+        titleView.setLetterSpacing(-0.02f);
         add(body, titleView, MATCH, WRAP, 0, 4, 0, 0);
 
         TextView meta = tv(metaLine(title), 13, Ui.MUTED, false);
@@ -2579,12 +2579,11 @@ public class MainActivity extends Activity {
 
         LinearLayout banner = new LinearLayout(this);
         banner.setOrientation(LinearLayout.VERTICAL);
-        banner.setBackground(Ui.rounded(Ui.R_CARD, Ui.withAlpha(Ui.ACCENT, 0.10f), 1,
-                Ui.withAlpha(Ui.ACCENT, 0.38f)));
-        banner.setPadding(dp(14), dp(10), dp(14), dp(10));
+        banner.setBackground(Ui.rounded(Ui.R_CARD, Ui.SURFACE, 0, 0));
+        banner.setPadding(dp(14), dp(12), dp(14), dp(12));
         TextView bannerText = tv("Sign in inside the official app or on its website. "
                         + "Field of Streams never sees or stores your passwords.",
-                12f, 0xFFFFD896, false);
+                12f, Ui.MUTED, false);
         bannerText.setLineSpacing(0, 1.15f);
         banner.addView(bannerText, new LinearLayout.LayoutParams(MATCH, WRAP));
         add(servicesBody, banner, MATCH, WRAP, 0, 16, 0, 0);
@@ -2818,8 +2817,7 @@ public class MainActivity extends Activity {
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER_HORIZONTAL);
         tile.setBackground(mine
-                ? Ui.rounded(Ui.R_CARD, Ui.withAlpha(Ui.ACCENT, 0.14f), 1.2f,
-                        Ui.withAlpha(Ui.ACCENT, 0.70f))
+                ? Ui.rounded(Ui.R_CARD, Ui.withAlpha(Ui.ACCENT, 0.18f), 0, 0)
                 : Ui.card());
         tile.setPadding(dp(5), dp(9), dp(5), dp(8));
         tile.setClickable(true);

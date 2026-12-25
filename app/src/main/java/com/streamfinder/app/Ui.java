@@ -14,36 +14,41 @@ import android.view.Gravity;
 import android.view.View;
 import android.widget.TextView;
 
+import java.util.Locale;
+
 /** Colors, shapes and text helpers shared by the app screens. */
 public final class Ui {
     private Ui() {}
 
-    public static final int BG = 0xFF0B1220;
-    public static final int SURFACE = 0xFF131C2E;
-    public static final int SURFACE_2 = 0xFF1B2740;
-    public static final int OUTLINE = 0xFF2A3955;
-    public static final int TEXT = 0xFFF4F7FB;
-    public static final int MUTED = 0xFFA8B5CC;
-    public static final int DIM = 0xFF7F8EA6;
-    public static final int ACCENT = 0xFFFFB020;
-    public static final int ON_ACCENT = 0xFF1A1204;
-    public static final int TEAL = 0xFF4CD6C6;
-    public static final int GREEN = 0xFF35D07F;
-    public static final int BLUE = 0xFF4CC9F0;
-    public static final int PURPLE = 0xFFD98CFF;
-    public static final int RED = 0xFFFF6B6B;
+    // Streaming-app look: a near-black stage, white text, and flat white actions.
+    public static final int BG = 0xFF08080A;
+    public static final int SURFACE = 0xFF16161A;
+    public static final int SURFACE_2 = 0xFF24242A;
+    public static final int OUTLINE = 0xFF2C2C33;
+    public static final int TEXT = 0xFFFFFFFF;
+    public static final int MUTED = 0xFFB3B3BB;
+    public static final int DIM = 0xFF7C7C86;
+    public static final int ACCENT = 0xFFFFFFFF;
+    public static final int ON_ACCENT = 0xFF08080A;
+    public static final int TEAL = 0xFF3ED6C4;
+    public static final int GREEN = 0xFF46D369;
+    public static final int BLUE = 0xFF58A6FF;
+    public static final int PURPLE = 0xFFC77DFF;
+    public static final int RED = 0xFFFF5A5F;
 
-    /** Classic raised button with an amber face. */
+    /** Flat button with a white face and dark text. */
     public static final int BTN_PRIMARY = 0;
-    /** Classic raised button with a dark blue face. */
+    /** Flat button with a dark gray face and white text. */
     public static final int BTN_SECONDARY = 1;
 
     /** Corner radius for cards, panels, list rows, and notices. */
-    public static final float R_CARD = 16f;
-    /** Corner radius for buttons, chips, inputs, and small tiles. */
-    public static final float R_CONTROL = 12f;
+    public static final float R_CARD = 14f;
+    /** Corner radius for buttons, inputs, and small tiles. */
+    public static final float R_CONTROL = 10f;
     /** Corner radius for small tags and badges. */
-    public static final float R_SMALL = 8f;
+    public static final float R_SMALL = 6f;
+    /** Corner radius that makes a full pill shape. */
+    public static final float R_PILL = 999f;
 
     /** Height of a normal button or chip. */
     public static final int BTN_HEIGHT = 38;
@@ -71,9 +76,9 @@ public final class Ui {
         return new RippleDrawable(ColorStateList.valueOf(rippleColor), content, null);
     }
 
-    /** Standard card, panel, list row, or notice: a rounded box with a thin outline. */
+    /** Flat card, panel, list row, or notice: a solid box with no outline. */
     public static GradientDrawable card() {
-        return rounded(R_CARD, SURFACE, 1, OUTLINE);
+        return rounded(R_CARD, SURFACE, 0, 0);
     }
 
     /** Card background that shows a press ripple. */
@@ -81,54 +86,46 @@ public final class Ui {
         return ripple(card(), 0x22FFFFFF);
     }
 
-    /** Text field or search box: a darker well with a thin outline, so it does not look like a card. */
+    /** Text field or search box: a flat dark pill with no outline. */
     public static GradientDrawable field() {
-        return rounded(R_CONTROL, BG, 1, OUTLINE);
+        return rounded(R_PILL, SURFACE_2, 0, 0);
     }
 
-    private static GradientDrawable classicFace(int top, int bottom, int border) {
-        GradientDrawable drawable = new GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM, new int[]{top, bottom});
-        drawable.setShape(GradientDrawable.RECTANGLE);
-        drawable.setCornerRadius(dp(R_CONTROL));
-        drawable.setStroke(Math.max(2, dp(1.5f)), border);
-        return drawable;
-    }
-
-    /** Raised, bordered button background. The face shades darker while pressed. */
-    public static Drawable classic(int kind) {
+    private static Drawable flat(float radiusDp, int fill, int pressed, int disabledFill) {
         StateListDrawable states = new StateListDrawable();
-        if (kind == BTN_PRIMARY) {
-            states.addState(new int[]{android.R.attr.state_pressed},
-                    classicFace(0xFFD08B0C, 0xFFB47506, 0xFF573500));
-            states.addState(new int[]{-android.R.attr.state_enabled},
-                    classicFace(0xFF5C4A28, 0xFF4A3A1E, 0xFF3A2E18));
-            states.addState(new int[]{},
-                    classicFace(0xFFFFC24A, 0xFFE0960F, 0xFF6B4300));
-        } else {
-            states.addState(new int[]{android.R.attr.state_pressed},
-                    classicFace(0xFF1C2944, 0xFF141D31, 0xFF425B85));
-            states.addState(new int[]{-android.R.attr.state_enabled},
-                    classicFace(0xFF1A2336, 0xFF161E2F, 0xFF2A3955));
-            states.addState(new int[]{},
-                    classicFace(0xFF33476F, 0xFF1E2B47, 0xFF5B78A8));
-        }
+        states.addState(new int[]{android.R.attr.state_pressed},
+                rounded(radiusDp, pressed, 0, 0));
+        states.addState(new int[]{-android.R.attr.state_enabled},
+                rounded(radiusDp, disabledFill, 0, 0));
+        states.addState(new int[]{},
+                rounded(radiusDp, fill, 0, 0));
         return states;
     }
 
-    /** Applies the classic button look and label rules to a text view. */
+    /** Flat button background. The face shades a little while pressed. No border, no gradient. */
+    public static Drawable classic(int kind) {
+        if (kind == BTN_PRIMARY) {
+            return flat(8, ACCENT, 0xFFD4D4D8, 0xFF44444B);
+        }
+        return flat(8, SURFACE_2, 0xFF32323A, 0xFF1C1C21);
+    }
+
+    /** Applies the flat button look and label rules to a text view. */
     public static void styleButton(TextView view, int kind) {
         boolean primary = kind == BTN_PRIMARY;
         view.setBackground(classic(kind));
-        view.setTextColor(primary ? ON_ACCENT : TEXT);
-        view.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        view.setAllCaps(true);
-        view.setLetterSpacing(0.06f);
+        int normal = primary ? ON_ACCENT : TEXT;
+        view.setTextColor(new ColorStateList(
+                new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{}},
+                new int[]{primary ? 0xFF8B8B93 : DIM, normal}));
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setAllCaps(false);
+        view.setLetterSpacing(0f);
         view.setGravity(Gravity.CENTER);
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);
         view.setMinHeight(dp(BTN_HEIGHT));
-        view.setPadding(dp(14), 0, dp(14), 0);
+        view.setPadding(dp(18), 0, dp(18), 0);
         view.setClickable(true);
         view.setFocusable(true);
     }
@@ -141,31 +138,65 @@ public final class Ui {
 
     /** Page title in the top bar of every tab. */
     public static TextView headerTitle(Context context, CharSequence label) {
-        return text(context, label, 25, TEXT, true);
-    }
-
-    /** The round-style "i" button that opens the About dialog. Same size and look on every tab. */
-    public static TextView infoButton(Context context, View.OnClickListener onClick) {
-        TextView view = button(context, "i", 14, BTN_SECONDARY);
-        view.setLetterSpacing(0);
-        view.setPadding(0, 0, 0, 0);
-        view.setContentDescription("About Field of Streams");
-        view.setOnClickListener(onClick);
+        TextView view = text(context, label, 28, TEXT, true);
+        view.setLetterSpacing(-0.02f);
         return view;
     }
 
-    /** Small amber label above a section of content. */
+    /** The round "i" button that opens the About dialog. Same size and look on every tab. */
+    public static TextView infoButton(Context context, View.OnClickListener onClick) {
+        TextView view = text(context, "i", 15, MUTED, true);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setGravity(Gravity.CENTER);
+        view.setBackground(ripple(rounded(R_PILL, SURFACE_2, 0, 0), 0x33FFFFFF));
+        view.setContentDescription("About Field of Streams");
+        view.setOnClickListener(onClick);
+        view.setClickable(true);
+        view.setFocusable(true);
+        return view;
+    }
+
+    /** Section heading in bold white text, for example "Popular Movies". */
     public static TextView eyebrow(Context context, CharSequence label) {
-        TextView view = text(context, label, 11, ACCENT, true);
-        view.setLetterSpacing(0.12f);
+        TextView view = text(context, titleCase(label == null ? "" : label.toString()), 17, TEXT, true);
+        view.setLetterSpacing(-0.01f);
         view.setSingleLine(true);
         view.setEllipsize(TextUtils.TruncateAt.END);
         return view;
     }
 
-    /** Chip for filter and tab rows: primary face when selected, secondary when not. */
+    /** Small muted label inside a panel or menu, for example "Choose a league". */
+    public static TextView caption(Context context, CharSequence label) {
+        TextView view = text(context, titleCase(label == null ? "" : label.toString()), 12, MUTED, true);
+        view.setLetterSpacing(0.02f);
+        view.setSingleLine(true);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        return view;
+    }
+
+    /** Flat pill chip for filter rows: white with dark text when selected, dark gray when not. */
     public static TextView chip(Context context, CharSequence label, boolean selected) {
-        return button(context, label, 12, selected ? BTN_PRIMARY : BTN_SECONDARY);
+        TextView view = text(context, label, 12.5f, selected ? ON_ACCENT : TEXT, true);
+        styleChip(view, selected);
+        return view;
+    }
+
+    /** Applies the pill chip look to a text view. */
+    public static void styleChip(TextView view, boolean selected) {
+        view.setBackground(selected
+                ? flat(R_PILL, ACCENT, 0xFFD4D4D8, 0xFF44444B)
+                : flat(R_PILL, SURFACE_2, 0xFF32323A, 0xFF1C1C21));
+        view.setTextColor(selected ? ON_ACCENT : TEXT);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setAllCaps(false);
+        view.setLetterSpacing(0f);
+        view.setGravity(Gravity.CENTER);
+        view.setSingleLine(true);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        view.setMinHeight(dp(CHIP_HEIGHT));
+        view.setPadding(dp(16), 0, dp(16), 0);
+        view.setClickable(true);
+        view.setFocusable(true);
     }
 
     public static TextView text(Context context, CharSequence value, float sizeSp, int color, boolean bold) {
@@ -175,6 +206,83 @@ public final class Ui {
         view.setTextColor(color);
         view.setTypeface(Typeface.create("sans-serif", bold ? Typeface.BOLD : Typeface.NORMAL));
         return view;
+    }
+
+    private static final String[] SMALL_WORDS = {
+            "a", "an", "and", "as", "at", "by", "for", "from", "in", "into", "it", "my",
+            "of", "on", "or", "the", "to", "with", "you"
+    };
+
+    private static final String[] ACRONYMS = {
+            "NFL", "NBA", "NHL", "MLB", "MLS", "NWSL", "FIFA", "NCAA", "UFC", "WNBA", "F1",
+            "TV", "US", "UK", "HD", "4K"
+    };
+
+    /**
+     * Rewrites an ALL CAPS label in normal title case:
+     * "POPULAR MOVIES · THE UNITED STATES" becomes "Popular Movies · The United States".
+     * Text that already has lowercase letters, and known acronyms, stay as they are.
+     */
+    public static String titleCase(String value) {
+        if (value == null) {
+            return "";
+        }
+        String[] words = value.trim().split(" ");
+        StringBuilder out = new StringBuilder();
+        boolean newSegment = true;
+        for (String word : words) {
+            if (word.isEmpty()) {
+                continue;
+            }
+            if (out.length() > 0) {
+                out.append(' ');
+            }
+            boolean hasLetter = false;
+            boolean allUpper = true;
+            for (int i = 0; i < word.length(); i++) {
+                char ch = word.charAt(i);
+                if (Character.isLetter(ch)) {
+                    hasLetter = true;
+                    if (Character.isLowerCase(ch)) {
+                        allUpper = false;
+                    }
+                }
+            }
+            if (!hasLetter) {
+                out.append(word);
+                newSegment = equalsAny(word, "\u00B7", "-", "\u2013", "\u2014", "|", "/", ":", "&");
+                continue;
+            }
+            String lower = word.toLowerCase(Locale.US);
+            boolean acronym = equalsAny(word, ACRONYMS) || (allUpper && word.length() <= 3 && !equalsAny(lower, SMALL_WORDS));
+            if (!allUpper || acronym) {
+                out.append(word);
+            } else if (!newSegment && equalsAny(lower, SMALL_WORDS)) {
+                out.append(lower);
+            } else {
+                out.append(capitalizeWord(lower));
+            }
+            newSegment = false;
+        }
+        return out.toString();
+    }
+
+    private static boolean equalsAny(String value, String... options) {
+        for (String option : options) {
+            if (option.equals(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String capitalizeWord(String lower) {
+        for (int i = 0; i < lower.length(); i++) {
+            if (Character.isLetter(lower.charAt(i))) {
+                return lower.substring(0, i) + Character.toUpperCase(lower.charAt(i)) + lower.substring(i + 1);
+            }
+        }
+        return lower;
     }
 
     public static int withAlpha(int color, float alpha) {

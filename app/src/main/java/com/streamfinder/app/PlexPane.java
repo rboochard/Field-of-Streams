@@ -2138,11 +2138,6 @@ final class PlexPane {
         back.setOnClickListener(v -> closeOverlay());
         topBar.addView(back, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
 
-        View spacer = new View(activity);
-        topBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
-        TextView topLabel = tv("PLEX ITEM", 10, Ui.DIM, true);
-        topLabel.setLetterSpacing(0.12f);
-        topBar.addView(topLabel, new LinearLayout.LayoutParams(WRAP, WRAP));
         wrapper.addView(topBar, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         ScrollView detailScroll = new ScrollView(activity);
@@ -3165,9 +3160,9 @@ final class PlexPane {
     private LinearLayout banner(String message, int color) {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setBackground(Ui.rounded(Ui.R_CARD, Ui.withAlpha(color, 0.10f), 1, Ui.withAlpha(color, 0.38f)));
+        box.setBackground(Ui.rounded(Ui.R_CARD, Ui.withAlpha(color, 0.14f), 0, 0));
         box.setPadding(dp(13), dp(11), dp(13), dp(11));
-        TextView text = tv(message, 12.5f, color == Ui.RED ? 0xFFFFB3B3 : 0xFFFFD896, false);
+        TextView text = tv(message, 12.5f, color == Ui.RED ? 0xFFFFB3B3 : Ui.MUTED, false);
         text.setLineSpacing(0, 1.15f);
         box.addView(text, new LinearLayout.LayoutParams(MATCH, WRAP));
         return box;

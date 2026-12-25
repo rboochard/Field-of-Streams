@@ -2,6 +2,23 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.37.0 — 2026-12-25
+
+### Changed
+- **New look.** The app now uses a near-black background, flat cards with no outlines, and flat white buttons with normal-case text. Before, cards and buttons had borders, gradients, and amber uppercase labels.
+- Section headings are bold white text in normal case, for example **Popular Movies · The United States** and **Recent Searches**. The small amber labels above sections are gone.
+- Filter chips are flat pills. The selected chip is white with dark text. The other chips are dark gray.
+- The bottom bar has a thin top line, and the selected tab is white with no box around it.
+- The search box is a dark pill. Recent searches show in pill chips with normal-case text.
+- Title detail, Plex item, and team picker screens no longer show small uppercase labels (**TITLE DETAILS**, **PLEX ITEM**, **ADD TEAMS**) in the top bar.
+- Dialogs use the same dark rounded style as the rest of the app.
+- Services tab: tiles in your plan have a lighter background in place of an amber edge.
+- The title detail page has a larger title, and the header image fades into the new background color.
+
+### Note
+- Version 1.37.0 (versionCode 46). APK output is `dist/FieldOfStreams-1.37.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+- No features changed in this version.
+
 ## 1.36.0 — 2026-12-24
 
 ### Added
