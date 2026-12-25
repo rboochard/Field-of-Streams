@@ -2,6 +2,19 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.38.0 — 2026-12-25
+
+### Changed
+- **Watch list cards**: the **Remove** button now sits at the right end of the card title row, not under the service buttons. The card no longer has empty space on the right, and the watch buttons use the full width below the title.
+- **Service buttons on the Watch list** all use the same gray style. Before, the first service button was white and the rest were gray. **Open** on Plex items stays white because it is the main action. **Remove** is now a plain text button.
+- Ticket buttons on the Watch list show the seller name, for example **Fandango**, in place of **Tickets** on two buttons.
+- The **Remove** button on favorite movie and show cards now sits at the right edge of the card, in the same text style.
+- Dark buttons and chips are a lighter gray. Before, they were close to the card color and hard to tell apart from the card.
+- Small muted text is a little lighter.
+
+### Note
+- Version 1.38.0 (versionCode 47). APK output is `dist/FieldOfStreams-1.38.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.37.0 — 2026-12-25
 
 ### Changed

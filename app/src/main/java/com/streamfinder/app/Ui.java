@@ -23,11 +23,12 @@ public final class Ui {
     // Streaming-app look: a near-black stage, white text, and flat white actions.
     public static final int BG = 0xFF08080A;
     public static final int SURFACE = 0xFF16161A;
-    public static final int SURFACE_2 = 0xFF24242A;
+    public static final int SURFACE_2 = 0xFF303038;
     public static final int OUTLINE = 0xFF2C2C33;
+    public static final int FIELD = 0xFF26262D;
     public static final int TEXT = 0xFFFFFFFF;
-    public static final int MUTED = 0xFFB3B3BB;
-    public static final int DIM = 0xFF7C7C86;
+    public static final int MUTED = 0xFFB8B8C0;
+    public static final int DIM = 0xFF8C8C96;
     public static final int ACCENT = 0xFFFFFFFF;
     public static final int ON_ACCENT = 0xFF08080A;
     public static final int TEAL = 0xFF3ED6C4;
@@ -88,7 +89,7 @@ public final class Ui {
 
     /** Text field or search box: a flat dark pill with no outline. */
     public static GradientDrawable field() {
-        return rounded(R_PILL, SURFACE_2, 0, 0);
+        return rounded(R_PILL, FIELD, 0, 0);
     }
 
     private static Drawable flat(float radiusDp, int fill, int pressed, int disabledFill) {
@@ -107,7 +108,7 @@ public final class Ui {
         if (kind == BTN_PRIMARY) {
             return flat(8, ACCENT, 0xFFD4D4D8, 0xFF44444B);
         }
-        return flat(8, SURFACE_2, 0xFF32323A, 0xFF1C1C21);
+        return flat(8, SURFACE_2, 0xFF41414C, 0xFF222229);
     }
 
     /** Applies the flat button look and label rules to a text view. */
@@ -185,7 +186,7 @@ public final class Ui {
     public static void styleChip(TextView view, boolean selected) {
         view.setBackground(selected
                 ? flat(R_PILL, ACCENT, 0xFFD4D4D8, 0xFF44444B)
-                : flat(R_PILL, SURFACE_2, 0xFF32323A, 0xFF1C1C21));
+                : flat(R_PILL, SURFACE_2, 0xFF41414C, 0xFF222229));
         view.setTextColor(selected ? ON_ACCENT : TEXT);
         view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         view.setAllCaps(false);

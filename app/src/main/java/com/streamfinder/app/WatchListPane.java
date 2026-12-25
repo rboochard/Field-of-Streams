@@ -660,81 +660,121 @@ final class WatchListPane {
         columnParams.leftMargin = dp(12);
         card.addView(column, columnParams);
 
+        // Title and meta on the left, Remove at the right of the same row.
+        LinearLayout topRow = new LinearLayout(activity);
+        topRow.setOrientation(LinearLayout.HORIZONTAL);
+        topRow.setGravity(Gravity.TOP);
+
+        LinearLayout titleColumn = new LinearLayout(activity);
+        titleColumn.setOrientation(LinearLayout.VERTICAL);
+        topRow.addView(titleColumn, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
         TextView name = tv(fav.title, 15, Ui.TEXT, true);
         name.setMaxLines(2);
         name.setEllipsize(TextUtils.TruncateAt.END);
-        column.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
+        titleColumn.addView(name, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         String kind = fav.isEpisode() ? "Episode" : (fav.isShow() ? "TV show" : "Movie");
         String meta = (fav.year > 0 ? fav.year + " \u00B7 " : "") + kind;
-        add(column, tv(meta, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
+        add(titleColumn, tv(meta, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
+
+        TextView remove = Ui.text(activity, "Remove", 10.5f, Ui.MUTED, true);
+        remove.setGravity(Gravity.CENTER);
+        remove.setSingleLine(true);
+        remove.setMinHeight(dp(34));
+        remove.setPadding(dp(10), 0, dp(2), 0);
+        remove.setBackground(Ui.ripple(Ui.rounded(Ui.R_CONTROL, 0x00000000, 0, 0), 0x33FFFFFF));
+        remove.setClickable(true);
+        remove.setFocusable(true);
+        remove.setContentDescription("Remove " + fav.title + " from your Watch list");
+        remove.setOnClickListener(v -> removeWatchTitle(fav));
+        LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+        removeParams.leftMargin = dp(6);
+        topRow.addView(remove, removeParams);
+        column.addView(topRow, new LinearLayout.LayoutParams(MATCH, WRAP));
 
         if (fav.isPlex()) {
-            add(column, tv("On your Plex", 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 6, 0, 0);
+            add(column, tv("On your Plex", 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 4, 0, 0);
+        }
+        addWatchActions(column, fav);
+        return card;
+    }
 
-            LinearLayout buttons = new LinearLayout(activity);
-            buttons.setOrientation(LinearLayout.HORIZONTAL);
+    /** Adds the where-to-watch line and the service buttons that open a watch link. */
+    private void addWatchActions(LinearLayout column, Favorites.Title fav) {
+        String key = fav.key();
+        JustWatchClient.Title match = null;
+        if (availLoading.contains(key) || (!availability.containsKey(key)
+                && !availError.contains(key) && !availMissing.contains(key))) {
+            add(column, tv("Checking where to watch\u2026", 11.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 6, 0, 0);
+        } else if (availError.contains(key)) {
+            add(column, tv("Couldn't check where to watch.", 11.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 6, 0, 0);
+        } else if (availMissing.contains(key)) {
+            add(column, tv("Not found in " + regionPhrase + ".", 11.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 6, 0, 0);
+        } else {
+            match = availability.get(key);
+            if (match == null) {
+                add(column, tv("Checking where to watch\u2026", 11.5f, Ui.MUTED, false),
+                        MATCH, WRAP, 0, 6, 0, 0);
+            } else if (match.offers.isEmpty()) {
+                add(column, tv("Not streaming or in theaters in " + regionPhrase + " right now.",
+                                11.5f, Ui.MUTED, false),
+                        MATCH, WRAP, 0, 6, 0, 0);
+            }
+        }
+
+        LinearLayout buttons = new LinearLayout(activity);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setGravity(Gravity.CENTER_VERTICAL);
+
+        if (fav.isPlex()) {
             TextView open = Ui.button(activity, "Open", 10.5f, Ui.BTN_PRIMARY);
+            open.setPadding(dp(12), 0, dp(12), 0);
             open.setContentDescription("Open " + fav.title + " in Plex");
             open.setOnClickListener(v -> {
                 if (listener != null) {
                     listener.openPlex(fav);
                 }
             });
-            buttons.addView(open, new LinearLayout.LayoutParams(WRAP, dp(34)));
-
-            TextView remove = Ui.button(activity, "Remove", 10.5f, Ui.BTN_SECONDARY);
-            remove.setContentDescription("Remove " + fav.title + " from your Watch list");
-            remove.setOnClickListener(v -> removeWatchTitle(fav));
-            LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(WRAP, dp(34));
-            removeParams.leftMargin = dp(8);
-            buttons.addView(remove, removeParams);
-            add(column, buttons, MATCH, WRAP, 0, 8, 0, 0);
-            // Plex items also show where to watch, looked up by title on JustWatch.
-            addAvailability(column, fav, false);
-        } else {
-            addAvailability(column, fav, true);
-            TextView remove = Ui.button(activity, "Remove", 10.5f, Ui.BTN_SECONDARY);
-            remove.setContentDescription("Remove " + fav.title + " from your Watch list");
-            remove.setOnClickListener(v -> removeWatchTitle(fav));
-            add(column, remove, WRAP, dp(34), 0, 8, 0, 0);
+            LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+            openParams.rightMargin = dp(6);
+            buttons.addView(open, openParams);
         }
-        return card;
+
+        if (match != null && !match.offers.isEmpty()) {
+            // Best offers first. One button per service, so two HBO Max offers do not both show.
+            List<JustWatchClient.Offer> choices = watchChoices(match);
+            int shown = Math.min(2, choices.size());
+            for (int i = 0; i < shown; i++) {
+                final JustWatchClient.Offer offer = choices.get(i);
+                TextView button = Ui.button(activity, watchLabel(offer), 10.5f, Ui.BTN_SECONDARY);
+                button.setPadding(dp(8), 0, dp(8), 0);
+                button.setContentDescription("Watch " + lookupQuery(fav) + " on "
+                        + ServiceCatalog.shortName(offer.service));
+                button.setOnClickListener(v -> openWatchLink(offer));
+                // Service buttons share the free space, so Remove always fits at the right.
+                LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(0, dp(34), 1f);
+                buttonParams.rightMargin = dp(6);
+                buttons.addView(button, buttonParams);
+            }
+            if (choices.size() > shown) {
+                TextView more = tv("+" + (choices.size() - shown), 10, Ui.DIM, true);
+                LinearLayout.LayoutParams moreParams = new LinearLayout.LayoutParams(WRAP, WRAP);
+                moreParams.rightMargin = dp(2);
+                buttons.addView(more, moreParams);
+            }
+        }
+
+        if (buttons.getChildCount() > 0) {
+            add(column, buttons, MATCH, WRAP, 0, 8, 0, 0);
+        }
     }
 
-    /** Adds where-to-watch text and service buttons that open the watch link. */
-    private void addAvailability(LinearLayout column, Favorites.Title fav, boolean leadPrimary) {
-        String key = fav.key();
-        if (availLoading.contains(key) || (!availability.containsKey(key)
-                && !availError.contains(key) && !availMissing.contains(key))) {
-            add(column, tv("Checking where to watch\u2026", 11.5f, Ui.MUTED, false),
-                    MATCH, WRAP, 0, 6, 0, 0);
-            return;
-        }
-        if (availError.contains(key)) {
-            add(column, tv("Couldn't check where to watch.", 11.5f, Ui.MUTED, false),
-                    MATCH, WRAP, 0, 6, 0, 0);
-            return;
-        }
-        if (availMissing.contains(key)) {
-            add(column, tv("Not found in " + regionPhrase + ".", 11.5f, Ui.MUTED, false),
-                    MATCH, WRAP, 0, 6, 0, 0);
-            return;
-        }
-        JustWatchClient.Title match = availability.get(key);
-        if (match == null) {
-            add(column, tv("Checking where to watch\u2026", 11.5f, Ui.MUTED, false),
-                    MATCH, WRAP, 0, 6, 0, 0);
-            return;
-        }
-        if (match.offers.isEmpty()) {
-            add(column, tv("Not streaming or in theaters in " + regionPhrase + " right now.",
-                            11.5f, Ui.MUTED, false),
-                    MATCH, WRAP, 0, 6, 0, 0);
-            return;
-        }
-
-        // Best offers first. One button per service, so two HBO Max offers do not both show.
+    /** Offers with a link, best first, with one entry per service brand. */
+    private static List<JustWatchClient.Offer> watchChoices(JustWatchClient.Title match) {
         List<JustWatchClient.Offer> sorted = new ArrayList<>(match.offers);
         Collections.sort(sorted, new Comparator<JustWatchClient.Offer>() {
             @Override
@@ -752,32 +792,11 @@ final class WatchListPane {
                 choices.add(offer);
             }
         }
-        int shown = Math.min(2, choices.size());
-        LinearLayout buttons = new LinearLayout(activity);
-        buttons.setOrientation(LinearLayout.HORIZONTAL);
-        for (int i = 0; i < shown; i++) {
-            final JustWatchClient.Offer offer = choices.get(i);
-            String label = watchLabel(offer);
-            TextView button = Ui.button(activity, label, 10.5f,
-                    (i == 0 && leadPrimary) ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
-            button.setContentDescription("Watch " + lookupQuery(fav) + " on "
-                    + ServiceCatalog.shortName(offer.service));
-            button.setOnClickListener(v -> openWatchLink(offer));
-            LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(WRAP, dp(34));
-            buttonParams.rightMargin = dp(6);
-            buttons.addView(button, buttonParams);
-        }
-        if (unique.size() > shown) {
-            buttons.addView(tv("+" + (unique.size() - shown), 10, Ui.DIM, true),
-                    new LinearLayout.LayoutParams(WRAP, WRAP));
-        }
-        add(column, buttons, MATCH, WRAP, 0, 8, 0, 0);
+        return choices;
     }
 
+    /** Button label: the service name, with $ for rent and buy. Ticket sellers show their name. */
     private static String watchLabel(JustWatchClient.Offer offer) {
-        if (offer.isInTheaters()) {
-            return "Tickets";
-        }
         String name = ServiceCatalog.shortName(offer.service);
         return offer.isPaid() ? "$ " + name : name;
     }

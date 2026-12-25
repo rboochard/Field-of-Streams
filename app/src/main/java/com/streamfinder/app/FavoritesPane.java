@@ -1048,10 +1048,19 @@ final class FavoritesPane {
         String meta = (fav.year > 0 ? fav.year + " \u00B7 " : "") + kind;
         add(column, tv(meta, 11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
 
-        TextView remove = Ui.button(activity, "Remove", 10, Ui.BTN_SECONDARY);
+        TextView remove = Ui.text(activity, "Remove", 10.5f, Ui.MUTED, true);
+        remove.setGravity(Gravity.CENTER);
+        remove.setSingleLine(true);
+        remove.setMinHeight(dp(34));
+        remove.setPadding(dp(10), 0, dp(2), 0);
+        remove.setBackground(Ui.ripple(Ui.rounded(Ui.R_CONTROL, 0x00000000, 0, 0), 0x33FFFFFF));
+        remove.setClickable(true);
+        remove.setFocusable(true);
         remove.setContentDescription("Remove " + fav.title + " from your favorites");
         remove.setOnClickListener(v -> removeFavoriteTitle(fav));
-        add(column, remove, WRAP, dp(34), 0, 8, 0, 0);
+        LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+        removeParams.gravity = Gravity.CENTER_VERTICAL;
+        card.addView(remove, removeParams);
         return card;
     }
 
