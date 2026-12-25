@@ -11,6 +11,7 @@ import android.graphics.PorterDuff;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.provider.CalendarContract;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -58,6 +59,7 @@ final class SportsPane {
     private static final int LIST_TEAM = 2;
     private static final int MAX_MY_GAMES = 15;
     private static final int REQUEST_NOTIFY = 4101;
+    private static final long LIVE_REFRESH_MS = 30000L;
 
     private final Activity activity;
     private final SharedPreferences prefs;
@@ -96,6 +98,11 @@ final class SportsPane {
     private int myGamesSeq = 0;
     private String favTeamsKey = "";
     private String reminderSignature = "";
+
+    // Live score auto-refresh while the Sports tab is on screen.
+    private boolean liveRefreshEnabled = false;
+    private boolean silentRefreshing = false;
+    private long lastLoadAt = 0L;
 
     SportsPane(Activity activity, SharedPreferences prefs, ExecutorService pool, Handler main,
                final Runnable onAbout) {
@@ -143,6 +150,7 @@ final class SportsPane {
     }
 
     void onShown() {
+        liveRefreshEnabled = true;
         if (!loaded && !loading) {
             load();
         }
@@ -155,6 +163,82 @@ final class SportsPane {
         // A reminder may have fired or changed while the app was in the background.
         if (!currentReminderSignature().equals(reminderSignature)) {
             render(true);
+        }
+        scheduleLiveRefresh();
+    }
+
+    /** Stops the live score timer while another tab or the Plex screen covers Sports. */
+    void onHidden() {
+        liveRefreshEnabled = false;
+        main.removeCallbacks(liveRefreshTick);
+    }
+
+    private final Runnable liveRefreshTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!liveRefreshEnabled || silentRefreshing || !hasLiveGames()) {
+                return;
+            }
+            refreshLive();
+        }
+    };
+
+    /** True when the list on screen has at least one live game. */
+    private boolean hasLiveGames() {
+        if (myTeamsView) {
+            for (SportsClient.Event event : myGames) {
+                if (event.isLive()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        if (!selectedTeamId.isEmpty()) {
+            for (SportsClient.Event event : teamEvents) {
+                if (event.isLive()) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        for (SportsClient.Event event : events) {
+            if (!event.isLive()) {
+                continue;
+            }
+            if (selectedLeague.isEmpty() || selectedLeague.equals(event.leagueLabel)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Starts or restarts the timer that refreshes live scores every 30 seconds. */
+    private void scheduleLiveRefresh() {
+        main.removeCallbacks(liveRefreshTick);
+        if (!liveRefreshEnabled || !hasLiveGames()) {
+            return;
+        }
+        if (loading || teamLoading || myGamesLoading || silentRefreshing) {
+            return; // The running load asks again when it ends.
+        }
+        long since = SystemClock.elapsedRealtime() - lastLoadAt;
+        long delay = since >= LIVE_REFRESH_MS ? 1200L : LIVE_REFRESH_MS - since;
+        main.postDelayed(liveRefreshTick, Math.max(1200L, delay));
+    }
+
+    /** Reloads the scores on screen without showing the loading card. */
+    private void refreshLive() {
+        if (myTeamsView) {
+            loadMyTeamsGames(true);
+        } else if (!selectedTeamId.isEmpty()) {
+            SportsClient.League league = leagueForLabel(selectedLeague);
+            if (league == null) {
+                scheduleLiveRefresh();
+                return;
+            }
+            loadTeamSchedule(league, selectedTeamId, true);
+        } else {
+            load(true);
         }
     }
 
@@ -193,22 +277,39 @@ final class SportsPane {
     }
 
     private void loadMyTeamsGames() {
-        myGamesSeq++;
+        loadMyTeamsGames(false);
+    }
+
+    private void loadMyTeamsGames(final boolean quiet) {
+        if (quiet) {
+            if (silentRefreshing || myGamesLoading) {
+                scheduleLiveRefresh();
+                return;
+            }
+            silentRefreshing = true;
+        } else {
+            silentRefreshing = false;
+            myGamesSeq++;
+        }
         final int mySeq = myGamesSeq;
         final List<Favorites.Team> teams = new ArrayList<>(favTeams);
         if (teams.isEmpty()) {
+            silentRefreshing = false;
             myGamesLoading = false;
             myGamesError = "";
             myGames.clear();
             if (myTeamsView) {
                 render(true);
             }
+            scheduleLiveRefresh();
             return;
         }
         myGamesLoading = true;
-        myGamesError = "";
-        if (myTeamsView) {
-            render(true);
+        if (!quiet) {
+            myGamesError = "";
+            if (myTeamsView) {
+                render(true);
+            }
         }
         try {
             pool.execute(new Runnable() {
@@ -299,6 +400,24 @@ final class SportsPane {
                                 return;
                             }
                             myGamesLoading = false;
+                            lastLoadAt = SystemClock.elapsedRealtime();
+                            if (quiet) {
+                                silentRefreshing = false;
+                                if (!ok) {
+                                    // A silent refresh keeps the scores that are on screen.
+                                    scheduleLiveRefresh();
+                                    return;
+                                }
+                                myGamesError = "";
+                                myGames.clear();
+                                myGames.addAll(result);
+                                if (myTeamsView) {
+                                    render(true);
+                                }
+                                fillListings(result, mySeq, LIST_MY);
+                                scheduleLiveRefresh();
+                                return;
+                            }
                             myGames.clear();
                             if (!ok) {
                                 myGamesError = "Couldn't load upcoming games. Check your internet connection and try again.";
@@ -310,16 +429,23 @@ final class SportsPane {
                                 render(true);
                             }
                             fillListings(result, mySeq, LIST_MY);
+                            scheduleLiveRefresh();
                         }
                     });
                 }
             });
         } catch (Exception e) {
+            if (quiet) {
+                silentRefreshing = false;
+                scheduleLiveRefresh();
+                return;
+            }
             myGamesLoading = false;
             myGamesError = "Couldn't load upcoming games. Try again.";
             if (myTeamsView) {
                 render(true);
             }
+            scheduleLiveRefresh();
         }
     }
 
@@ -359,14 +485,31 @@ final class SportsPane {
     }
 
     private void load() {
+        load(false);
+    }
+
+    /**
+     * Loads the ESPN scoreboard. A quiet load keeps the scores on screen and
+     * runs on the live refresh timer.
+     */
+    private void load(final boolean quiet) {
         if (loading) {
             return;
         }
-        loading = true;
-        loaded = false;
-        error = null;
-        final int mySeq = ++seq;
-        render();
+        if (quiet) {
+            if (silentRefreshing) {
+                scheduleLiveRefresh();
+                return;
+            }
+            silentRefreshing = true;
+        } else {
+            silentRefreshing = false;
+            loading = true;
+            loaded = false;
+            error = null;
+            render();
+        }
+        final int mySeq = quiet ? seq : ++seq;
         try {
             pool.execute(new Runnable() {
                 @Override
@@ -384,6 +527,23 @@ final class SportsPane {
                         @Override
                         public void run() {
                             if (mySeq != seq) {
+                                if (quiet) {
+                                    silentRefreshing = false;
+                                }
+                                return;
+                            }
+                            if (quiet) {
+                                silentRefreshing = false;
+                                lastLoadAt = SystemClock.elapsedRealtime();
+                                if (failed == null && found != null) {
+                                    loaded = true;
+                                    error = null;
+                                    events.clear();
+                                    events.addAll(found);
+                                    render(true);
+                                    fillListings(found, mySeq, LIST_MAIN);
+                                }
+                                scheduleLiveRefresh();
                                 return;
                             }
                             loading = false;
@@ -392,6 +552,7 @@ final class SportsPane {
                                 error = "Couldn't load sports. Check your internet connection and try again.";
                             } else {
                                 loaded = true;
+                                lastLoadAt = SystemClock.elapsedRealtime();
                                 events.clear();
                                 events.addAll(found);
                             }
@@ -403,14 +564,21 @@ final class SportsPane {
                                     loadTeamSchedule(league, selectedTeamId);
                                 }
                             }
+                            scheduleLiveRefresh();
                         }
                     });
                 }
             });
         } catch (Exception e) {
+            if (quiet) {
+                silentRefreshing = false;
+                scheduleLiveRefresh();
+                return;
+            }
             loading = false;
             error = "Couldn't load sports. Try again.";
             render();
+            scheduleLiveRefresh();
         }
     }
 
@@ -466,11 +634,28 @@ final class SportsPane {
     }
 
     private void loadTeamSchedule(final SportsClient.League league, final String teamId) {
-        final int mySeq = ++teamSeq;
-        teamLoading = true;
-        teamError = "";
-        teamEvents.clear();
-        render();
+        loadTeamSchedule(league, teamId, false);
+    }
+
+    private void loadTeamSchedule(final SportsClient.League league, final String teamId,
+                                  final boolean quiet) {
+        if (quiet) {
+            if (silentRefreshing || teamLoading) {
+                scheduleLiveRefresh();
+                return;
+            }
+            silentRefreshing = true;
+        } else {
+            silentRefreshing = false;
+            teamSeq++;
+        }
+        final int mySeq = teamSeq;
+        if (!quiet) {
+            teamLoading = true;
+            teamError = "";
+            teamEvents.clear();
+            render();
+        }
         try {
             pool.execute(new Runnable() {
                 @Override
@@ -490,25 +675,47 @@ final class SportsPane {
                             if (mySeq != teamSeq) {
                                 return;
                             }
+                            lastLoadAt = SystemClock.elapsedRealtime();
+                            if (quiet) {
+                                silentRefreshing = false;
+                                if (failed != null || result == null) {
+                                    scheduleLiveRefresh();
+                                    return;
+                                }
+                                teamEvents.clear();
+                                teamEvents.addAll(result);
+                                render(true);
+                                fillListings(result, mySeq, LIST_TEAM);
+                                scheduleLiveRefresh();
+                                return;
+                            }
                             teamLoading = false;
                             if (failed != null || result == null) {
                                 teamError = "Couldn't load games for " + selectedTeamName
                                         + ". Check your internet connection and try again.";
                             } else {
+                                teamEvents.clear();
                                 teamEvents.addAll(result);
                             }
                             render();
                             if (failed == null && result != null) {
                                 fillListings(result, mySeq, LIST_TEAM);
                             }
+                            scheduleLiveRefresh();
                         }
                     });
                 }
             });
         } catch (Exception e) {
+            if (quiet) {
+                silentRefreshing = false;
+                scheduleLiveRefresh();
+                return;
+            }
             teamLoading = false;
             teamError = "Couldn't load games for " + selectedTeamName + ". Try again.";
             render();
+            scheduleLiveRefresh();
         }
     }
 
@@ -628,6 +835,12 @@ final class SportsPane {
         LinearLayout.LayoutParams menuParams = new LinearLayout.LayoutParams(MATCH, WRAP);
         menuParams.topMargin = dp(12);
         content.addView(buildMenu(), menuParams);
+
+        if (hasLiveGames() && !loading && !teamLoading
+                && !(myTeamsView && myGamesLoading && myGames.isEmpty())) {
+            add(content, tv("Live scores refresh every 30 seconds.", 11.5f, Ui.DIM, false),
+                    MATCH, WRAP, 0, 6, 0, 0);
+        }
 
         if (myTeamsView) {
             addMyTeamsSection();

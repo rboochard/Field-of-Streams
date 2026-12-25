@@ -95,8 +95,8 @@ mkdir -p build/res build/gen build/classes build/dex dist signing
   --java build/gen \
   --min-sdk-version 26 \
   --target-sdk-version 36 \
-  --version-code 44 \
-  --version-name 1.35.0 \
+  --version-code 45 \
+  --version-name 1.36.0 \
   build/res.zip
 
 # ---------------------------------------------------------------------------
@@ -132,7 +132,7 @@ if [ ! -f "$KEYSTORE" ]; then
     -dname "CN=StreamFinder, OU=Personal, O=StreamFinder, L=Local, ST=Local, C=US" >/dev/null
 fi
 
-OUT="dist/FieldOfStreams-1.35.0.apk"
+OUT="dist/FieldOfStreams-1.36.0.apk"
 "$JAVA" -jar "$APKSIGNER_JAR" sign \
   --ks "$KEYSTORE" --ks-key-alias streamfinder \
   --ks-pass "pass:$STORE_PASS" --key-pass "pass:$STORE_PASS" \

@@ -368,6 +368,14 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onPause() {
+        if (sportsPane != null) {
+            sportsPane.onHidden();
+        }
+        super.onPause();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         // Sets game reminders again. This also picks up the exact alarm setting
@@ -669,6 +677,9 @@ public class MainActivity extends Activity {
     }
 
     private void showTab(int tab) {
+        if (activeTab == TAB_SPORTS && tab != TAB_SPORTS && sportsPane != null) {
+            sportsPane.onHidden();
+        }
         activeTab = tab;
         closeDetail();
         closePlex();
@@ -707,6 +718,9 @@ public class MainActivity extends Activity {
             return;
         }
         hideKeyboard();
+        if (activeTab == TAB_SPORTS && sportsPane != null) {
+            sportsPane.onHidden();
+        }
         plexOpen = true;
         plexScreen.setVisibility(View.VISIBLE);
         plexScreen.bringToFront();
@@ -724,6 +738,8 @@ public class MainActivity extends Activity {
         }
         if (activeTab == TAB_SEARCH && "WATCHLIST".equals(typeFilter) && watchListPane != null) {
             watchListPane.onShown();
+        } else if (activeTab == TAB_SPORTS && sportsPane != null) {
+            sportsPane.onShown();
         }
     }
 

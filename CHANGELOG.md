@@ -2,6 +2,18 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.36.0 — 2026-12-24
+
+### Added
+- **Live score auto-refresh on the Sports tab**. While a list on screen has a live game, the app reloads the scores from ESPN every 30 seconds. This covers **All sports**, a league, **My teams**, and a team schedule. The list stays where you scrolled, with no loading card.
+- A note above the list says **Live scores refresh every 30 seconds.** The note and the timer show only when a live game is on screen.
+- The timer stops when you leave the Sports tab, open Plex, or put the app in the background. It starts again when you return.
+- **Refresh** still reloads at once. When an automatic refresh fails, the scores on screen stay and the app tries again 30 seconds later.
+
+### Note
+- Automatic refresh needs an internet connection. Scores come from ESPN and can lag a few seconds behind the game.
+- Version 1.36.0 (versionCode 45). APK output is `dist/FieldOfStreams-1.36.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.35.0 — 2026-12-24
 
 ### Added

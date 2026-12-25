@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.35.0.apk](dist/FieldOfStreams-1.35.0.apk).
+1. Download [FieldOfStreams-1.36.0.apk](dist/FieldOfStreams-1.36.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -42,7 +42,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 
 ### Sports
 
-- Shows live games and upcoming matchups from ESPN.
+- Shows live games and upcoming matchups from ESPN. When a live game is on screen, scores refresh on their own every 30 seconds (All sports, a league, My teams, or a team schedule) with a **Live scores refresh every 30 seconds.** note. The timer stops when you leave the Sports tab or the app is in the background. A failed automatic refresh keeps the scores on screen. **Refresh** reloads at once.
 - The **League** and **Team** menus narrow the list. **Team** starts with **My teams**, which shows upcoming games for your favorite teams, with dates, times, TV listings, and "Open" buttons for the matching service apps. Soccer teams use league fixtures from the current and next month. Favorite teams are picked in Favorites.
 - Covers NFL, NBA, NHL, MLB, College Football, and College Basketball.
 - Covers soccer: Premier League, LaLiga, Serie A, Bundesliga, Ligue 1, Champions League, Europa League, Conference League, MLS, Liga MX, Primeira Liga, Eredivisie, Scottish Premiership, EFL Championship, Super Lig, Belgian Pro League, Austrian Bundesliga, Swiss Super League, Brazil Serie A, Argentina Liga, Saudi Pro League, NWSL, Women's Super League, FIFA World Cup, and FIFA Women's World Cup. Soccer leagues show fixtures for the next 8 days.
@@ -95,7 +95,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.35.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.36.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 
