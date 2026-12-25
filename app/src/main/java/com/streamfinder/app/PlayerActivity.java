@@ -33,12 +33,22 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -54,6 +64,8 @@ public class PlayerActivity extends Activity {
     public static final String EXTRA_NEXT_SUBTITLES = "next_subtitles";
     public static final String EXTRA_NEXT_URLS = "next_urls";
     public static final String EXTRA_RESUME_NOW = "resume_now";
+    public static final String EXTRA_SERVER_URL = "server_url";
+    public static final String EXTRA_CLIENT_ID = "client_id";
 
     private static final String PLEX_PACKAGE = "com.plexapp.android";
     private static final String PREF_PLAYBACK = "plex_playback";
@@ -79,6 +91,9 @@ public class PlayerActivity extends Activity {
     private TextView resumeLabel;
     private LinearLayout endPanel;
     private TextView endLabel;
+    private LinearLayout tracksPanel;
+    private LinearLayout tracksList;
+    private TextView captionView;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private MediaPlayer mediaPlayer;
@@ -106,6 +121,29 @@ public class PlayerActivity extends Activity {
     private boolean skipAutoPip = false;
     private PictureInPictureParams pipParams;
 
+    // Audio and subtitle tracks for a Plex video.
+    private String serverUrl = "";
+    private String clientId = "";
+    private final List<PlexClient.Stream> audioStreams = new ArrayList<>();
+    private final List<PlexClient.Stream> subtitleStreams = new ArrayList<>();
+    private int selectedAudio = -1;
+    /** Subtitle position in subtitleStreams, or -1 for Off. */
+    private int selectedSubtitle = -1;
+    private boolean tracksLoading = false;
+    private boolean tracksError = false;
+    private List<Cue> cues = null;
+    private String cueText = "";
+    private String subtitleError = "";
+    private int subtitleRequestSeq = 0;
+    private final Map<String, List<Cue>> subtitleCache = new HashMap<>();
+
+    /** One line of subtitle text with its start and end time. */
+    private static final class Cue {
+        long startMs;
+        long endMs;
+        String text;
+    }
+
     private final Runnable progressUpdater = new Runnable() {
         @Override
         public void run() {
@@ -123,6 +161,7 @@ public class PlayerActivity extends Activity {
                     }
                     timeText.setText(formatTime(Math.max(position, 0)));
                 }
+                updateCaption(completed ? -1 : currentPosition());
                 if (player.isPlaying() && !resumePromptShowing
                         && SystemClock.uptimeMillis() - lastSavedAt >= SAVE_EVERY_MS) {
                     lastSavedAt = SystemClock.uptimeMillis();
@@ -159,24 +198,27 @@ public class PlayerActivity extends Activity {
 
     public static void launch(Activity from, String title, String subtitle, String url, String token,
                               String playbackKey, String[] nextKeys, String[] nextTitles,
-                              String[] nextSubtitles, String[] nextUrls) {
+                              String[] nextSubtitles, String[] nextUrls,
+                              String serverUrl, String clientId) {
         from.startActivity(buildIntent(from, title, subtitle, url, token, playbackKey,
-                nextKeys, nextTitles, nextSubtitles, nextUrls));
+                nextKeys, nextTitles, nextSubtitles, nextUrls, serverUrl, clientId));
     }
 
     /** Opens the player and jumps straight to the saved position, without the resume question. */
     public static void launchResume(Activity from, String title, String subtitle, String url,
                                     String token, String playbackKey, String[] nextKeys,
-                                    String[] nextTitles, String[] nextSubtitles, String[] nextUrls) {
+                                    String[] nextTitles, String[] nextSubtitles, String[] nextUrls,
+                                    String serverUrl, String clientId) {
         Intent intent = buildIntent(from, title, subtitle, url, token, playbackKey,
-                nextKeys, nextTitles, nextSubtitles, nextUrls);
+                nextKeys, nextTitles, nextSubtitles, nextUrls, serverUrl, clientId);
         intent.putExtra(EXTRA_RESUME_NOW, true);
         from.startActivity(intent);
     }
 
     private static Intent buildIntent(Activity from, String title, String subtitle, String url, String token,
                                       String playbackKey, String[] nextKeys, String[] nextTitles,
-                                      String[] nextSubtitles, String[] nextUrls) {
+                                      String[] nextSubtitles, String[] nextUrls,
+                                      String serverUrl, String clientId) {
         Intent intent = new Intent(from, PlayerActivity.class);
         intent.putExtra(EXTRA_TITLE, title == null ? "" : title);
         intent.putExtra(EXTRA_SUBTITLE, subtitle == null ? "" : subtitle);
@@ -187,6 +229,8 @@ public class PlayerActivity extends Activity {
         intent.putExtra(EXTRA_NEXT_TITLES, nextTitles == null ? new String[0] : nextTitles);
         intent.putExtra(EXTRA_NEXT_SUBTITLES, nextSubtitles == null ? new String[0] : nextSubtitles);
         intent.putExtra(EXTRA_NEXT_URLS, nextUrls == null ? new String[0] : nextUrls);
+        intent.putExtra(EXTRA_SERVER_URL, serverUrl == null ? "" : serverUrl);
+        intent.putExtra(EXTRA_CLIENT_ID, clientId == null ? "" : clientId);
         return intent;
     }
 
@@ -206,6 +250,8 @@ public class PlayerActivity extends Activity {
         queueSubtitles = stringArray(intent, EXTRA_NEXT_SUBTITLES);
         queueUrls = stringArray(intent, EXTRA_NEXT_URLS);
         resumeNow = intent.getBooleanExtra(EXTRA_RESUME_NOW, false);
+        serverUrl = safe(intent.getStringExtra(EXTRA_SERVER_URL));
+        clientId = safe(intent.getStringExtra(EXTRA_CLIENT_ID));
 
         streamHeaders = new HashMap<>();
         if (!tokenValue.isEmpty()) {
@@ -237,6 +283,13 @@ public class PlayerActivity extends Activity {
         if (endPanel != null) {
             endPanel.setVisibility(View.GONE);
         }
+        if (tracksPanel != null) {
+            tracksPanel.setVisibility(View.GONE);
+        }
+        if (captionView != null) {
+            captionView.setVisibility(View.GONE);
+        }
+        loadTracksForCurrent();
         try {
             final MediaPlayer player = new MediaPlayer();
             player.setAudioAttributes(new AudioAttributes.Builder()
@@ -252,6 +305,9 @@ public class PlayerActivity extends Activity {
                     prepared = true;
                     completed = false;
                     resumePromptShowing = false;
+                    if (selectedAudio >= 0 && !audioStreams.isEmpty()) {
+                        applyAudioSelection();
+                    }
                     final boolean jumpToSaved = resumeNow;
                     resumeNow = false;
                     loading.setVisibility(View.GONE);
@@ -449,6 +505,16 @@ public class PlayerActivity extends Activity {
         subView.setVisibility(subtitleValue.isEmpty() ? View.GONE : View.VISIBLE);
         titleColumn.addView(subView, new LinearLayout.LayoutParams(MATCH, WRAP));
 
+        if (canLoadTracks()) {
+            TextView tracksButton = Ui.button(this, "Tracks", 11.5f, Ui.BTN_SECONDARY);
+            tracksButton.setContentDescription("Audio and subtitle tracks");
+            tracksButton.setOnClickListener(v -> showTracksPanel());
+            LinearLayout.LayoutParams tracksButtonParams =
+                    new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT));
+            tracksButtonParams.leftMargin = dp(8);
+            topBar.addView(tracksButton, tracksButtonParams);
+        }
+
         if (getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)) {
             TextView pipButton = Ui.button(this, "PiP", 11.5f, Ui.BTN_SECONDARY);
             pipButton.setContentDescription("Play in a small window");
@@ -529,6 +595,22 @@ public class PlayerActivity extends Activity {
         durationText = uiText("0:00", 12, Ui.MUTED, false);
         bottomBar.addView(durationText, new LinearLayout.LayoutParams(WRAP, WRAP));
         root.addView(bottomBar, new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.BOTTOM));
+
+        // Caption line for the chosen subtitle, above the bottom bar.
+        captionView = uiText("", 17, Color.WHITE, false);
+        captionView.setGravity(Gravity.CENTER);
+        captionView.setBackground(Ui.rounded(8, 0xCC000000, 0, 0));
+        captionView.setPadding(dp(12), dp(5), dp(12), dp(5));
+        captionView.setLineSpacing(0, 1.12f);
+        captionView.setMaxLines(4);
+        captionView.setEllipsize(TextUtils.TruncateAt.END);
+        captionView.setVisibility(View.GONE);
+        FrameLayout.LayoutParams captionParams = new FrameLayout.LayoutParams(
+                WRAP, WRAP, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        captionParams.bottomMargin = dp(86);
+        captionParams.leftMargin = dp(20);
+        captionParams.rightMargin = dp(20);
+        root.addView(captionView, captionParams);
 
         // Error panel.
         errorPanel = new LinearLayout(this);
@@ -639,7 +721,608 @@ public class PlayerActivity extends Activity {
         endParams.rightMargin = dp(28);
         root.addView(endPanel, endParams);
 
+        // Tracks panel: audio tracks and subtitles for a Plex video.
+        tracksPanel = new LinearLayout(this);
+        tracksPanel.setOrientation(LinearLayout.VERTICAL);
+        tracksPanel.setBackground(Ui.card());
+        tracksPanel.setPadding(dp(20), dp(16), dp(20), dp(16));
+        tracksPanel.setVisibility(View.GONE);
+
+        TextView tracksHeading = uiText("AUDIO AND SUBTITLES", 11, Ui.ACCENT, true);
+        tracksHeading.setLetterSpacing(0.12f);
+        tracksPanel.addView(tracksHeading, new LinearLayout.LayoutParams(WRAP, WRAP));
+
+        ScrollView tracksScroll = new ScrollView(this);
+        tracksScroll.setVerticalScrollBarEnabled(false);
+        tracksList = new LinearLayout(this);
+        tracksList.setOrientation(LinearLayout.VERTICAL);
+        tracksScroll.addView(tracksList, new FrameLayout.LayoutParams(MATCH, WRAP));
+        LinearLayout.LayoutParams tracksScrollParams = new LinearLayout.LayoutParams(MATCH, WRAP);
+        tracksScrollParams.topMargin = dp(4);
+        tracksPanel.addView(tracksScroll, tracksScrollParams);
+
+        FrameLayout.LayoutParams tracksPanelParams = new FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER);
+        tracksPanelParams.leftMargin = dp(48);
+        tracksPanelParams.rightMargin = dp(48);
+        root.addView(tracksPanel, tracksPanelParams);
+
         setContentView(root);
+    }
+
+    // ---------------------------------------------------------------------
+    // Audio and subtitle tracks
+    // ---------------------------------------------------------------------
+
+    /** True when the player has what it needs to ask Plex for track details. */
+    private boolean canLoadTracks() {
+        return !serverUrl.isEmpty() && !clientId.isEmpty() && !tokenValue.isEmpty()
+                && !ratingKeyFromKey(videoKey).isEmpty();
+    }
+
+    /** The Plex rating key from a playback key, which looks like server|ratingKey. */
+    private static String ratingKeyFromKey(String key) {
+        if (key == null) {
+            return "";
+        }
+        int sep = key.lastIndexOf('|');
+        return sep >= 0 ? key.substring(sep + 1).trim() : "";
+    }
+
+    /** Reads audio and subtitle streams for the video that is playing now. */
+    private void loadTracksForCurrent() {
+        audioStreams.clear();
+        subtitleStreams.clear();
+        selectedAudio = -1;
+        selectedSubtitle = -1;
+        cues = null;
+        cueText = "";
+        subtitleError = "";
+        subtitleRequestSeq++;
+        tracksLoading = false;
+        tracksError = false;
+        if (!canLoadTracks()) {
+            return;
+        }
+        final String forVideo = sourceUrl;
+        final String ratingKey = ratingKeyFromKey(videoKey);
+        final String usedServer = serverUrl;
+        final String usedToken = tokenValue;
+        final String usedClient = clientId;
+        tracksLoading = true;
+        new Thread(() -> {
+            PlexClient.Item item = null;
+            boolean failed = false;
+            try {
+                item = PlexClient.fetchItem(usedServer, usedToken, usedClient, ratingKey);
+            } catch (Exception e) {
+                failed = true;
+            }
+            final PlexClient.Item result = item;
+            final boolean error = failed;
+            runOnUiThread(() -> {
+                if (!forVideo.equals(sourceUrl) || !ratingKey.equals(ratingKeyFromKey(videoKey))) {
+                    return;
+                }
+                tracksLoading = false;
+                if (error || result == null || result.parts.isEmpty()) {
+                    tracksError = true;
+                    if (tracksPanel != null && tracksPanel.getVisibility() == View.VISIBLE) {
+                        renderTracksPanel();
+                    }
+                    return;
+                }
+                PlexClient.Part part = result.parts.get(0);
+                for (PlexClient.Stream stream : part.streams) {
+                    if (stream.isAudio()) {
+                        audioStreams.add(stream);
+                    } else if (stream.isSubtitle()) {
+                        subtitleStreams.add(stream);
+                    }
+                }
+                sortByIndex(audioStreams);
+                sortByIndex(subtitleStreams);
+                selectedAudio = defaultAudioPosition();
+                if (prepared && selectedAudio >= 0) {
+                    applyAudioSelection();
+                }
+                int defaultSubtitle = defaultSubtitlePosition();
+                if (defaultSubtitle >= 0) {
+                    chooseSubtitle(defaultSubtitle);
+                }
+                if (tracksPanel != null && tracksPanel.getVisibility() == View.VISIBLE) {
+                    renderTracksPanel();
+                }
+                updateCaption(currentPosition());
+            });
+        }, "player-tracks").start();
+    }
+
+    private static void sortByIndex(List<PlexClient.Stream> streams) {
+        Collections.sort(streams, new Comparator<PlexClient.Stream>() {
+            @Override
+            public int compare(PlexClient.Stream a, PlexClient.Stream b) {
+                int left = a.index < 0 ? Integer.MAX_VALUE : a.index;
+                int right = b.index < 0 ? Integer.MAX_VALUE : b.index;
+                return Integer.compare(left, right);
+            }
+        });
+    }
+
+    /** The audio stream Plex marks as selected, or the first one. */
+    private int defaultAudioPosition() {
+        for (int i = 0; i < audioStreams.size(); i++) {
+            if (audioStreams.get(i).selected) {
+                return i;
+            }
+        }
+        return audioStreams.isEmpty() ? -1 : 0;
+    }
+
+    /** The subtitle Plex marks as selected, when it is a text subtitle. */
+    private int defaultSubtitlePosition() {
+        for (int i = 0; i < subtitleStreams.size(); i++) {
+            PlexClient.Stream stream = subtitleStreams.get(i);
+            if (stream.selected && !stream.isImageSubtitle()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private int currentPosition() {
+        MediaPlayer player = mediaPlayer;
+        if (player == null || !prepared) {
+            return 0;
+        }
+        try {
+            return Math.max(0, player.getCurrentPosition());
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    /** Switches the audio to the chosen Plex stream, matched by track order. */
+    private boolean applyAudioSelection() {
+        MediaPlayer player = mediaPlayer;
+        if (player == null || !prepared || selectedAudio < 0) {
+            return false;
+        }
+        try {
+            MediaPlayer.TrackInfo[] infos = player.getTrackInfo();
+            List<Integer> audioTracks = new ArrayList<>();
+            if (infos != null) {
+                for (int i = 0; i < infos.length; i++) {
+                    if (infos[i] != null && infos[i].getTrackType()
+                            == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO) {
+                        audioTracks.add(i);
+                    }
+                }
+            }
+            if (audioTracks.isEmpty()) {
+                return false;
+            }
+            if (selectedAudio >= audioTracks.size()) {
+                return false;
+            }
+            player.selectTrack(audioTracks.get(selectedAudio));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void chooseAudio(int position) {
+        if (position < 0 || position >= audioStreams.size()) {
+            return;
+        }
+        int previous = selectedAudio;
+        selectedAudio = position;
+        if (prepared && mediaPlayer != null && !applyAudioSelection()) {
+            selectedAudio = previous;
+            Toast.makeText(this, "This phone could not switch the audio track.", Toast.LENGTH_SHORT).show();
+        }
+        renderTracksPanel();
+    }
+
+    private void chooseSubtitle(int position) {
+        if (position >= 0 && position < subtitleStreams.size()
+                && subtitleStreams.get(position).isImageSubtitle()) {
+            // Image subtitles cannot show here. Keep the subtitle that is on.
+            Toast.makeText(this, "This subtitle is an image format. It cannot show in this player.",
+                    Toast.LENGTH_LONG).show();
+            renderTracksPanel();
+            return;
+        }
+        subtitleRequestSeq++;
+        subtitleError = "";
+        cues = null;
+        if (position < 0 || position >= subtitleStreams.size()) {
+            selectedSubtitle = -1;
+            updateCaption(currentPosition());
+            renderTracksPanel();
+            return;
+        }
+        PlexClient.Stream stream = subtitleStreams.get(position);
+        selectedSubtitle = position;
+        updateCaption(currentPosition());
+        final String cacheKey = stream.id.isEmpty() ? String.valueOf(position) : stream.id;
+        List<Cue> cached = subtitleCache.get(cacheKey);
+        if (cached != null) {
+            cues = cached;
+            renderTracksPanel();
+            updateCaption(currentPosition());
+            return;
+        }
+        final String url = PlexClient.subtitleUrl(serverUrl, stream);
+        if (url.isEmpty()) {
+            subtitleError = "This subtitle has no download link.";
+            renderTracksPanel();
+            return;
+        }
+        final int request = subtitleRequestSeq;
+        final String forVideo = sourceUrl;
+        renderTracksPanel();
+        new Thread(() -> {
+            String text = null;
+            boolean failed = false;
+            try {
+                text = downloadText(url, 2 * 1024 * 1024);
+            } catch (Exception e) {
+                failed = true;
+            }
+            final String body = text;
+            final boolean error = failed;
+            runOnUiThread(() -> {
+                if (request != subtitleRequestSeq || !forVideo.equals(sourceUrl)) {
+                    return;
+                }
+                List<Cue> parsed = error ? null : parseCues(body);
+                if (error) {
+                    subtitleError = "Couldn't load this subtitle from your Plex server.";
+                } else if (parsed == null || parsed.isEmpty()) {
+                    subtitleError = "This subtitle has no text this player can show.";
+                } else {
+                    subtitleCache.put(cacheKey, parsed);
+                    cues = parsed;
+                    subtitleError = "";
+                }
+                updateCaption(currentPosition());
+                renderTracksPanel();
+            });
+        }, "player-subtitle").start();
+    }
+
+    /** Shows or hides the caption line for the current playback time. */
+    private void updateCaption(int positionMs) {
+        if (captionView == null) {
+            return;
+        }
+        String text = "";
+        if (positionMs >= 0 && selectedSubtitle >= 0 && cues != null && !cues.isEmpty()) {
+            for (Cue cue : cues) {
+                if (positionMs >= cue.startMs && positionMs < cue.endMs) {
+                    text = cue.text;
+                    break;
+                }
+                if (cue.startMs > positionMs) {
+                    break;
+                }
+            }
+        }
+        if (text.equals(cueText)) {
+            return;
+        }
+        cueText = text;
+        if (text.isEmpty()) {
+            captionView.setVisibility(View.GONE);
+        } else {
+            captionView.setText(text);
+            if (!inPipMode) {
+                captionView.setVisibility(View.VISIBLE);
+            }
+        }
+    }
+
+    private void showTracksPanel() {
+        if (tracksPanel == null) {
+            return;
+        }
+        renderTracksPanel();
+        tracksPanel.setVisibility(View.VISIBLE);
+        tracksPanel.bringToFront();
+    }
+
+    private void hideTracksPanel() {
+        if (tracksPanel != null) {
+            tracksPanel.setVisibility(View.GONE);
+        }
+    }
+
+    private void renderTracksPanel() {
+        if (tracksList == null) {
+            return;
+        }
+        tracksList.removeAllViews();
+        if (tracksLoading) {
+            tracksList.addView(uiText("Checking audio and subtitle tracks\u2026", 12.5f, Ui.MUTED, false),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            addPanelClose();
+            return;
+        }
+        if (tracksError) {
+            TextView note = uiText("Couldn't load tracks for this video. Check that your Plex server can be reached, then try again.",
+                    12.5f, Ui.MUTED, false);
+            note.setLineSpacing(0, 1.15f);
+            tracksList.addView(note, new LinearLayout.LayoutParams(MATCH, WRAP));
+            addPanelClose();
+            return;
+        }
+        tracksList.addView(uiText("AUDIO", 11, Ui.ACCENT, true),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
+        if (audioStreams.isEmpty()) {
+            tracksList.addView(uiText("No audio tracks were listed for this file.", 12.5f, Ui.MUTED, false),
+                    panelNoteParams());
+        } else {
+            for (int i = 0; i < audioStreams.size(); i++) {
+                final int position = i;
+                String label = audioLabel(audioStreams.get(i), i);
+                tracksList.addView(panelRow(label, i == selectedAudio, () -> chooseAudio(position)),
+                        panelRowParams());
+            }
+        }
+        TextView subtitleHeading = uiText("SUBTITLES", 11, Ui.ACCENT, true);
+        LinearLayout.LayoutParams subtitleHeadingParams = new LinearLayout.LayoutParams(MATCH, WRAP);
+        subtitleHeadingParams.topMargin = dp(14);
+        tracksList.addView(subtitleHeading, subtitleHeadingParams);
+        TextView off = panelRow("Off", selectedSubtitle < 0, () -> chooseSubtitle(-1));
+        off.setContentDescription("Subtitles off" + (selectedSubtitle < 0 ? ", selected" : ""));
+        tracksList.addView(off, panelRowParams());
+        if (subtitleStreams.isEmpty()) {
+            tracksList.addView(uiText("No subtitle tracks were listed for this file.", 12.5f, Ui.MUTED, false),
+                    panelNoteParams());
+        } else {
+            for (int i = 0; i < subtitleStreams.size(); i++) {
+                final int position = i;
+                String label = subtitleLabel(subtitleStreams.get(i), i);
+                tracksList.addView(panelRow(label, i == selectedSubtitle, () -> chooseSubtitle(position)),
+                        panelRowParams());
+            }
+        }
+        if (selectedSubtitle >= 0 && subtitleError.isEmpty() && cues == null) {
+            tracksList.addView(uiText("Loading subtitle\u2026", 12, Ui.MUTED, false), panelNoteParams());
+        } else if (!subtitleError.isEmpty()) {
+            tracksList.addView(uiText(subtitleError, 12, Ui.MUTED, false), panelNoteParams());
+        }
+        addPanelClose();
+    }
+
+    private void addPanelClose() {
+        TextView close = Ui.button(this, "Close", 12, Ui.BTN_SECONDARY);
+        close.setContentDescription("Close tracks");
+        close.setOnClickListener(v -> hideTracksPanel());
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT));
+        params.topMargin = dp(14);
+        tracksList.addView(close, params);
+    }
+
+    private TextView panelRow(String label, boolean selected, final Runnable onClick) {
+        TextView row = Ui.button(this, label, 12, selected ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        row.setContentDescription(label + (selected ? ", selected" : ""));
+        row.setOnClickListener(v -> onClick.run());
+        return row;
+    }
+
+    private LinearLayout.LayoutParams panelRowParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, dp(Ui.BTN_HEIGHT));
+        params.topMargin = dp(6);
+        return params;
+    }
+
+    private LinearLayout.LayoutParams panelNoteParams() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, WRAP);
+        params.topMargin = dp(6);
+        return params;
+    }
+
+    private String audioLabel(PlexClient.Stream stream, int position) {
+        String label = streamLabel(stream);
+        return label.isEmpty() ? "Audio " + (position + 1) : label;
+    }
+
+    private String subtitleLabel(PlexClient.Stream stream, int position) {
+        String label = streamLabel(stream);
+        if (label.isEmpty()) {
+            label = "Subtitle " + (position + 1);
+        }
+        if (stream.forced && !label.toLowerCase(Locale.US).contains("forced")) {
+            label = label + " \u00B7 Forced";
+        }
+        if (stream.isImageSubtitle()) {
+            label = label + " \u00B7 image, not supported";
+        }
+        return label;
+    }
+
+    /** Plex label when there is one, else language, codec, and channels. */
+    private static String streamLabel(PlexClient.Stream stream) {
+        String display = stream.displayTitle == null ? "" : stream.displayTitle.trim();
+        if (!display.isEmpty()) {
+            return display;
+        }
+        String value = stream.title == null ? "" : stream.title.trim();
+        String language = stream.language == null ? "" : stream.language.trim();
+        if (language.isEmpty() && stream.languageCode != null) {
+            language = stream.languageCode.trim().toUpperCase(Locale.US);
+        }
+        if (!language.isEmpty()) {
+            value = value.isEmpty() ? language : value + " \u00B7 " + language;
+        }
+        String codec = stream.codec == null ? "" : stream.codec.trim().toUpperCase(Locale.US);
+        if (!codec.isEmpty()) {
+            value = value.isEmpty() ? codec : value + " \u00B7 " + codec;
+        }
+        if (stream.channels > 0) {
+            value = value + " " + channelLabel(stream.channels);
+        }
+        return value;
+    }
+
+    private static String channelLabel(int channels) {
+        if (channels == 1) {
+            return "Mono";
+        }
+        if (channels == 2) {
+            return "Stereo";
+        }
+        if (channels == 6) {
+            return "5.1";
+        }
+        if (channels == 8) {
+            return "7.1";
+        }
+        return channels + " channels";
+    }
+
+    private String downloadText(String url, int maxBytes) throws Exception {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setConnectTimeout(6000);
+            connection.setReadTimeout(12000);
+            connection.setRequestProperty("Accept", "*/*");
+            if (!tokenValue.isEmpty()) {
+                connection.setRequestProperty("X-Plex-Token", tokenValue);
+            }
+            connection.setRequestProperty("X-Plex-Product", PlexClient.PRODUCT);
+            connection.setRequestProperty("X-Plex-Version", PlexClient.VERSION);
+            connection.setRequestProperty("X-Plex-Client-Identifier", clientId);
+            connection.setRequestProperty("User-Agent", "FieldOfStreams/" + PlexClient.VERSION + " (Android)");
+            int code = connection.getResponseCode();
+            if (code < 200 || code >= 300) {
+                throw new Exception("Plex returned HTTP " + code);
+            }
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            InputStream in = connection.getInputStream();
+            try {
+                byte[] buffer = new byte[8192];
+                int count;
+                while ((count = in.read(buffer)) != -1) {
+                    out.write(buffer, 0, count);
+                    if (out.size() >= maxBytes) {
+                        break;
+                    }
+                }
+            } finally {
+                in.close();
+            }
+            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+    }
+
+    /** Reads SRT or WebVTT subtitle text into timed cues. Other text gives an empty list. */
+    static List<Cue> parseCues(String raw) {
+        List<Cue> result = new ArrayList<>();
+        if (raw == null || raw.trim().isEmpty()) {
+            return result;
+        }
+        String text = raw.replace("\uFEFF", "").replace("\r\n", "\n").replace('\r', '\n');
+        String[] lines = text.split("\n", -1);
+        Cue current = null;
+        StringBuilder body = new StringBuilder();
+        for (String line : lines) {
+            int arrow = line.indexOf("-->");
+            if (arrow > 0) {
+                if (current != null) {
+                    finishCue(current, body, result);
+                }
+                current = new Cue();
+                current.startMs = parseCueTime(line.substring(0, arrow));
+                current.endMs = parseCueTime(line.substring(arrow + 3));
+                body.setLength(0);
+                if (current.startMs < 0 || current.endMs <= current.startMs) {
+                    current = null;
+                }
+                continue;
+            }
+            if (current == null) {
+                continue;
+            }
+            if (line.trim().isEmpty()) {
+                finishCue(current, body, result);
+                current = null;
+            } else {
+                if (body.length() > 0) {
+                    body.append('\n');
+                }
+                body.append(cleanCueLine(line));
+            }
+        }
+        if (current != null) {
+            finishCue(current, body, result);
+        }
+        Collections.sort(result, new Comparator<Cue>() {
+            @Override
+            public int compare(Cue a, Cue b) {
+                return Long.compare(a.startMs, b.startMs);
+            }
+        });
+        return result;
+    }
+
+    private static void finishCue(Cue cue, StringBuilder body, List<Cue> result) {
+        String text = body.toString().trim();
+        if (!text.isEmpty()) {
+            Cue saved = new Cue();
+            saved.startMs = cue.startMs;
+            saved.endMs = cue.endMs;
+            saved.text = text;
+            result.add(saved);
+        }
+    }
+
+    private static String cleanCueLine(String line) {
+        String value = line.replaceAll("<[^>]*>", "");
+        value = value.replaceAll("\\{\\\\[^}]*\\}", "");
+        value = value.replace("\\N", "\n").replace("\\n", "\n");
+        value = value.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                .replace("&nbsp;", " ");
+        return value.trim();
+    }
+
+    /** Reads 00:01:02,500 or 00:01:02.500 or 01:02.500 into milliseconds, or -1. */
+    private static long parseCueTime(String raw) {
+        if (raw == null) {
+            return -1;
+        }
+        String value = raw.trim();
+        int space = value.indexOf(' ');
+        if (space > 0) {
+            value = value.substring(0, space);
+        }
+        if (value.isEmpty()) {
+            return -1;
+        }
+        String[] parts = value.split(":");
+        if (parts.length < 2 || parts.length > 3) {
+            return -1;
+        }
+        try {
+            long hours = 0;
+            int index = 0;
+            if (parts.length == 3) {
+                hours = Long.parseLong(parts[0].trim());
+                index = 1;
+            }
+            long minutes = Long.parseLong(parts[index].trim());
+            double seconds = Double.parseDouble(parts[index + 1].trim().replace(',', '.'));
+            return hours * 3600000L + minutes * 60000L + Math.round(seconds * 1000);
+        } catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     private void updateAspectRatio() {
@@ -750,6 +1433,12 @@ public class PlayerActivity extends Activity {
         }
         if (endPanel != null) {
             endPanel.setVisibility(View.GONE);
+        }
+        if (tracksPanel != null) {
+            tracksPanel.setVisibility(View.GONE);
+        }
+        if (captionView != null) {
+            captionView.setVisibility(View.GONE);
         }
         releasePlayer();
         if (errorText != null) {
@@ -899,9 +1588,18 @@ public class PlayerActivity extends Activity {
             if (endPanel != null) {
                 endPanel.setVisibility(View.GONE);
             }
+            if (tracksPanel != null) {
+                tracksPanel.setVisibility(View.GONE);
+            }
+            if (captionView != null) {
+                captionView.setVisibility(View.GONE);
+            }
         } else {
             if (topBar != null) {
                 topBar.setVisibility(View.VISIBLE);
+            }
+            if (captionView != null && !cueText.isEmpty()) {
+                captionView.setVisibility(View.VISIBLE);
             }
             if (bottomBar != null) {
                 bottomBar.setVisibility(prepared && mediaPlayer != null && !resumePromptShowing

@@ -2,6 +2,19 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.35.0 — 2026-12-24
+
+### Added
+- **Audio and subtitle tracks in the Plex player**. A new **Tracks** button in the player's top bar opens an **Audio and subtitles** panel. It lists the audio tracks in the Plex file and the subtitle tracks Plex lists for it. Tap a track to use it.
+- **Audio**: tap an audio track to switch the player to it. The player picks the audio track Plex marks as selected. When the phone cannot switch tracks, the app keeps the old track and says so.
+- **Subtitles**: the app downloads text subtitles (SRT and WebVTT) from your Plex server and draws them at the bottom of the video. Pick **Off** to hide them. The subtitle Plex marks as selected turns on by itself when it is a text subtitle.
+- The choice applies while the player stays open. Each next episode loads its own tracks.
+
+### Note
+- Tracks come from your Plex server, so the Plex server must be reachable. The **Tracks** button shows for Plex videos only.
+- Image subtitles such as PGS cannot be drawn as text. They are listed with **image, not supported** and do not turn on.
+- Version 1.35.0 (versionCode 44). APK output is `dist/FieldOfStreams-1.35.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.34.1 — 2026-12-24
 
 ### Fixed

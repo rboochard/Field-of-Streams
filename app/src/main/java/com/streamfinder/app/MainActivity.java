@@ -253,13 +253,13 @@ public class MainActivity extends Activity {
     private void playSharedUri(Uri uri) {
         String title = displayNameFor(uri);
         PlayerActivity.launch(this, title, "Shared video", uri.toString(), "", "",
-                new String[0], new String[0], new String[0], new String[0]);
+                new String[0], new String[0], new String[0], new String[0], "", "");
     }
 
     private void playSharedUrl(String url) {
         Uri uri = Uri.parse(url);
         PlayerActivity.launch(this, titleFromUri(uri), "Shared video link", url, "", "",
-                new String[0], new String[0], new String[0], new String[0]);
+                new String[0], new String[0], new String[0], new String[0], "", "");
     }
 
     /** Puts shared words or a shared page link into Search and starts the search. */

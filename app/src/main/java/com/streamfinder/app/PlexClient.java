@@ -31,7 +31,7 @@ public final class PlexClient {
     private PlexClient() {}
 
     public static final String PRODUCT = "Field of Streams";
-    public static final String VERSION = "1.34.1";
+    public static final String VERSION = "1.35.0";
     private static final String PLEX_TV = "https://plex.tv";
     private static final String USER_AGENT = "FieldOfStreams/" + VERSION + " (Android)";
 
@@ -72,6 +72,42 @@ public final class PlexClient {
         public String videoCodec = "";
         public String audioCodec = "";
         public long durationMs;
+        public final List<Stream> streams = new ArrayList<>();
+    }
+
+    /** One audio, video, or subtitle stream inside a media part. */
+    public static final class Stream {
+        public String id = "";
+        /** 1 video, 2 audio, 3 subtitle. */
+        public int streamType = 0;
+        /** Track order inside the file, or -1 when Plex does not send one. */
+        public int index = -1;
+        public String codec = "";
+        public String languageCode = "";
+        public String language = "";
+        public String title = "";
+        public String displayTitle = "";
+        /** Plex address for a subtitle file, for example /library/streams/123. */
+        public String key = "";
+        public boolean selected = false;
+        public boolean forced = false;
+        public int channels = 0;
+
+        public boolean isAudio() {
+            return streamType == 2;
+        }
+
+        public boolean isSubtitle() {
+            return streamType == 3;
+        }
+
+        /** Image subtitles such as PGS cannot be drawn as text by this app. */
+        public boolean isImageSubtitle() {
+            String value = codec == null ? "" : codec.toLowerCase(Locale.US);
+            return "pgs".equals(value) || "pgssub".equals(value) || "hdmv_pgs_subtitle".equals(value)
+                    || "vobsub".equals(value) || "dvdsub".equals(value) || "dvd_subtitle".equals(value)
+                    || "dvbsub".equals(value) || "dvb_subtitle".equals(value);
+        }
     }
 
     public static final class Item {
@@ -559,6 +595,28 @@ public final class PlexClient {
         }
     }
 
+    /**
+     * Download address for a subtitle stream. Plex sends text subtitles as SRT
+     * when asked with encoding and format.
+     */
+    public static String subtitleUrl(String serverUrl, Stream stream) {
+        if (stream == null || serverUrl == null || serverUrl.isEmpty()) {
+            return "";
+        }
+        String path = stream.key == null ? "" : stream.key.trim();
+        int query = path.indexOf('?');
+        if (query >= 0) {
+            path = path.substring(0, query);
+        }
+        if (!path.startsWith("/library/streams/")) {
+            if (stream.id == null || stream.id.isEmpty()) {
+                return "";
+            }
+            path = "/library/streams/" + stream.id;
+        }
+        return normalizeServerUrl(serverUrl) + path + "?encoding=utf-8&format=srt";
+    }
+
     private static Item parseItem(JSONObject raw) {
         Item item = new Item();
         item.ratingKey = raw.optString("ratingKey", "");
@@ -586,6 +644,29 @@ public final class PlexClient {
                 part.videoCodec = videoCodec;
                 part.audioCodec = audioCodec;
                 part.durationMs = duration;
+                for (JSONObject streamRaw : objects(partRaw, "Stream")) {
+                    Stream stream = new Stream();
+                    stream.id = streamRaw.optString("id", "");
+                    stream.streamType = streamRaw.optInt("streamType", 0);
+                    stream.index = streamRaw.has("index") ? streamRaw.optInt("index", -1) : -1;
+                    stream.codec = streamRaw.optString("codec", "");
+                    stream.languageCode = streamRaw.optString("languageCode", "");
+                    stream.language = streamRaw.optString("language", "");
+                    stream.title = streamRaw.optString("title", "");
+                    stream.displayTitle = streamRaw.optString("extendedDisplayTitle", "");
+                    if (stream.displayTitle.isEmpty()) {
+                        stream.displayTitle = streamRaw.optString("displayTitle", "");
+                    }
+                    stream.key = streamRaw.optString("key", "");
+                    stream.selected = streamRaw.optBoolean("selected", false)
+                            || "1".equals(streamRaw.optString("selected", ""));
+                    stream.forced = streamRaw.optBoolean("forced", false)
+                            || "1".equals(streamRaw.optString("forced", ""));
+                    stream.channels = streamRaw.optInt("channels", 0);
+                    if (stream.streamType == 1 || stream.streamType == 2 || stream.streamType == 3) {
+                        part.streams.add(stream);
+                    }
+                }
                 if (!part.key.isEmpty()) {
                     item.parts.add(part);
                 }

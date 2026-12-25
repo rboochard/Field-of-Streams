@@ -2418,10 +2418,10 @@ final class PlexPane {
         }
         if (resumeNow) {
             PlayerActivity.launchResume(activity, title, subtitle, url, serverToken, key,
-                    keys, titles, subtitles, urls);
+                    keys, titles, subtitles, urls, serverUrl, clientId);
         } else {
             PlayerActivity.launch(activity, title, subtitle, url, serverToken, key,
-                    keys, titles, subtitles, urls);
+                    keys, titles, subtitles, urls, serverUrl, clientId);
         }
     }
 

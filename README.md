@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.34.1.apk](dist/FieldOfStreams-1.34.1.apk).
+1. Download [FieldOfStreams-1.35.0.apk](dist/FieldOfStreams-1.35.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -82,6 +82,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 - **Cast** button in the player. It opens the phone's own Cast or screen mirror settings. Pick a TV there, then return to play. This mirrors the phone screen to the TV. It does not stream directly to a Chromecast from inside the app.
 - Includes a manual server URL and token option for a server that discovery does not find.
 - The Plex token stays on this phone. Local Plex servers often use plain HTTP on a home network, so the app allows cleartext traffic for those connections.
+- **Tracks** in the player's top bar lists the audio tracks and subtitles Plex has for the file. Tap an audio track to switch to it. Text subtitles (SRT and WebVTT) download from your Plex server and show at the bottom of the video; image subtitles such as PGS cannot show. The track Plex marks as selected is picked on its own. The choice lasts while the player stays open.
 - Direct play only: Plex does not convert video for this app. If the phone cannot decode a file, the player shows an error with an "Open in Plex" button.
 
 Availability data comes from JustWatch. Sports data comes from ESPN, and soccer TV listings for games that ESPN leaves blank come from LiveSoccerTV. When JustWatch lists no theater for a movie, Find showtimes opens the Fandango or Atom Tickets search page; Field of Streams is not affiliated with either site and does not sell tickets. Plex library data comes from your own Plex server. Some links may be affiliate links. Availability, prices, and schedules can change. Field of Streams is not affiliated with any streaming service, Plex, or ESPN. Plex is a trademark of Plex, Inc.
@@ -94,7 +95,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.34.1.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.35.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 
