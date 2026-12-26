@@ -8,6 +8,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Exact alarms are used only when the phone allows them; otherwise the reminder is inexact. -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <!-- In-app update: open the phone's install screen for the APK from GitHub. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Let the app see these official streaming apps on Android 11+ so it can
          open them directly. No broad package visibility is requested. -->

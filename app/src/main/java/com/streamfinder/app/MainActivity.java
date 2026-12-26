@@ -145,6 +145,7 @@ public class MainActivity extends Activity {
     // State
     private SharedPreferences prefs;
     private final Handler main = new Handler(Looper.getMainLooper());
+    private boolean updateChecking = false;
     private ExecutorService netPool;
     /** Counts title screens opened, so a late response does not draw on a newer title. */
     private int detailSeq = 0;
@@ -461,6 +462,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        AppUpdater.onPause();
         if (sportsPane != null) {
             sportsPane.onHidden();
         }
@@ -478,6 +480,7 @@ public class MainActivity extends Activity {
         ShowAlerts.ensureScheduled(this);
         WidgetProvider.refresh(this);
         SportsWidgetProvider.refresh(this);
+        AppUpdater.onResume(this);
         if (showingDetail) {
             return;
         }
@@ -3754,12 +3757,93 @@ public class MainActivity extends Activity {
         backupNote.setLineSpacing(0, 1.15f);
         add(box, backupNote, MATCH, WRAP, 0, 8, 0, 0);
 
+        TextView updates = Ui.button(this, "Check for updates", 12, Ui.BTN_SECONDARY);
+        updates.setContentDescription("Check GitHub for a newer version of Field of Streams");
+        updates.setOnClickListener(v -> checkForUpdates());
+        add(box, updates, MATCH, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
+
+        String currentVersion = AppUpdater.currentVersion(this);
+        TextView updateNote = tv("Version " + (currentVersion.isEmpty() ? "unknown" : currentVersion)
+                        + ". Updates come from the Field of Streams releases page on GitHub.",
+                12, Ui.DIM, false);
+        updateNote.setLineSpacing(0, 1.15f);
+        add(box, updateNote, MATCH, WRAP, 0, 6, 0, 0);
+
         ScrollView scroll = new ScrollView(this);
         scroll.addView(box);
         new AlertDialog.Builder(this)
                 .setTitle("About Field of Streams")
                 .setView(scroll)
                 .setPositiveButton("Close", null)
+                .show();
+    }
+
+    /** Reads the latest GitHub release and shows the result in a dialog. */
+    private void checkForUpdates() {
+        if (updateChecking) {
+            return;
+        }
+        updateChecking = true;
+        Toast.makeText(this, "Checking GitHub for updates\u2026", Toast.LENGTH_SHORT).show();
+        try {
+            netPool.execute(() -> {
+                AppUpdater.Update found = null;
+                boolean failed = false;
+                try {
+                    found = AppUpdater.checkForUpdate(this);
+                } catch (Exception e) {
+                    failed = true;
+                }
+                final AppUpdater.Update result = found;
+                final boolean error = failed;
+                main.post(() -> {
+                    updateChecking = false;
+                    if (isFinishing() || isDestroyed()) {
+                        return;
+                    }
+                    showUpdateResult(result, error);
+                });
+            });
+        } catch (Exception e) {
+            updateChecking = false;
+            showUpdateResult(null, true);
+        }
+    }
+
+    private void showUpdateResult(final AppUpdater.Update update, boolean error) {
+        if (error || update == null) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Couldn't check for updates")
+                    .setMessage("Check your internet connection and try again.")
+                    .setPositiveButton("Close", null)
+                    .show();
+            return;
+        }
+        String current = update.currentVersion == null || update.currentVersion.isEmpty()
+                ? "unknown" : update.currentVersion;
+        if (!update.newer) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Field of Streams is up to date")
+                    .setMessage("You have version " + current + ". The latest release on GitHub is "
+                            + update.version + ".")
+                    .setPositiveButton("Close", null)
+                    .show();
+            return;
+        }
+        StringBuilder message = new StringBuilder();
+        message.append("Version ").append(update.version)
+                .append(" is available on GitHub. You have version ").append(current).append(".");
+        if (update.notes != null && !update.notes.isEmpty()) {
+            message.append("\n\n").append(update.notes);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Update available")
+                .setMessage(message.toString())
+                .setPositiveButton("Update", (dialog, which) ->
+                        AppUpdater.downloadAndInstall(this, update))
+                .setNeutralButton("GitHub page", (dialog, which) ->
+                        AppUpdater.openReleasePage(this, update))
+                .setNegativeButton("Close", null)
                 .show();
     }
 

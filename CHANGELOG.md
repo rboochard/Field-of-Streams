@@ -2,6 +2,16 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.50.0 — 2026-12-26
+
+### Added
+- **Update from GitHub.** The **i** (About) dialog now has **Check for updates**. It reads the latest release from the Field of Streams page on GitHub and shows the version you have. If a newer version is out, the dialog shows the new version number and release notes. Tap **Update** to download the APK from GitHub and open the phone's install screen. Tap **GitHub page** to open the release page in the browser. If you already have the latest version, the app says it is up to date.
+- On Android 8.0 and newer, the first update asks you to allow installs from Field of Streams in phone settings. The download starts when you return to the app. Your picks and settings stay when you install the update.
+
+### Note
+- Check for updates and the update download need an internet connection. The update APK comes from the GitHub releases page of Field of Streams.
+- Version 1.50.0 (versionCode 60). APK output is `dist/FieldOfStreams-1.50.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.49.0 — 2026-12-26
 
 ### Added
