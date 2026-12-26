@@ -1226,6 +1226,10 @@ final class FavoritesPane {
                 favorite ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
         toggle.setOnClickListener(v -> {
             Favorites.toggleTeam(prefs, team);
+            if (Favorites.isTeamFavorite(prefs, team)) {
+                TeamAlerts.ensureScheduled(activity);
+                checkTeamAlertsSoon();
+            }
             reloadFavorites();
             render(true);
         });
@@ -1265,6 +1269,24 @@ final class FavoritesPane {
         Favorites.removeTeam(prefs, team);
         reloadFavorites();
         render(true);
+    }
+
+    /** Runs a team game alert check in the background after a favorite team is added. */
+    private void checkTeamAlertsSoon() {
+        if (!TeamAlerts.isOn(activity)) {
+            return;
+        }
+        try {
+            pool.execute(() -> {
+                try {
+                    TeamAlerts.checkNow(activity);
+                } catch (Exception ignored) {
+                    // The next 12-hour check tries again.
+                }
+            });
+        } catch (Exception ignored) {
+            // The next 12-hour check tries again.
+        }
     }
 
     private void toggleFavoriteTitle(JustWatchClient.Title title) {

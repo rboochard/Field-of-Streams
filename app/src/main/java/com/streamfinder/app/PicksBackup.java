@@ -13,8 +13,8 @@ import java.util.Set;
 /**
  * Saves and restores the user's picks in one JSON file: teams, favorite titles and
  * theaters, Watch list, marked services, region, lists sorts, hidden suggestions,
- * game reminders, and Watch list alert settings. Plex sign-in, Plex progress, and
- * alert history stay on the phone.
+ * game reminders, team game alert settings, and Watch list alert settings. Plex
+ * sign-in, Plex progress, and alert history stay on the phone.
  */
 final class PicksBackup {
     static final int FORMAT = 1;
@@ -28,6 +28,7 @@ final class PicksBackup {
             "service_sort", "service_sort_dir", "service_sort_installed", "service_sort_plan",
             "recent",
             "game_reminders",
+            "team_alerts_on",
             "watch_alerts_on", "watch_alerts_country", "watch_alerts_language",
             "watch_alerts_free", "watch_alerts_pricedrop"
     };

@@ -2,6 +2,17 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.46.0 — 2026-12-26
+
+### Added
+- **Team game alerts on the Sports tab.** On the Sports tab, in **Team** > **My teams**, a **Team game alerts** card sends a phone alert when a favorite team has a game in the next 24 hours. For example: title "Celtics at Lakers", with "Today, 7:30 PM · NBA · TNT". Each game alerts once. The alert opens Field of Streams on the Sports tab, and its **Open** button opens the first service app or website for the game. The app checks when you turn alerts on, when you add a favorite team, when you open the Sports tab (at most once an hour), and every 12 hours in the background. Alerts stay on the phone and are set again after a phone restart or an app update.
+- A **Game alerts: On/Off** button on the **Team game alerts** card turns these alerts on or off. Team game alerts are off by default. The card shows a **Last checked** line when alerts are on, for example "Last checked: Today, 3:42 PM".
+- **Back up my picks** now includes the team game alert setting.
+
+### Note
+- Team game alerts need an internet connection. They come from the ESPN schedules that the Sports tab uses. A game that ESPN does not list cannot alert.
+- Version 1.46.0 (versionCode 55). APK output is `dist/FieldOfStreams-1.46.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.45.0 — 2026-12-25
 
 ### Added

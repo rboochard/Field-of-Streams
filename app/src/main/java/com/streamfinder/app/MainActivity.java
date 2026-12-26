@@ -187,6 +187,7 @@ public class MainActivity extends Activity {
         loadMyServices();
         GameReminders.rescheduleAll(this);
         WatchAlerts.ensureScheduled(this);
+        TeamAlerts.ensureScheduled(this);
         netPool = Executors.newCachedThreadPool();
 
         setupWindow();
@@ -449,6 +450,7 @@ public class MainActivity extends Activity {
         // when the user returns from Android settings.
         GameReminders.rescheduleAll(this);
         WatchAlerts.ensureScheduled(this);
+        TeamAlerts.ensureScheduled(this);
         if (showingDetail) {
             return;
         }

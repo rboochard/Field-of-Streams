@@ -102,6 +102,7 @@ final class SportsPane {
     private int myGamesSeq = 0;
     private String favTeamsKey = "";
     private String reminderSignature = "";
+    private TextView teamAlertsCheckedView;
 
     // Live score auto-refresh while the Sports tab is on screen.
     private boolean liveRefreshEnabled = false;
@@ -167,6 +168,11 @@ final class SportsPane {
             myGamesError = "";
             myGamesFromCache = false;
             loadMyTeamsGames();
+        }
+        // Team game alerts check at most once an hour when the Sports tab opens.
+        if (TeamAlerts.isOn(activity) && !favTeams.isEmpty()
+                && System.currentTimeMillis() - TeamAlerts.lastChecked(activity) > 60L * 60 * 1000) {
+            checkTeamAlertsNow();
         }
         // A reminder or the marked services may have changed while the app was in the background.
         String services = WatchAlerts.myServices(prefs).toString();
@@ -985,6 +991,7 @@ final class SportsPane {
     private void render(boolean keepScroll) {
         final int oldScrollY = scroll.getScrollY();
         reminderSignature = currentReminderSignature();
+        teamAlertsCheckedView = null;
         content.removeAllViews();
 
         TextView intro = tv(myTeamsView
@@ -1096,6 +1103,9 @@ final class SportsPane {
 
     private void addMyTeamsSection() {
         addHeading("MY TEAMS", 16);
+        if (!favTeams.isEmpty()) {
+            add(content, buildTeamAlertsCard(), MATCH, WRAP, 0, 10, 0, 0);
+        }
         if (myGamesFromCache && !myGames.isEmpty()) {
             add(content, savedBanner(SAVED_SCORES_NOTE), MATCH, WRAP, 0, 10, 0, 0);
         }
@@ -1151,6 +1161,87 @@ final class SportsPane {
 
     private LinearLayout buildMyGameCard(final SportsClient.Event event) {
         return buildGameCard(event, true);
+    }
+
+    /** Card that turns team game alerts on or off for the favorite teams. */
+    private View buildTeamAlertsCard() {
+        LinearLayout card = cardBox();
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        boolean on = TeamAlerts.isOn(activity);
+        card.addView(tv("Team game alerts", 14.5f, Ui.TEXT, true),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
+        String body;
+        if (on) {
+            body = "On. You get a phone alert when a favorite team has a game in the next 24 hours. "
+                    + "The app checks every 12 hours and when you open Sports.";
+        } else {
+            body = "Get a phone alert when a favorite team has a game in the next 24 hours, "
+                    + "for example \"Today, 7:30 PM\".";
+        }
+        TextView bodyView = tv(body, 12.5f, Ui.MUTED, false);
+        bodyView.setLineSpacing(0, 1.15f);
+        add(card, bodyView, MATCH, WRAP, 0, 5, 0, 0);
+        if (on) {
+            TextView checked = tv(TeamAlerts.lastCheckedText(TeamAlerts.lastChecked(activity)),
+                    12f, Ui.DIM, false);
+            teamAlertsCheckedView = checked;
+            add(card, checked, MATCH, WRAP, 0, 5, 0, 0);
+        }
+        TextView toggle = Ui.button(activity, on ? "Game alerts: On" : "Game alerts: Off", 12,
+                on ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        toggle.setContentDescription(on
+                ? "Team game alerts on. Tap to turn off team game alerts."
+                : "Team game alerts off. Tap to turn on team game alerts.");
+        toggle.setOnClickListener(v -> toggleTeamAlerts());
+        add(card, toggle, WRAP, dp(Ui.BTN_HEIGHT), 0, 10, 0, 0);
+        return card;
+    }
+
+    /** Turns team game alerts on or off, and asks for the notification permission when needed. */
+    private void toggleTeamAlerts() {
+        if (TeamAlerts.isOn(activity)) {
+            TeamAlerts.setOn(activity, false);
+            render(true);
+            Toast.makeText(activity, "Team game alerts off.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 33
+                && activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(activity,
+                    "Allow notifications so game alerts can show. Tap Game alerts again after you allow them.",
+                    Toast.LENGTH_LONG).show();
+            ensureNotificationPermission();
+            return;
+        }
+        TeamAlerts.setOn(activity, true);
+        render(true);
+        Toast.makeText(activity, "Team game alerts on.", Toast.LENGTH_SHORT).show();
+        checkTeamAlertsNow();
+    }
+
+    /** Checks the favorite team schedules in the background and updates the Last checked line. */
+    private void checkTeamAlertsNow() {
+        if (!TeamAlerts.isOn(activity) || favTeams.isEmpty()) {
+            return;
+        }
+        try {
+            pool.execute(() -> {
+                try {
+                    TeamAlerts.checkNow(activity);
+                } catch (Exception ignored) {
+                    // The next 12-hour check tries again.
+                }
+                main.post(() -> {
+                    TextView view = teamAlertsCheckedView;
+                    if (view != null && TeamAlerts.isOn(activity)) {
+                        view.setText(TeamAlerts.lastCheckedText(TeamAlerts.lastChecked(activity)));
+                    }
+                });
+            });
+        } catch (Exception ignored) {
+            // The next 12-hour check tries again.
+        }
     }
 
     /** Horizontal card that matches the Plex video cards. */

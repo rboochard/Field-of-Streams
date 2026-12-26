@@ -103,6 +103,11 @@
             android:name=".WatchAlertReceiver"
             android:exported="false" />
 
+        <!-- Runs the team game alert check every 12 hours. -->
+        <receiver
+            android:name=".TeamAlertReceiver"
+            android:exported="false" />
+
         <!-- Sets saved game reminders again after a reboot or an app update. -->
         <receiver
             android:name=".ReminderBootReceiver"
