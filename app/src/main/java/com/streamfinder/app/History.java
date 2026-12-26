@@ -60,10 +60,12 @@ final class History {
                 return "plex:" + base;
             }
             String value = id == null ? "" : id;
+            // Each JustWatch episode gets its own key, so episodes of one show do not replace each other.
+            String suffix = isEpisode() ? "|s" + season + "e" + episode : "";
             if (!value.isEmpty()) {
-                return value;
+                return value + suffix;
             }
-            return ((title == null ? "" : title) + "|" + year).toLowerCase(Locale.US);
+            return ((title == null ? "" : title) + "|" + year + suffix).toLowerCase(Locale.US);
         }
 
         /** Full name for the list: the movie title, or "Show · S01E01 · Episode". */
@@ -153,6 +155,42 @@ final class History {
         entry.posterUrl = title.posterUrl == null ? "" : title.posterUrl;
         entry.overview = title.overview == null ? "" : title.overview;
         entry.justWatchUrl = title.justWatchUrl == null ? "" : title.justWatchUrl;
+        entry.watchedAt = System.currentTimeMillis();
+        return entry;
+    }
+
+    /** A history entry for one episode of a JustWatch show, from TVmaze episode data. */
+    static Entry fromEpisode(JustWatchClient.Title show, TvMaze.Episode episode) {
+        if (show == null || episode == null) {
+            return null;
+        }
+        return fromEpisode(show.id, show.title, show.year, show.posterUrl, show.justWatchUrl,
+                show.overview, episode);
+    }
+
+    /** A history entry for one episode when the show details are saved values. */
+    static Entry fromEpisode(String showId, String showName, int showYear, String posterUrl,
+                             String justWatchUrl, String showOverview, TvMaze.Episode episode) {
+        if (episode == null) {
+            return null;
+        }
+        String showText = showName == null ? "" : showName.trim();
+        if (showText.isEmpty()) {
+            return null;
+        }
+        Entry entry = new Entry();
+        entry.id = showId == null ? "" : showId;
+        entry.source = "";
+        entry.type = "EPISODE";
+        entry.title = episode.title == null ? "" : episode.title;
+        entry.show = showText;
+        entry.season = episode.season;
+        entry.episode = episode.number;
+        entry.year = showYear;
+        entry.posterUrl = posterUrl == null ? "" : posterUrl;
+        entry.overview = episode.overview != null && !episode.overview.isEmpty()
+                ? episode.overview : (showOverview == null ? "" : showOverview);
+        entry.justWatchUrl = justWatchUrl == null ? "" : justWatchUrl;
         entry.watchedAt = System.currentTimeMillis();
         return entry;
     }

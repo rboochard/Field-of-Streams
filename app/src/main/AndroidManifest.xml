@@ -79,6 +79,14 @@
                 <data android:scheme="content" android:mimeType="video/*" />
                 <data android:scheme="file" android:mimeType="video/*" />
             </intent-filter>
+            <!-- Open with: open a JustWatch title page link in Search. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="www.justwatch.com" />
+                <data android:scheme="https" android:host="justwatch.com" />
+            </intent-filter>
             <!-- Home-screen shortcuts: Watch list and Sports. -->
             <meta-data
                 android:name="android.app.shortcuts"
@@ -107,6 +115,24 @@
         <receiver
             android:name=".TeamAlertReceiver"
             android:exported="false" />
+
+        <!-- Runs the new episode alert check every 12 hours. -->
+        <receiver
+            android:name=".ShowAlertReceiver"
+            android:exported="false" />
+
+        <!-- Home-screen widget: next episode to watch and next favorite team game. -->
+        <receiver
+            android:name=".WidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
 
         <!-- Sets saved game reminders again after a reboot or an app update. -->
         <receiver

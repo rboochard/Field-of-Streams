@@ -31,6 +31,7 @@ final class PicksBackup {
             "recent",
             "game_reminders",
             "team_alerts_on",
+            "show_alerts_on",
             "watch_alerts_on", "watch_alerts_country", "watch_alerts_language",
             "watch_alerts_free", "watch_alerts_pricedrop"
     };

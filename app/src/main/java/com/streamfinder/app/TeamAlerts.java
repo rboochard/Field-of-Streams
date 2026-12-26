@@ -87,12 +87,18 @@ final class TeamAlerts {
         if (!on) {
             clearPosted(app, prefs);
         }
-        prefs.edit().putBoolean(PREF_ON, on)
-                .remove(PREF_SENT).remove(PREF_LAST_CHECKED).apply();
+        SharedPreferences.Editor editor = prefs.edit().putBoolean(PREF_ON, on)
+                .remove(PREF_SENT).remove(PREF_LAST_CHECKED);
+        if (!on) {
+            // The widget no longer shows a next game when team game alerts are off.
+            editor.remove(WidgetProvider.PREF_NEXT_GAME).remove(WidgetProvider.PREF_NEXT_GAME_AT);
+        }
+        editor.apply();
         if (on) {
             ensureScheduled(app);
         } else {
             cancelAlarm(app);
+            WidgetProvider.refresh(app);
         }
     }
 
@@ -128,6 +134,9 @@ final class TeamAlerts {
         }
         List<Favorites.Team> teams = Favorites.loadTeams(prefs);
         if (teams.isEmpty()) {
+            prefs.edit().remove(WidgetProvider.PREF_NEXT_GAME)
+                    .remove(WidgetProvider.PREF_NEXT_GAME_AT).apply();
+            WidgetProvider.refresh(app);
             return;
         }
         List<SportsClient.Event> found = fetchUpcoming(teams);
@@ -157,6 +166,19 @@ final class TeamAlerts {
                 return Long.compare(a.startMillis, b.startMillis);
             }
         });
+
+        // Save the next game for the home-screen widget.
+        if (upcoming.isEmpty()) {
+            prefs.edit().remove(WidgetProvider.PREF_NEXT_GAME)
+                    .remove(WidgetProvider.PREF_NEXT_GAME_AT).apply();
+        } else {
+            SportsClient.Event first = upcoming.get(0);
+            prefs.edit().putString(WidgetProvider.PREF_NEXT_GAME,
+                    "Next game: " + GameReminders.matchupFor(first) + " \u00B7 "
+                            + GameReminders.timeText(first.startMillis))
+                    .putLong(WidgetProvider.PREF_NEXT_GAME_AT, first.startMillis).apply();
+        }
+        WidgetProvider.refresh(app);
 
         // Two checks can run at once (the Sports tab and the 12-hour alarm), so read and write under one lock.
         synchronized (LOCK) {

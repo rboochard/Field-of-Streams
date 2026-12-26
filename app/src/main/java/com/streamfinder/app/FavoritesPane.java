@@ -81,6 +81,23 @@ final class FavoritesPane {
     private final List<Favorites.Theater> favTheaters = new ArrayList<>();
     private final List<History.Entry> historyEntries = new ArrayList<>();
 
+    /** Next episode to watch for shows tracked in History. */
+    private static final class NextUp {
+        String showId;
+        String show;
+        int year;
+        String posterUrl;
+        String justWatchUrl;
+        String overview;
+        TvMaze.Episode episode;
+    }
+
+    private final List<NextUp> nextUp = new ArrayList<>();
+    private boolean nextUpLoading = false;
+    private String nextUpLoadedKey = "";
+    private String nextUpLoadingKey = "";
+    private int nextUpSeq = 0;
+
     private boolean loaded = false;
     private boolean favoritesDirty = false;
     private boolean regionDirty = false;
@@ -177,6 +194,7 @@ final class FavoritesPane {
             return;
         }
         reloadFavorites();
+        checkShowAlertsSoon();
         if (!loaded || favoritesDirty) {
             favoritesDirty = false;
             loaded = true;
@@ -219,6 +237,7 @@ final class FavoritesPane {
     void shutdown() {
         addSeq++;
         cinemaSeq++;
+        nextUpSeq++;
     }
 
     private void refreshAll() {
@@ -999,6 +1018,87 @@ final class FavoritesPane {
                 add(parent, buildFavoriteTitleCard(fav), MATCH, WRAP, 0, 9, 0, 0);
             }
         }
+
+        LinearLayout alertsCard = buildShowAlertsCard();
+        if (alertsCard != null) {
+            add(parent, alertsCard, MATCH, WRAP, 0, 18, 0, 0);
+        }
+    }
+
+    /** Card on the Movies & shows view that turns new episode alerts on or off. */
+    private LinearLayout buildShowAlertsCard() {
+        boolean hasShow = false;
+        for (Favorites.Title fav : favoriteTitles) {
+            if (fav != null && fav.isShow() && !fav.isPlex()) {
+                hasShow = true;
+                break;
+            }
+        }
+        if (!hasShow) {
+            return null;
+        }
+        LinearLayout card = cardBox();
+        card.addView(tv("New episode alerts", 16, Ui.TEXT, true),
+                new LinearLayout.LayoutParams(MATCH, WRAP));
+        TextView body = tv("Get a phone alert when a favorite TV show has a new episode, for example \u201CSeverance: S02E03 is out today\u201D. "
+                        + "Episode dates come from TVmaze. The app checks when you turn alerts on, when this tab opens (at most once an hour), and every 12 hours in the background.",
+                13, Ui.MUTED, false);
+        body.setLineSpacing(0, 1.15f);
+        add(card, body, MATCH, WRAP, 0, 5, 0, 0);
+
+        final boolean on = ShowAlerts.isOn(activity);
+        TextView toggle = Ui.button(activity, "Episode alerts: " + (on ? "On" : "Off"), 12,
+                on ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        toggle.setContentDescription(on
+                ? "New episode alerts are on. Tap to turn them off."
+                : "New episode alerts are off. Tap to turn them on.");
+        toggle.setOnClickListener(v -> {
+            boolean turnOn = !ShowAlerts.isOn(activity);
+            ShowAlerts.setOn(activity, turnOn);
+            if (turnOn) {
+                ShowAlerts.ensureScheduled(activity);
+                checkShowAlertsSoon(true);
+            }
+            render(true);
+        });
+        add(card, toggle, WRAP, dp(Ui.BTN_HEIGHT), 0, 12, 0, 0);
+
+        if (on) {
+            add(card, tv(ShowAlerts.lastCheckedText(ShowAlerts.lastChecked(activity)), 11.5f, Ui.DIM, false),
+                    MATCH, WRAP, 0, 8, 0, 0);
+        }
+        return card;
+    }
+
+    /** Checks for new episodes in the background when alerts are on. */
+    private void checkShowAlertsSoon() {
+        checkShowAlertsSoon(false);
+    }
+
+    private void checkShowAlertsSoon(final boolean force) {
+        if (!ShowAlerts.isOn(activity)) {
+            return;
+        }
+        try {
+            pool.execute(() -> {
+                try {
+                    if (force) {
+                        ShowAlerts.checkNow(activity);
+                    } else {
+                        ShowAlerts.checkIfDue(activity);
+                    }
+                } catch (Exception ignored) {
+                    // The next 12-hour check tries again.
+                }
+                main.post(() -> {
+                    if (favView == VIEW_TITLES && !pickerOpen) {
+                        render(true);
+                    }
+                });
+            });
+        } catch (Exception ignored) {
+            // The next 12-hour check tries again.
+        }
     }
 
     private LinearLayout buildAddRow(final JustWatchClient.Title title) {
@@ -1085,16 +1185,18 @@ final class FavoritesPane {
     }
 
     private void renderHistoryView(LinearLayout parent) {
-        TextView intro = tv("Movies and episodes you marked as watched, newest first. Tap a title to open it again.",
+        TextView intro = tv("Movies and episodes you marked as watched, newest first. Tap a title to open it again. On a TV show page, Mark next episode as watched keeps track of where you are.",
                 13.5f, Ui.MUTED, false);
         intro.setLineSpacing(0, 1.15f);
         add(parent, intro, MATCH, WRAP, 0, 12, 0, 0);
 
         if (historyEntries.isEmpty()) {
+            nextUp.clear();
+            nextUpLoadedKey = "";
             LinearLayout card = cardBox();
             card.addView(tv("No watched titles yet", 16, Ui.TEXT, true),
                     new LinearLayout.LayoutParams(MATCH, WRAP));
-            TextView body = tv("Open a movie and tap Mark as watched. On a Plex movie or episode, tap Mark as watched too. They then show here.",
+            TextView body = tv("Open a movie and tap Mark as watched. On a TV show, tap Mark next episode as watched. On a Plex movie or episode, tap Mark as watched too. They then show here.",
                     13, Ui.MUTED, false);
             body.setLineSpacing(0, 1.15f);
             add(card, body, MATCH, WRAP, 0, 5, 0, 0);
@@ -1102,10 +1204,213 @@ final class FavoritesPane {
             return;
         }
 
+        ensureNextUp();
+        if (nextUpLoading && nextUp.isEmpty()) {
+            add(parent, tv("Checking for the next episode\u2026", 12.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 12, 0, 0);
+        }
+        if (!nextUp.isEmpty()) {
+            add(parent, heading("NEXT UP"), MATCH, WRAP, 0, 16, 0, 0);
+            for (final NextUp item : nextUp) {
+                add(parent, buildNextUpCard(item), MATCH, WRAP, 0, 9, 0, 0);
+            }
+        }
+
         add(parent, heading("WATCHED HISTORY"), MATCH, WRAP, 0, 16, 0, 0);
         for (final History.Entry entry : historyEntries) {
             add(parent, buildHistoryCard(entry), MATCH, WRAP, 0, 9, 0, 0);
         }
+    }
+
+    /** Key of the tracked shows and watched episodes, so Next up loads again when they change. */
+    private String nextUpKeyFromHistory() {
+        StringBuilder key = new StringBuilder();
+        Set<String> seen = new HashSet<>();
+        for (History.Entry entry : historyEntries) {
+            if (entry == null || !entry.isEpisode() || entry.isPlex()) {
+                continue;
+            }
+            String show = entry.show == null ? "" : entry.show.trim();
+            if (show.isEmpty() || entry.id == null || entry.id.isEmpty()) {
+                continue;
+            }
+            if (!seen.add(entry.id + "|" + show.toLowerCase(Locale.US))) {
+                continue;
+            }
+            key.append(entry.id).append('|').append(show.toLowerCase(Locale.US)).append('\n');
+            for (History.Entry other : historyEntries) {
+                if (other == null || !other.isEpisode() || other.isPlex()) {
+                    continue;
+                }
+                boolean sameShow = (other.id != null && other.id.equals(entry.id))
+                        || (other.show != null && other.show.equalsIgnoreCase(show));
+                if (sameShow) {
+                    key.append(other.season).append('x').append(other.episode).append(',');
+                }
+            }
+            key.append('\n');
+        }
+        return key.toString();
+    }
+
+    /** Loads the next unwatched episode for each show tracked in History. */
+    private void ensureNextUp() {
+        final String key = nextUpKeyFromHistory();
+        if (key.isEmpty()) {
+            nextUp.clear();
+            nextUpLoadedKey = "";
+            nextUpLoading = false;
+            nextUpSeq++;
+            return;
+        }
+        if (key.equals(nextUpLoadedKey)) {
+            return;
+        }
+        if (nextUpLoading && key.equals(nextUpLoadingKey)) {
+            return;
+        }
+        if (!key.equals(nextUpLoadedKey)) {
+            // The watched list changed. Do not show the old Next up card while the new one loads.
+            nextUp.clear();
+        }
+        nextUpLoadingKey = key;
+        nextUpLoading = true;
+        final int mySeq = ++nextUpSeq;
+        final List<History.Entry> snapshot = new ArrayList<>(historyEntries);
+        final String usedKey = key;
+        try {
+            pool.execute(() -> {
+                final List<NextUp> found = new ArrayList<>();
+                Set<String> seen = new HashSet<>();
+                for (History.Entry entry : snapshot) {
+                    if (found.size() >= 3) {
+                        break;
+                    }
+                    if (entry == null || !entry.isEpisode() || entry.isPlex()) {
+                        continue;
+                    }
+                    String show = entry.show == null ? "" : entry.show.trim();
+                    if (show.isEmpty() || entry.id == null || entry.id.isEmpty()) {
+                        continue;
+                    }
+                    if (!seen.add(entry.id + "|" + show.toLowerCase(Locale.US))) {
+                        continue;
+                    }
+                    try {
+                        TvMaze.Show tvm = TvMaze.findShow(prefs, show, entry.year);
+                        List<TvMaze.Episode> episodes = TvMaze.episodes(prefs, tvm.id);
+                        int lastSeason = -1;
+                        int lastNumber = -1;
+                        boolean hasWatched = false;
+                        for (History.Entry other : snapshot) {
+                            if (other == null || !other.isEpisode() || other.isPlex()) {
+                                continue;
+                            }
+                            boolean sameShow = (other.id != null && other.id.equals(entry.id))
+                                    || (other.show != null && other.show.equalsIgnoreCase(show));
+                            if (!sameShow) {
+                                continue;
+                            }
+                            if (!hasWatched || other.season > lastSeason
+                                    || (other.season == lastSeason && other.episode > lastNumber)) {
+                                lastSeason = other.season;
+                                lastNumber = other.episode;
+                                hasWatched = true;
+                            }
+                        }
+                        TvMaze.Episode next = TvMaze.nextEpisode(episodes, lastSeason, lastNumber, hasWatched);
+                        if (next == null) {
+                            continue;
+                        }
+                        NextUp item = new NextUp();
+                        item.showId = entry.id;
+                        item.show = show;
+                        item.year = entry.year;
+                        item.posterUrl = entry.posterUrl;
+                        item.justWatchUrl = entry.justWatchUrl;
+                        item.overview = entry.overview;
+                        item.episode = next;
+                        found.add(item);
+                    } catch (Exception ignored) {
+                        // Skip a show when TVmaze cannot be reached and has no saved episodes.
+                    }
+                }
+                main.post(() -> {
+                    if (mySeq != nextUpSeq) {
+                        return;
+                    }
+                    nextUp.clear();
+                    nextUp.addAll(found);
+                    nextUpLoadedKey = usedKey;
+                    nextUpLoading = false;
+                    if (favView == VIEW_HISTORY && !pickerOpen) {
+                        render(true);
+                    }
+                });
+            });
+        } catch (Exception e) {
+            nextUpLoading = false;
+        }
+    }
+
+    private LinearLayout buildNextUpCard(final NextUp item) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setBackground(Ui.cardRipple());
+        card.setPadding(dp(11), dp(11), dp(11), dp(11));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setContentDescription(item.show + ", next episode " + item.episode.code());
+        card.setOnClickListener(v -> openShowDetail(item.showId, item.show, item.year,
+                item.posterUrl, item.justWatchUrl, item.overview));
+
+        card.addView(posterBox(item.posterUrl, item.show, dp(58), dp(86)),
+                new LinearLayout.LayoutParams(dp(58), dp(86)));
+
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        columnParams.leftMargin = dp(12);
+        card.addView(column, columnParams);
+
+        TextView name = tv(item.show, 15, Ui.TEXT, true);
+        int nameHeight = Ui.fitLines(name, 15, 2, 8f);
+        column.addView(name, new LinearLayout.LayoutParams(MATCH, nameHeight));
+
+        String epLine = "Next: " + item.episode.code()
+                + (item.episode.title == null || item.episode.title.isEmpty() ? "" : " \u00B7 " + item.episode.title);
+        TextView epView = tv(epLine, 12.5f, Ui.TEXT, false);
+        epView.setLineSpacing(0, 1.12f);
+        epView.setMaxLines(2);
+        epView.setEllipsize(TextUtils.TruncateAt.END);
+        add(column, epView, MATCH, WRAP, 0, 3, 0, 0);
+
+        if (item.episode.airdate != null && !item.episode.airdate.isEmpty()) {
+            add(column, tv("Air date: " + item.episode.airdate, 11.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 2, 0, 0);
+        }
+
+        TextView mark = Ui.button(activity, "Mark " + item.episode.code() + " as watched", 10.5f,
+                Ui.BTN_SECONDARY);
+        mark.setContentDescription("Mark " + item.episode.code() + " of " + item.show + " as watched");
+        mark.setOnClickListener(v -> markNextUpWatched(item));
+        add(column, mark, WRAP, dp(34), 0, 8, 0, 0);
+        return card;
+    }
+
+    private void markNextUpWatched(NextUp item) {
+        if (item == null || item.episode == null) {
+            return;
+        }
+        History.Entry episode = History.fromEpisode(item.showId, item.show, item.year,
+                item.posterUrl, item.justWatchUrl, item.overview, item.episode);
+        if (History.markWatched(prefs, episode)) {
+            Toast.makeText(activity, "Marked " + item.episode.code() + " as watched.",
+                    Toast.LENGTH_SHORT).show();
+        }
+        WidgetProvider.refresh(activity);
+        reloadFavorites();
+        render(true);
     }
 
     private LinearLayout buildHistoryCard(final History.Entry entry) {
@@ -1180,6 +1485,11 @@ final class FavoritesPane {
             listener.openPlex(entry);
             return;
         }
+        if (entry.isEpisode()) {
+            openShowDetail(entry.id, entry.show, entry.year, entry.posterUrl,
+                    entry.justWatchUrl, entry.overview);
+            return;
+        }
         final Favorites.Title lookup = entry.toFavoritesTitle();
         final String query = WatchListPane.lookupQuery(lookup);
         if (query.isEmpty()) {
@@ -1216,9 +1526,62 @@ final class FavoritesPane {
             return;
         }
         History.remove(prefs, entry.key());
+        WidgetProvider.refresh(activity);
         reloadFavorites();
         render(true);
         Toast.makeText(activity, "Removed from watched history.", Toast.LENGTH_SHORT).show();
+    }
+
+    /** Opens the show page for a show tracked in History, with fresh offers from JustWatch. */
+    private void openShowDetail(final String showId, final String showName, final int year,
+                                final String posterUrl, final String justWatchUrl, final String overview) {
+        if (listener == null || showName == null || showName.trim().isEmpty()) {
+            return;
+        }
+        final String usedCountry = country;
+        final String usedLanguage = language;
+        final String usedShow = showName.trim();
+        final JustWatchClient.Title fallback = showFallbackTitle(showId, usedShow, year, posterUrl,
+                justWatchUrl, overview);
+        try {
+            pool.execute(() -> {
+                JustWatchClient.Title match = null;
+                try {
+                    List<JustWatchClient.Title> results = JustWatchClient.search(
+                            usedShow, usedCountry, usedLanguage, "SHOW");
+                    Favorites.Title lookup = new Favorites.Title();
+                    lookup.id = showId;
+                    lookup.type = "SHOW";
+                    lookup.title = usedShow;
+                    lookup.year = year;
+                    match = WatchListPane.bestMatch(results, lookup);
+                } catch (Exception ignored) {
+                    // Use the saved details below.
+                }
+                final JustWatchClient.Title open = match != null ? match : fallback;
+                main.post(() -> {
+                    if (listener != null) {
+                        listener.openTitle(open);
+                    }
+                });
+            });
+        } catch (Exception e) {
+            listener.openTitle(fallback);
+        }
+    }
+
+    /** Saved show details, used when the JustWatch lookup fails. */
+    static JustWatchClient.Title showFallbackTitle(String showId, String showName, int year,
+                                                   String posterUrl, String justWatchUrl, String overview) {
+        JustWatchClient.Title title = new JustWatchClient.Title();
+        title.id = showId == null ? "" : showId;
+        title.type = "SHOW";
+        title.title = showName == null ? "" : showName;
+        title.year = year;
+        title.posterUrl = posterUrl == null ? "" : posterUrl;
+        title.overview = overview == null ? "" : overview;
+        title.justWatchUrl = justWatchUrl == null ? "" : justWatchUrl;
+        return title;
     }
 
     private void renderPicker(LinearLayout parent) {

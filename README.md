@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.47.0.apk](dist/FieldOfStreams-1.47.0.apk).
+1. Download [FieldOfStreams-1.48.0.apk](dist/FieldOfStreams-1.48.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -26,8 +26,11 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Compare offers as Free, Subscription, Rent, Buy, or In theaters.
 - Movies in theaters show an **In theaters** badge and ticket links for theater chains and ticket sellers (for example Fandango, AMC Theatres, and Atom Tickets). In-theater movies still show when you filter by your streaming services.
 - When JustWatch lists no theater for a movie, the detail screen shows **Find showtimes**, which opens the Fandango search page for the title, and **Atom Tickets**, which opens the Atom Tickets search page. A credit names both sites.
+- **Share into Field of Streams.** Share a link or a name from another app and pick Field of Streams, for example from a browser, chat, or notes. The app opens Search with that title. Share or open a JustWatch title link and the app searches for the title in the link. A shared video file or direct video link still opens in the player.
 - On a title screen, **Share** in the top bar opens the Android share sheet with the title name, year, and its JustWatch page link. When the service app is on your phone, the offer button says **Open in app** and opens the title inside that app (the app's start screen when the app does not take the link). Otherwise the button opens the link in the browser. Watch list service buttons also open inside the installed service app.
 - On a movie title screen, **Mark as watched** adds the movie to your watched history on the Favorites tab under **History**. The button then says **✓ Watched**. Tap it again to remove the movie from history.
+- On a TV show title screen, **Your Episodes** shows the next episode to watch, the last episode you marked, and the air date, with a **Mark S01E01 as watched** button. Episode titles and air dates come from TVmaze. Marked episodes go in your watched history on the Favorites tab under **History**. When every episode is watched, the card says **All caught up**.
+- Title screens end with **More like this**: a row of similar movies and shows from JustWatch. Tap one to open it.
 - Pick favorite theaters in Favorites under **Theaters**. On a movie detail screen, favorite theaters show first in the **In theaters** section with a **Favorite theater** label.
 - Local theaters with a showtimes link, such as Big Rapids Theater, show in a **Your theaters** card on movie detail screens with a **Showtimes** button that opens the theater's own showtimes page.
 - The **In theaters** chip shows movies with showtimes in your region, or searches only in-theater movies when you type a title. If JustWatch sends an empty list on a brief error, the app tries the search one more time.
@@ -37,8 +40,9 @@ The APK is signed for local sideloading. It is not on Google Play.
 - When your Plex server is connected, Search also shows matches from your Plex library in an "On your Plex" section. Tap a Plex result to open it in Plex.
 - Mark your services on the Services tab. Search and title details then show offers from those services only. With none marked, all services show.
 - Switch the availability region (for example, US or GB) in the **About** dialog. Tap the **i** button in the top bar of any tab.
-- **Back up and restore your picks** in the **About** dialog. **Back up my picks** saves your teams, favorites and theaters, Watch list, watched history, marked services, region, list sorts, reminders, the team game alert setting, and Watch list alert settings (including the price drop setting) to one JSON file. **Restore my picks** replaces them on this phone from that file. Plex sign-in, Plex progress, and alert history stay on the phone. Android backup also saves your picks; Plex sign-in, Plex playback positions, and saved Plex library data stay on the phone.
+- **Back up and restore your picks** in the **About** dialog. **Back up my picks** saves your teams, favorites and theaters, Watch list, watched history, marked services, region, list sorts, reminders, the team game alert setting, the new episode alert setting, and Watch list alert settings (including the price drop setting) to one JSON file. **Restore my picks** replaces them on this phone from that file. Plex sign-in, Plex progress, and alert history stay on the phone. Android backup also saves your picks; Plex sign-in, Plex playback positions, and saved Plex library data stay on the phone.
 - **First-run setup.** On the first start, a **Welcome to Field of Streams** dialog asks for your region and offers to mark the service apps on your phone.
+- **Home-screen widget.** Add the Field of Streams widget to your home screen (long-press the home screen, then **Widgets**). It shows the next episode to watch from your History, the count of titles on your Watch list, and the next favorite team game when a team game alert check has saved one. The game line hides after the game starts. Tap it to open the app.
 - The bottom bar has five tabs: **Search**, **Sports**, **Favorites**, **For you**, and **Services**. Every tab has the same top bar: the tab name, a **Refresh** button, and the **i** (About) button.
 - Long-press the app icon on the home screen for two shortcuts: **Watch list** and **Sports**. Tap one to open that screen.
 - Open official service apps and websites from the Services tab.
@@ -70,8 +74,8 @@ The APK is signed for local sideloading. It is not on Google Play.
 - **Add your own theater** takes a theater name and a showtimes link, so a small local theater can be a favorite too. Its **Showtimes** button then shows on movie detail screens.
 - The Teams view lists your favorite teams and has an **Add teams** button that opens the team picker. Their upcoming games show on the Sports tab in the Team menu under **My teams**.
 - The team picker has a name search and the same League menu as Sports, with all leagues, including soccer.
-- The **Movies & shows** view lists the movies and shows you like as favorites. Add one with the search field there, or tap **Add to favorites** on any title detail screen. Every row has a **Remove** button.
-- The **History** view lists the movies and episodes you marked as watched, newest first, with the date and time you watched them. Tap a title to open it again, or **Remove** to take it off the list. Mark a movie with **Mark as watched** on its title screen. Mark a Plex movie or episode with **Mark as watched** on its Plex screen; a Plex video that finishes in the player is added too. History keeps the last 100 titles on the phone.
+- The **Movies & shows** view lists the movies and shows you like as favorites. Add one with the search field there, or tap **Add to favorites** on any title detail screen. Every row has a **Remove** button. When you have at least one favorite TV show, a **New episode alerts** card turns on phone alerts for new episodes of your favorite shows. The app checks with TVmaze when you turn alerts on, when this tab opens (at most once an hour), and every 12 hours in the background. It alerts once per episode that airs today or in the next two days, for example "Severance: S02E03 is out today". Alerts are off by default, and the card shows a **Last checked** line when they are on. Tap the alert to open Favorites.
+- The **History** view lists the movies and episodes you marked as watched, newest first, with the date and time you watched them. Tap a title to open it again, or **Remove** to take it off the list. Mark a movie with **Mark as watched** on its title screen. Mark episodes of a TV show on the show page. Mark a Plex movie or episode with **Mark as watched** on its Plex screen; a Plex video that finishes in the player is added too. History keeps the last 100 titles on the phone. TV shows with watched episodes show in a **Next up** section at the top of History with the next episode to watch and its own **Mark SxxEyy as watched** button.
 - Your favorites stay on the phone. They help the **For you** tab suggest new things to watch.
 
 ### For you
@@ -105,7 +109,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 - **Tracks** in the player's top bar lists the audio tracks and subtitles Plex has for the file. Tap an audio track to switch to it. Text subtitles (SRT and WebVTT) download from your Plex server and show at the bottom of the video; image subtitles such as PGS cannot show. The track Plex marks as selected is picked on its own. The choice lasts while the player stays open.
 - Direct play only: Plex does not convert video for this app. If the phone cannot decode a file, the player shows an error with an "Open in Plex" button.
 
-Availability data comes from JustWatch. Sports data comes from ESPN, and soccer TV listings for games that ESPN leaves blank come from LiveSoccerTV. When JustWatch lists no theater for a movie, Find showtimes opens the Fandango or Atom Tickets search page; Field of Streams is not affiliated with either site and does not sell tickets. Plex library data comes from your own Plex server. Some links may be affiliate links. Availability, prices, and schedules can change. Field of Streams is not affiliated with any streaming service, Plex, or ESPN. Plex is a trademark of Plex, Inc.
+Availability data comes from JustWatch. Sports data comes from ESPN, and soccer TV listings for games that ESPN leaves blank come from LiveSoccerTV. TV show episode lists and air dates come from TVmaze. When JustWatch lists no theater for a movie, Find showtimes opens the Fandango or Atom Tickets search page; Field of Streams is not affiliated with either site and does not sell tickets. Plex library data comes from your own Plex server. Some links may be affiliate links. Availability, prices, and schedules can change. Field of Streams is not affiliated with any streaming service, Plex, ESPN, or TVmaze. Plex is a trademark of Plex, Inc.
 
 ## Build the APK
 
@@ -115,7 +119,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.47.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.48.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

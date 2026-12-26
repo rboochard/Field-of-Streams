@@ -17,6 +17,8 @@ public class ReminderBootReceiver extends BroadcastReceiver {
             GameReminders.rescheduleAll(context);
             WatchAlerts.ensureScheduled(context);
             TeamAlerts.ensureScheduled(context);
+            ShowAlerts.ensureScheduled(context);
+            WidgetProvider.refresh(context);
         }
     }
 }

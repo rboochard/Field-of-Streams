@@ -146,6 +146,8 @@ public class MainActivity extends Activity {
     private SharedPreferences prefs;
     private final Handler main = new Handler(Looper.getMainLooper());
     private ExecutorService netPool;
+    /** Counts title screens opened, so a late response does not draw on a newer title. */
+    private int detailSeq = 0;
     private String country = "US";
     private String language = "en";
     private String serviceSortDir = "az";
@@ -188,6 +190,7 @@ public class MainActivity extends Activity {
         GameReminders.rescheduleAll(this);
         WatchAlerts.ensureScheduled(this);
         TeamAlerts.ensureScheduled(this);
+        ShowAlerts.ensureScheduled(this);
         netPool = Executors.newCachedThreadPool();
 
         setupWindow();
@@ -276,6 +279,11 @@ public class MainActivity extends Activity {
         if (WatchAlerts.ACTION_OPEN_WATCH.equals(action)) {
             showTab(TAB_SEARCH);
             onFilterClicked("WATCHLIST");
+            return;
+        }
+        // A new episode alert was tapped: show the Favorites tab.
+        if (ShowAlerts.ACTION_OPEN_FAVORITES.equals(action)) {
+            showTab(TAB_FAVORITES);
             return;
         }
         String type = intent.getType() == null ? "" : intent.getType();
@@ -451,6 +459,8 @@ public class MainActivity extends Activity {
         GameReminders.rescheduleAll(this);
         WatchAlerts.ensureScheduled(this);
         TeamAlerts.ensureScheduled(this);
+        ShowAlerts.ensureScheduled(this);
+        WidgetProvider.refresh(this);
         if (showingDetail) {
             return;
         }
@@ -2211,6 +2221,7 @@ public class MainActivity extends Activity {
 
     private void openDetail(final JustWatchClient.Title title) {
         showingDetail = true;
+        final int mySeq = ++detailSeq;
         hideKeyboard();
         detailHost.removeAllViews();
 
@@ -2335,6 +2346,14 @@ public class MainActivity extends Activity {
                 openDetail(title);
             });
             add(body, watchedButton, WRAP, dp(38), 0, 9, 0, 0);
+        }
+
+        // TV shows track the next episode to watch, with episode dates from TVmaze.
+        if (title.isShow()) {
+            final LinearLayout episodeBox = new LinearLayout(this);
+            episodeBox.setOrientation(LinearLayout.VERTICAL);
+            add(body, episodeBox, MATCH, WRAP, 0, 0, 0, 0);
+            loadShowEpisodes(title, episodeBox, mySeq);
         }
 
         if (!title.overview.isEmpty()) {
@@ -2478,6 +2497,32 @@ public class MainActivity extends Activity {
             }
         }
 
+        // More like this: JustWatch similar titles, loaded after the main screen shows.
+        final LinearLayout similarBox = new LinearLayout(this);
+        similarBox.setOrientation(LinearLayout.VERTICAL);
+        add(body, similarBox, MATCH, WRAP, 0, 0, 0, 0);
+        try {
+            netPool.execute(() -> {
+                List<JustWatchClient.Title> more = null;
+                boolean failed = false;
+                try {
+                    more = JustWatchClient.similar(title.title, title.type, country, language, 8);
+                } catch (Exception e) {
+                    failed = true;
+                }
+                final List<JustWatchClient.Title> found = more;
+                final boolean error = failed;
+                main.post(() -> {
+                    if (mySeq != detailSeq || !showingDetail || error || found == null) {
+                        return;
+                    }
+                    renderSimilar(similarBox, title, found);
+                });
+            });
+        } catch (Exception ignored) {
+            // The title screen still works without suggestions.
+        }
+
         TextView footnote = tv("Availability data from JustWatch. Some links may be affiliate links.",
                 11, Ui.DIM, false);
         footnote.setGravity(Gravity.CENTER);
@@ -2495,10 +2540,153 @@ public class MainActivity extends Activity {
         servicesScreen.setVisibility(View.INVISIBLE);
     }
 
+    /** Loads TVmaze episodes for a show title screen in the background. */
+    private void loadShowEpisodes(final JustWatchClient.Title title, final LinearLayout box, final int mySeq) {
+        if (title.id == null || title.id.isEmpty()) {
+            return;
+        }
+        try {
+            netPool.execute(() -> {
+                List<TvMaze.Episode> episodes = null;
+                boolean failed = false;
+                try {
+                    TvMaze.Show show = TvMaze.findShow(prefs, title.title, title.year);
+                    episodes = TvMaze.episodes(prefs, show.id);
+                } catch (Exception e) {
+                    failed = true;
+                }
+                final List<TvMaze.Episode> found = episodes;
+                final boolean error = failed;
+                main.post(() -> {
+                    if (mySeq != detailSeq || !showingDetail || error
+                            || found == null || found.isEmpty()) {
+                        return;
+                    }
+                    renderShowEpisodes(title, box, found);
+                });
+            });
+        } catch (Exception ignored) {
+            // The title screen still works without episode tracking.
+        }
+    }
+
+    /** Adds Next up and Mark as watched for the show on a title screen. */
+    private void renderShowEpisodes(final JustWatchClient.Title title, final LinearLayout box,
+                                    final List<TvMaze.Episode> episodes) {
+        box.removeAllViews();
+        int lastSeason = -1;
+        int lastNumber = -1;
+        boolean hasWatched = false;
+        for (History.Entry entry : History.load(prefs)) {
+            if (entry == null || !entry.isEpisode() || entry.isPlex()) {
+                continue;
+            }
+            boolean sameShow = (entry.id != null && !entry.id.isEmpty() && entry.id.equals(title.id))
+                    || (entry.show != null && entry.show.equalsIgnoreCase(title.title));
+            if (!sameShow) {
+                continue;
+            }
+            if (!hasWatched || entry.season > lastSeason
+                    || (entry.season == lastSeason && entry.episode > lastNumber)) {
+                lastSeason = entry.season;
+                lastNumber = entry.episode;
+                hasWatched = true;
+            }
+        }
+        add(box, Ui.eyebrow(this, "YOUR EPISODES"), MATCH, WRAP, 0, 14, 0, 0);
+        final TvMaze.Episode next = TvMaze.nextEpisode(episodes, lastSeason, lastNumber, hasWatched);
+        if (next == null) {
+            TextView done = tv("All caught up. Every episode of " + title.title
+                            + " is in your watched history.", 12.5f, Ui.MUTED, false);
+            done.setLineSpacing(0, 1.15f);
+            add(box, done, MATCH, WRAP, 0, 6, 0, 0);
+            return;
+        }
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.card());
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+
+        String nextLine = "Next up: " + next.code()
+                + (next.title == null || next.title.isEmpty() ? "" : " \u00B7 " + next.title);
+        TextView nextView = tv(nextLine, 14.5f, Ui.TEXT, true);
+        nextView.setLineSpacing(0, 1.12f);
+        card.addView(nextView, new LinearLayout.LayoutParams(MATCH, WRAP));
+        if (hasWatched) {
+            add(card, tv(String.format(Locale.US, "Last watched: S%02dE%02d",
+                            Math.max(lastSeason, 0), Math.max(lastNumber, 0)),
+                    11.5f, Ui.MUTED, false), MATCH, WRAP, 0, 3, 0, 0);
+        }
+        if (next.airdate != null && !next.airdate.isEmpty()) {
+            add(card, tv("Air date: " + next.airdate, 11.5f, Ui.MUTED, false),
+                    MATCH, WRAP, 0, 3, 0, 0);
+        }
+        TextView mark = Ui.button(this, "Mark " + next.code() + " as watched", 12, Ui.BTN_SECONDARY);
+        mark.setContentDescription("Mark " + next.code() + " of " + title.title + " as watched");
+        mark.setOnClickListener(v -> {
+            History.Entry entry = History.fromEpisode(title, next);
+            if (History.markWatched(prefs, entry)) {
+                Toast.makeText(this, "Marked " + next.code()
+                                + " as watched. It is in History on the Favorites tab.",
+                        Toast.LENGTH_SHORT).show();
+            }
+            WidgetProvider.refresh(this);
+            if (favoritesPane != null) {
+                favoritesPane.notifyFavoritesChanged();
+            }
+            openDetail(title);
+        });
+        add(card, mark, WRAP, dp(36), 0, 10, 0, 0);
+        add(box, card, MATCH, WRAP, 0, 8, 0, 0);
+    }
+
+    /** Adds a More like this row to a title screen. */
+    private void renderSimilar(LinearLayout box, JustWatchClient.Title title,
+                               List<JustWatchClient.Title> found) {
+        List<JustWatchClient.Title> list = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (JustWatchClient.Title item : found) {
+            if (item == null || item.title == null || item.title.isEmpty()) {
+                continue;
+            }
+            if (title.id != null && !title.id.isEmpty() && title.id.equals(item.id)) {
+                continue;
+            }
+            String key = item.id != null && !item.id.isEmpty()
+                    ? item.id : (item.title + "|" + item.year).toLowerCase(Locale.US);
+            if (seen.add(key)) {
+                list.add(item);
+            }
+            if (list.size() >= 8) {
+                break;
+            }
+        }
+        if (list.isEmpty()) {
+            return;
+        }
+        box.removeAllViews();
+        add(box, Ui.eyebrow(this, "MORE LIKE THIS"), MATCH, WRAP, 0, 22, 0, 0);
+        HorizontalScrollView scroller = new HorizontalScrollView(this);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.setClipToPadding(false);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(10), 0, 0);
+        for (final JustWatchClient.Title item : list) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(112), WRAP);
+            params.rightMargin = dp(10);
+            row.addView(buildDiscoverCard(item), params);
+        }
+        scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
+        box.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
+    }
+
     private void closeDetail() {
         if (detailHost == null) {
             return;
         }
+        detailSeq++;
         boolean wasShowing = showingDetail;
         detailHost.setVisibility(View.GONE);
         detailHost.removeAllViews();
@@ -3445,6 +3633,9 @@ public class MainActivity extends Activity {
         GameReminders.rescheduleAll(this);
         WatchAlerts.setRegion(this, country, language);
         WatchAlerts.ensureScheduled(this);
+        TeamAlerts.ensureScheduled(this);
+        ShowAlerts.sync(this);
+        WidgetProvider.refresh(this);
         if (plexPane != null) {
             plexPane.setRegion(country, language, regionPhrase());
         }

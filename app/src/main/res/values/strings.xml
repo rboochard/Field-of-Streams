@@ -5,4 +5,6 @@
     <string name="shortcut_watch_list_long">Open your Watch list</string>
     <string name="shortcut_sports">Sports</string>
     <string name="shortcut_sports_long">Open Sports scores</string>
+    <string name="widget_label">Field of Streams</string>
+    <string name="widget_description">Next episode to watch, Watch list count, and next favorite team game</string>
 </resources>

@@ -2,6 +2,19 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.48.0 — 2026-12-26
+
+### Added
+- **Track TV show episodes.** TV show title screens now have a **Your Episodes** card with the next episode to watch, the last episode you marked, and the air date, plus a **Mark S01E01 as watched** button. Episode titles and air dates come from TVmaze. Marked episodes go in History. The **History** view on Favorites now has a **Next up** section for shows in your history, with a **Mark SxxEyy as watched** button on each card. Tap the card to open the show page. When every episode is watched, the card says **All caught up**.
+- **New episode alerts for favorite shows.** On Favorites, in **Movies & shows**, a **New episode alerts** card turns on phone alerts for favorite TV shows. The app checks favorite shows with TVmaze and sends one alert per episode that airs today or in the next two days, for example "Animal Control: S05E12 airs tomorrow". The alert opens Favorites. Alerts check when you turn them on, when the Favorites tab opens (at most once an hour), and every 12 hours in the background. The card shows a **Last checked** line when alerts are on. Alerts are off by default. **Back up my picks** now includes this setting.
+- **Home-screen widget.** The Field of Streams widget shows the next episode to watch from your History, the count of titles on your Watch list, and the next favorite team game when a team game alert check has saved one. The game line hides after the game starts. Tap it to open the app. Widgets draw again when the app opens, when a team game alert check runs, and every 30 minutes.
+- **More like this on title screens.** Title screens now show a **More like this** row of similar movies and shows from JustWatch. Tap a card to open it.
+- **Share into Field of Streams.** Share a link or a name from another app and pick Field of Streams to open Search with that title. JustWatch title links can also open with Field of Streams from a browser, and the app searches for the title in the link. Shared text and video files already opened in the app; the JustWatch link opening and the README notes are new.
+
+### Note
+- TV show episode lists and air dates come from TVmaze (tvmaze.com), a free public service. If TVmaze does not list a show, episode tracking and episode alerts do not show for it. Episode alerts need an internet connection. TVmaze data can change.
+- Version 1.48.0 (versionCode 57). APK output is `dist/FieldOfStreams-1.48.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.47.0 — 2026-12-26
 
 ### Added
