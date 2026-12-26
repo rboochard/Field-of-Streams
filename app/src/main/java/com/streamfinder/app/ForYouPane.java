@@ -560,6 +560,7 @@ final class ForYouPane {
                 : "Add " + title.title + " to your Watch list");
         watch.setOnClickListener(v -> {
             Favorites.toggleWatchTitle(prefs, title);
+            WidgetProvider.refresh(activity);
             if (listener != null) {
                 listener.watchChanged();
             }

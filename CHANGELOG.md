@@ -2,6 +2,20 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.49.0 — 2026-12-26
+
+### Added
+- **Two home-screen widgets.** The old widget is now **Field of Streams: Watch next**. It shows the show title, episode code and episode title for the next episode from History, plus the air date (for example "Airs tomorrow"). When every episode is watched, it says **All caught up**. With no tracked show it shows a title from your Watch list. Tap it to open Favorites > History (or the Watch list).
+- **Field of Streams: My Sports** widget shows live scores and upcoming games for your favorite teams. Live games show first with scores and game status. Upcoming games show the time, league, and TV channel. It shows up to three games when the widget has room. Tap a game to open Sports > Team > My teams. A **↻** refresh button checks ESPN again. The widget checks every 30 minutes, when the Sports tab loads My teams, and when favorite teams change.
+- The Watch next widget now also updates when the Watch list changes and when you mark an item watched or unwatched on Plex.
+
+### Changed
+- The old widget's Watch list count and next game line are gone. Watch next shows a Watch list title when History has no tracked show. The next game is now in the My Sports widget.
+
+### Note
+- My Sports uses the ESPN games from the Sports tab. Live scores and upcoming games need an internet connection. Saved games show when the phone is offline.
+- Version 1.49.0 (versionCode 58). APK output is `dist/FieldOfStreams-1.49.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.48.0 — 2026-12-26
 
 ### Added

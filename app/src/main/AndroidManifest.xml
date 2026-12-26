@@ -121,7 +121,7 @@
             android:name=".ShowAlertReceiver"
             android:exported="false" />
 
-        <!-- Home-screen widget: next episode to watch and next favorite team game. -->
+        <!-- Home-screen widgets: Watch next, and My Sports. -->
         <receiver
             android:name=".WidgetProvider"
             android:exported="true"
@@ -132,6 +132,19 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".SportsWidgetProvider"
+            android:exported="true"
+            android:label="@string/sports_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.streamfinder.app.SPORTS_WIDGET_REFRESH" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_sports_info" />
         </receiver>
 
         <!-- Sets saved game reminders again after a reboot or an app update. -->

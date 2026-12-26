@@ -2407,6 +2407,7 @@ final class PlexPane {
                 ? "Remove from your Watch list" : "Add to your Watch list");
         watchButton.setOnClickListener(v -> {
             Favorites.togglePlexWatchTitle(prefs, item);
+            WidgetProvider.refresh(activity);
             if (listener != null) {
                 listener.onWatchChanged();
             }
@@ -2471,6 +2472,7 @@ final class PlexPane {
                                     History.remove(prefs, entry.key());
                                 }
                             }
+                            WidgetProvider.refresh(activity);
                             Toast.makeText(activity,
                                     target ? "Marked as watched on Plex and added to History."
                                             : "Marked as unwatched on Plex and removed from History.",

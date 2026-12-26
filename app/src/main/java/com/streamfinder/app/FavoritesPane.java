@@ -234,6 +234,14 @@ final class FavoritesPane {
         return false;
     }
 
+    /** Opens the History view, used by the Watch next home-screen widget. */
+    void showHistory() {
+        pickerOpen = false;
+        reloadFavorites();
+        favView = VIEW_HISTORY;
+        render();
+    }
+
     void shutdown() {
         addSeq++;
         cinemaSeq++;
@@ -1740,6 +1748,7 @@ final class FavoritesPane {
                 favorite ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
         toggle.setOnClickListener(v -> {
             Favorites.toggleTeam(prefs, team);
+            SportsWidgetProvider.requestRefresh(activity);
             if (Favorites.isTeamFavorite(prefs, team)) {
                 TeamAlerts.ensureScheduled(activity);
                 checkTeamAlertsSoon();
@@ -1781,6 +1790,7 @@ final class FavoritesPane {
 
     private void removeTeam(Favorites.Team team) {
         Favorites.removeTeam(prefs, team);
+        SportsWidgetProvider.requestRefresh(activity);
         reloadFavorites();
         render(true);
     }

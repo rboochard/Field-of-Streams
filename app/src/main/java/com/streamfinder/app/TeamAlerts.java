@@ -87,18 +87,12 @@ final class TeamAlerts {
         if (!on) {
             clearPosted(app, prefs);
         }
-        SharedPreferences.Editor editor = prefs.edit().putBoolean(PREF_ON, on)
-                .remove(PREF_SENT).remove(PREF_LAST_CHECKED);
-        if (!on) {
-            // The widget no longer shows a next game when team game alerts are off.
-            editor.remove(WidgetProvider.PREF_NEXT_GAME).remove(WidgetProvider.PREF_NEXT_GAME_AT);
-        }
-        editor.apply();
+        prefs.edit().putBoolean(PREF_ON, on)
+                .remove(PREF_SENT).remove(PREF_LAST_CHECKED).apply();
         if (on) {
             ensureScheduled(app);
         } else {
             cancelAlarm(app);
-            WidgetProvider.refresh(app);
         }
     }
 
@@ -134,12 +128,9 @@ final class TeamAlerts {
         }
         List<Favorites.Team> teams = Favorites.loadTeams(prefs);
         if (teams.isEmpty()) {
-            prefs.edit().remove(WidgetProvider.PREF_NEXT_GAME)
-                    .remove(WidgetProvider.PREF_NEXT_GAME_AT).apply();
-            WidgetProvider.refresh(app);
             return;
         }
-        List<SportsClient.Event> found = fetchUpcoming(teams);
+        List<SportsClient.Event> found = fetchTeamEvents(teams, 18_000L);
         if (found == null) {
             return; // Every team lookup failed. The next check tries again.
         }
@@ -166,19 +157,6 @@ final class TeamAlerts {
                 return Long.compare(a.startMillis, b.startMillis);
             }
         });
-
-        // Save the next game for the home-screen widget.
-        if (upcoming.isEmpty()) {
-            prefs.edit().remove(WidgetProvider.PREF_NEXT_GAME)
-                    .remove(WidgetProvider.PREF_NEXT_GAME_AT).apply();
-        } else {
-            SportsClient.Event first = upcoming.get(0);
-            prefs.edit().putString(WidgetProvider.PREF_NEXT_GAME,
-                    "Next game: " + GameReminders.matchupFor(first) + " \u00B7 "
-                            + GameReminders.timeText(first.startMillis))
-                    .putLong(WidgetProvider.PREF_NEXT_GAME_AT, first.startMillis).apply();
-        }
-        WidgetProvider.refresh(app);
 
         // Two checks can run at once (the Sports tab and the 12-hour alarm), so read and write under one lock.
         synchronized (LOCK) {
@@ -223,9 +201,10 @@ final class TeamAlerts {
 
     /**
      * Loads the schedules for the favorite teams, the same way the Sports tab
-     * does. Returns null when every team lookup failed.
+     * does. Returns null when every team lookup failed. Used by team game
+     * alerts and by the My Sports widget.
      */
-    private static List<SportsClient.Event> fetchUpcoming(List<Favorites.Team> teams) {
+    static List<SportsClient.Event> fetchTeamEvents(List<Favorites.Team> teams, long timeoutMs) {
         ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
             Map<String, List<Favorites.Team>> byLeague = new LinkedHashMap<>();
@@ -274,7 +253,7 @@ final class TeamAlerts {
             }
             List<SportsClient.Event> combined = new ArrayList<>();
             boolean anySuccess = false;
-            long deadline = System.currentTimeMillis() + 18_000L;
+            long deadline = System.currentTimeMillis() + Math.max(1000L, timeoutMs);
             for (Future<List<SportsClient.Event>> future : futures) {
                 try {
                     long wait = deadline - System.currentTimeMillis();

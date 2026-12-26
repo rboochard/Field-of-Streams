@@ -416,6 +416,7 @@ final class SportsPane {
                     final List<SportsClient.Event> result = upcoming;
                     if (ok) {
                         SportsCache.saveMyGames(activity, teamsKeySnapshot, result);
+                        SportsWidgetProvider.refresh(activity);
                     }
                     main.post(new Runnable() {
                         @Override
@@ -489,6 +490,11 @@ final class SportsPane {
             }
         }
         return null;
+    }
+
+    /** Opens Team > My teams, used by the My Sports home-screen widget. */
+    void openMyTeams() {
+        chooseMyTeams();
     }
 
     /** Shows upcoming games for the favorite teams picked in Favorites. */

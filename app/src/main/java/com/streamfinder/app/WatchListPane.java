@@ -1104,6 +1104,7 @@ final class WatchListPane {
 
     private void toggleWatchTitle(JustWatchClient.Title title) {
         boolean added = Favorites.toggleWatchTitle(prefs, title);
+        WidgetProvider.refresh(activity);
         reloadWatchList();
         if (added) {
             loadAvailability();
@@ -1115,6 +1116,7 @@ final class WatchListPane {
 
     private void removeWatchTitle(Favorites.Title fav) {
         Favorites.removeFromWatchList(prefs, fav);
+        WidgetProvider.refresh(activity);
         reloadWatchList();
         pruneAvailability();
         render();

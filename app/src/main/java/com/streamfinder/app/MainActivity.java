@@ -286,6 +286,22 @@ public class MainActivity extends Activity {
             showTab(TAB_FAVORITES);
             return;
         }
+        // The Watch next widget was tapped: show Favorites > History.
+        if (WidgetProvider.ACTION_OPEN_HISTORY.equals(action)) {
+            showTab(TAB_FAVORITES);
+            if (favoritesPane != null) {
+                favoritesPane.showHistory();
+            }
+            return;
+        }
+        // The My Sports widget was tapped: show Sports > Team > My teams.
+        if (SportsWidgetProvider.ACTION_OPEN_MY_TEAMS.equals(action)) {
+            showTab(TAB_SPORTS);
+            if (sportsPane != null) {
+                sportsPane.openMyTeams();
+            }
+            return;
+        }
         String type = intent.getType() == null ? "" : intent.getType();
         if (Intent.ACTION_SEND.equals(action)) {
             Object streamExtra = intent.getParcelableExtra(Intent.EXTRA_STREAM);
@@ -461,6 +477,7 @@ public class MainActivity extends Activity {
         TeamAlerts.ensureScheduled(this);
         ShowAlerts.ensureScheduled(this);
         WidgetProvider.refresh(this);
+        SportsWidgetProvider.refresh(this);
         if (showingDetail) {
             return;
         }
@@ -2297,6 +2314,7 @@ public class MainActivity extends Activity {
                 ? "Remove from your Watch list" : "Add to your Watch list");
         watchButton.setOnClickListener(v -> {
             Favorites.toggleWatchTitle(prefs, title);
+            WidgetProvider.refresh(this);
             if (watchListPane != null) {
                 watchListPane.notifyChanged();
             }
@@ -3636,6 +3654,8 @@ public class MainActivity extends Activity {
         TeamAlerts.ensureScheduled(this);
         ShowAlerts.sync(this);
         WidgetProvider.refresh(this);
+        SportsWidgetProvider.refresh(this);
+        SportsWidgetProvider.requestRefresh(this);
         if (plexPane != null) {
             plexPane.setRegion(country, language, regionPhrase());
         }
