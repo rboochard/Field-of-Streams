@@ -644,6 +644,21 @@ public class MainActivity extends Activity {
                     public void openTitle(JustWatchClient.Title title) {
                         openDetail(title);
                     }
+
+                    @Override
+                    public void openPlex(History.Entry entry) {
+                        MainActivity.this.openPlex();
+                        if (plexPane != null) {
+                            plexPane.openFromSearch(entry.toPlexItem());
+                        }
+                    }
+
+                    @Override
+                    public void loadPlexImage(History.Entry entry, ImageView target) {
+                        if (plexPane != null) {
+                            plexPane.loadItemImage(entry.toPlexItem(), target);
+                        }
+                    }
                 },
                 this::showAboutDialog);
         watchListPane = new WatchListPane(this, prefs, netPool, main, country, language, regionPhrase(),
@@ -2293,6 +2308,34 @@ public class MainActivity extends Activity {
             openDetail(title);
         });
         add(body, favoriteButton, WRAP, dp(38), 0, 9, 0, 0);
+
+        // Movies can be marked as watched. They then show in History on the Favorites tab.
+        if (!title.isShow()) {
+            final History.Entry watchedEntry = History.fromTitle(title);
+            final boolean watched = History.isWatched(prefs, watchedEntry);
+            TextView watchedButton = Ui.button(this,
+                    watched ? "\u2713 Watched" : "Mark as watched",
+                    12, watched ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+            watchedButton.setContentDescription(watched
+                    ? "Watched. Tap to remove " + title.title + " from your watched history."
+                    : "Mark " + title.title + " as watched and add it to your history.");
+            watchedButton.setOnClickListener(v -> {
+                if (History.isWatched(prefs, watchedEntry)) {
+                    History.remove(prefs, watchedEntry.key());
+                    Toast.makeText(this, "Removed from watched history.", Toast.LENGTH_SHORT).show();
+                } else {
+                    History.markWatched(prefs, watchedEntry);
+                    Toast.makeText(this,
+                            "Marked as watched. It is in History on the Favorites tab.",
+                            Toast.LENGTH_SHORT).show();
+                }
+                if (favoritesPane != null) {
+                    favoritesPane.notifyFavoritesChanged();
+                }
+                openDetail(title);
+            });
+            add(body, watchedButton, WRAP, dp(38), 0, 9, 0, 0);
+        }
 
         if (!title.overview.isEmpty()) {
             TextView overview = tv(title.overview, 14.5f, Ui.MUTED, false);

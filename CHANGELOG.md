@@ -2,6 +2,18 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.47.0 — 2026-12-26
+
+### Added
+- **Watched history on the Favorites tab.** A new **History** view lists the movies and episodes you marked as watched, newest first, with the date and time you watched them, for example "Watched Today, 7:30 PM". Tap a title to open it again, or **Remove** to take it off the list. History keeps the last 100 titles on the phone.
+- **Mark movies as watched on title screens.** Movie title screens now have a **Mark as watched** button. Tap it to add the movie to your History; the button then says **✓ Watched**. Tap it again to remove the movie from History.
+- **Plex movies and episodes go in History too.** The **Mark as watched** and **Mark as unwatched** buttons on Plex movie and episode screens now also add the item to History or remove it. A Plex movie or episode that finishes in the player is added to History.
+- **Back up my picks** now includes your watched history.
+
+### Note
+- History stays on the phone. It is kept when you remove a title from your Watch list or favorites.
+- Version 1.47.0 (versionCode 56). APK output is `dist/FieldOfStreams-1.47.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.46.0 — 2026-12-26
 
 ### Added

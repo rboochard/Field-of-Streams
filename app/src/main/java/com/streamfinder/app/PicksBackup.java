@@ -13,14 +13,16 @@ import java.util.Set;
 /**
  * Saves and restores the user's picks in one JSON file: teams, favorite titles and
  * theaters, Watch list, marked services, region, lists sorts, hidden suggestions,
- * game reminders, team game alert settings, and Watch list alert settings. Plex
- * sign-in, Plex progress, and alert history stay on the phone.
+ * game reminders, watched history, team game alert settings, and Watch list
+ * alert settings. Plex sign-in, Plex progress, and alert history stay on the
+ * phone.
  */
 final class PicksBackup {
     static final int FORMAT = 1;
     static final String[] KEYS = {
             "country",
             "fav_teams", "fav_titles", "favorite_titles", "fav_theaters",
+            "watched_history",
             "my_services",
             "watch_sort", "watch_filter",
             "foryou_hidden", "foryou_watchable",

@@ -2463,9 +2463,17 @@ final class PlexPane {
                                 return;
                             }
                             applyWatched(item.ratingKey, target);
+                            History.Entry entry = History.fromPlex(item);
+                            if (entry != null) {
+                                if (target) {
+                                    History.markWatched(prefs, entry);
+                                } else {
+                                    History.remove(prefs, entry.key());
+                                }
+                            }
                             Toast.makeText(activity,
-                                    target ? "Marked as watched on your Plex server."
-                                            : "Marked as unwatched on your Plex server.",
+                                    target ? "Marked as watched on Plex and added to History."
+                                            : "Marked as unwatched on Plex and removed from History.",
                                     Toast.LENGTH_SHORT).show();
                         }
                     });

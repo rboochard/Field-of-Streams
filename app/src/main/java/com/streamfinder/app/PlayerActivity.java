@@ -1769,6 +1769,17 @@ public class PlayerActivity extends Activity {
             } catch (Exception ignored) {
                 // Finished state needs the server. Playback itself does not.
             }
+            // Keep a local copy in the watched history on the phone.
+            try {
+                PlexClient.Item finished = PlexClient.fetchItem(usedServer, usedToken,
+                        usedClient, ratingKey);
+                History.Entry entry = History.fromPlex(finished);
+                if (entry != null) {
+                    History.markWatched(getSharedPreferences(History.PREFS, MODE_PRIVATE), entry);
+                }
+            } catch (Exception ignored) {
+                // The watched history keeps the entries already saved.
+            }
         }).start();
     }
 

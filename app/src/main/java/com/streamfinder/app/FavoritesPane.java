@@ -46,9 +46,16 @@ final class FavoritesPane {
     private static final int VIEW_TEAMS = 0;
     private static final int VIEW_TITLES = 1;
     private static final int VIEW_THEATERS = 2;
+    private static final int VIEW_HISTORY = 3;
 
     interface Listener {
         void openTitle(JustWatchClient.Title title);
+
+        /** Opens a Plex movie or episode saved in the watched history. */
+        void openPlex(History.Entry entry);
+
+        /** Loads the Plex image for a watched history row. */
+        void loadPlexImage(History.Entry entry, ImageView target);
     }
 
     private final Activity activity;
@@ -72,6 +79,7 @@ final class FavoritesPane {
     private final List<Favorites.Team> favTeams = new ArrayList<>();
     private final List<Favorites.Title> favoriteTitles = new ArrayList<>();
     private final List<Favorites.Theater> favTheaters = new ArrayList<>();
+    private final List<History.Entry> historyEntries = new ArrayList<>();
 
     private boolean loaded = false;
     private boolean favoritesDirty = false;
@@ -239,6 +247,8 @@ final class FavoritesPane {
         favoriteTitles.addAll(Favorites.loadFavoriteTitles(prefs));
         favTheaters.clear();
         favTheaters.addAll(Favorites.loadTheaters(prefs));
+        historyEntries.clear();
+        historyEntries.addAll(History.load(prefs));
     }
 
     private void loadAllTeams() {
@@ -366,6 +376,8 @@ final class FavoritesPane {
             renderTeamsView(parent);
         } else if (favView == VIEW_THEATERS) {
             renderTheatersView(parent);
+        } else if (favView == VIEW_HISTORY) {
+            renderHistoryView(parent);
         } else {
             renderTitlesView(parent);
         }
@@ -419,6 +431,8 @@ final class FavoritesPane {
                 () -> setFavView(VIEW_TITLES));
         addSelectableChip(scroller, row, "Theaters", favView == VIEW_THEATERS,
                 () -> setFavView(VIEW_THEATERS));
+        addSelectableChip(scroller, row, "History", favView == VIEW_HISTORY,
+                () -> setFavView(VIEW_HISTORY));
         scroller.addView(row, new FrameLayout.LayoutParams(WRAP, WRAP));
         parent.addView(scroller, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
@@ -1068,6 +1082,143 @@ final class FavoritesPane {
         removeParams.gravity = Gravity.CENTER_VERTICAL;
         card.addView(remove, removeParams);
         return card;
+    }
+
+    private void renderHistoryView(LinearLayout parent) {
+        TextView intro = tv("Movies and episodes you marked as watched, newest first. Tap a title to open it again.",
+                13.5f, Ui.MUTED, false);
+        intro.setLineSpacing(0, 1.15f);
+        add(parent, intro, MATCH, WRAP, 0, 12, 0, 0);
+
+        if (historyEntries.isEmpty()) {
+            LinearLayout card = cardBox();
+            card.addView(tv("No watched titles yet", 16, Ui.TEXT, true),
+                    new LinearLayout.LayoutParams(MATCH, WRAP));
+            TextView body = tv("Open a movie and tap Mark as watched. On a Plex movie or episode, tap Mark as watched too. They then show here.",
+                    13, Ui.MUTED, false);
+            body.setLineSpacing(0, 1.15f);
+            add(card, body, MATCH, WRAP, 0, 5, 0, 0);
+            add(parent, card, MATCH, WRAP, 0, 12, 0, 0);
+            return;
+        }
+
+        add(parent, heading("WATCHED HISTORY"), MATCH, WRAP, 0, 16, 0, 0);
+        for (final History.Entry entry : historyEntries) {
+            add(parent, buildHistoryCard(entry), MATCH, WRAP, 0, 9, 0, 0);
+        }
+    }
+
+    private LinearLayout buildHistoryCard(final History.Entry entry) {
+        LinearLayout card = new LinearLayout(activity);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setBackground(Ui.cardRipple());
+        card.setPadding(dp(11), dp(11), dp(11), dp(11));
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> openHistoryEntry(entry));
+
+        if (entry.isPlex()) {
+            FrameLayout box = posterBox("", entry.rowTitle(), dp(58), dp(86));
+            card.addView(box, new LinearLayout.LayoutParams(dp(58), dp(86)));
+            if (listener != null && entry.thumb != null && !entry.thumb.isEmpty()) {
+                ImageView poster = new ImageView(activity);
+                poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                poster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                box.addView(poster, new FrameLayout.LayoutParams(MATCH, MATCH));
+                listener.loadPlexImage(entry, poster);
+            }
+        } else {
+            card.addView(posterBox(entry.posterUrl, entry.title, dp(58), dp(86)),
+                    new LinearLayout.LayoutParams(dp(58), dp(86)));
+        }
+
+        LinearLayout column = new LinearLayout(activity);
+        column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams columnParams = new LinearLayout.LayoutParams(0, WRAP, 1f);
+        columnParams.leftMargin = dp(12);
+        card.addView(column, columnParams);
+
+        TextView name = tv(entry.rowTitle(), 15, Ui.TEXT, true);
+        int nameHeight = Ui.fitLines(name, 15, 2, 8f);
+        column.addView(name, new LinearLayout.LayoutParams(MATCH, nameHeight));
+
+        String kind = entry.isEpisode() ? "Episode" : "Movie";
+        StringBuilder meta = new StringBuilder(kind);
+        if (entry.year > 0) {
+            meta.append(" \u00B7 ").append(entry.year);
+        }
+        String when = History.whenText(entry.watchedAt);
+        if (!when.isEmpty()) {
+            meta.append(" \u00B7 Watched ").append(when);
+        }
+        TextView metaView = tv(meta.toString(), 11.5f, Ui.MUTED, false);
+        metaView.setLineSpacing(0, 1.12f);
+        add(column, metaView, MATCH, WRAP, 0, 3, 0, 0);
+
+        TextView remove = Ui.text(activity, "Remove", 10.5f, Ui.MUTED, true);
+        remove.setGravity(Gravity.CENTER);
+        remove.setSingleLine(true);
+        remove.setMinHeight(dp(34));
+        remove.setPadding(dp(10), 0, dp(2), 0);
+        remove.setBackground(Ui.ripple(Ui.rounded(Ui.R_CONTROL, 0x00000000, 0, 0), 0x33FFFFFF));
+        remove.setClickable(true);
+        remove.setFocusable(true);
+        remove.setContentDescription("Remove " + entry.rowTitle() + " from your watched history");
+        remove.setOnClickListener(v -> removeHistoryEntry(entry));
+        LinearLayout.LayoutParams removeParams = new LinearLayout.LayoutParams(WRAP, dp(34));
+        removeParams.gravity = Gravity.CENTER_VERTICAL;
+        card.addView(remove, removeParams);
+        return card;
+    }
+
+    /** Opens a watched title again: the Plex screen, or the title screen with fresh offers. */
+    private void openHistoryEntry(final History.Entry entry) {
+        if (listener == null || entry == null) {
+            return;
+        }
+        if (entry.isPlex()) {
+            listener.openPlex(entry);
+            return;
+        }
+        final Favorites.Title lookup = entry.toFavoritesTitle();
+        final String query = WatchListPane.lookupQuery(lookup);
+        if (query.isEmpty()) {
+            listener.openTitle(entry.toTitle());
+            return;
+        }
+        final String type = WatchListPane.lookupType(lookup);
+        final String usedCountry = country;
+        final String usedLanguage = language;
+        try {
+            pool.execute(() -> {
+                JustWatchClient.Title match = null;
+                try {
+                    List<JustWatchClient.Title> results = JustWatchClient.search(
+                            query, usedCountry, usedLanguage, type);
+                    match = WatchListPane.bestMatch(results, lookup);
+                } catch (Exception ignored) {
+                    // Open the saved details below.
+                }
+                final JustWatchClient.Title open = match != null ? match : entry.toTitle();
+                main.post(() -> {
+                    if (listener != null) {
+                        listener.openTitle(open);
+                    }
+                });
+            });
+        } catch (Exception e) {
+            listener.openTitle(entry.toTitle());
+        }
+    }
+
+    private void removeHistoryEntry(History.Entry entry) {
+        if (entry == null) {
+            return;
+        }
+        History.remove(prefs, entry.key());
+        reloadFavorites();
+        render(true);
+        Toast.makeText(activity, "Removed from watched history.", Toast.LENGTH_SHORT).show();
     }
 
     private void renderPicker(LinearLayout parent) {
