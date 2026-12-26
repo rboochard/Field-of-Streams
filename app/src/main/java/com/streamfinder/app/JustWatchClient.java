@@ -541,7 +541,7 @@ public final class JustWatchClient {
         return a >= 0 && (b < 0 || a < b);
     }
 
-    private static double parsePrice(String price) {
+    static double parsePrice(String price) {
         if (price == null || price.isEmpty()) {
             return -1;
         }

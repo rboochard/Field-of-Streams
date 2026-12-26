@@ -23,9 +23,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -71,6 +74,8 @@ final class WatchListPane {
     private final Listener listener;
     private final ImageLoader images = ImageLoader.get();
     private final LinearLayout content;
+    /** The "Last checked" line in the alerts card, updated after a background check. */
+    private TextView lastCheckedView;
 
     private String country;
     private String language;
@@ -367,6 +372,7 @@ final class WatchListPane {
     }
 
     private void renderContent(LinearLayout parent) {
+        lastCheckedView = null;
         LinearLayout searchRow = new LinearLayout(activity);
         searchRow.setOrientation(LinearLayout.HORIZONTAL);
         searchRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -470,49 +476,54 @@ final class WatchListPane {
         return scroller;
     }
 
-    /** Card that turns Watch list alerts on or off, and free title alerts on or off. */
+    /** Card that turns Watch list alerts on or off, and free title and price drop alerts on or off. */
     private View buildAlertsCard() {
         LinearLayout card = cardBox();
         card.setPadding(dp(14), dp(12), dp(14), dp(12));
         boolean on = WatchAlerts.isOn(activity);
         boolean freeOn = WatchAlerts.isFreeOn(activity);
+        boolean priceOn = WatchAlerts.isPriceDropOn(activity);
         String services = WatchAlerts.myServicesText(prefs);
         card.addView(tv("Watch list alerts", 14.5f, Ui.TEXT, true),
                 new LinearLayout.LayoutParams(MATCH, WRAP));
+        List<String> clauses = new ArrayList<>();
+        if (!services.isEmpty()) {
+            clauses.add("is on your marked services: " + services);
+        }
+        if (freeOn) {
+            clauses.add("becomes free on any service");
+        }
+        if (priceOn) {
+            clauses.add("has a rent or buy price drop");
+        }
+        String when = joinClauses(clauses);
         String body;
         if (on) {
-            if (!services.isEmpty() && freeOn) {
-                body = "On. You get a phone alert when a title on your Watch list is on your marked services: "
-                        + services + ", or when it becomes free on any service. The app checks every 12 hours and when you open this list.";
-            } else if (!services.isEmpty()) {
-                body = "On. You get a phone alert when a title on your Watch list is on your marked services: "
-                        + services + ". The app checks every 12 hours and when you open this list.";
-            } else if (freeOn) {
-                body = "On. You get a phone alert when a title on your Watch list becomes free on any service. The app checks every 12 hours and when you open this list.";
+            if (!when.isEmpty()) {
+                body = "On. You get a phone alert when a title on your Watch list " + when
+                        + ". The app checks every 12 hours and when you open this list.";
             } else {
-                body = "On, but free titles and marked services are both off, so no alerts can show. Turn on Free titles, or mark your services on the Services tab.";
+                body = "On, but free titles, price drops, and marked services are all off, so no alerts can show. Turn on Free titles or Price drops, or mark your services on the Services tab.";
             }
+        } else if (!when.isEmpty()) {
+            body = "Get a phone alert when a title on your Watch list " + when + ".";
         } else {
-            if (!services.isEmpty() && freeOn) {
-                body = "Get a phone alert when a title on your Watch list is on your marked services: "
-                        + services + ", or when it becomes free on any service.";
-            } else if (!services.isEmpty()) {
-                body = "Get a phone alert when a title on your Watch list is on your marked services: "
-                        + services + ".";
-            } else if (freeOn) {
-                body = "Get a phone alert when a title on your Watch list becomes free on any service. Mark your services on the Services tab to also get alerts for the services you marked.";
-            } else {
-                body = "Mark your services on the Services tab, or turn on Free titles, to get alerts.";
-            }
+            body = "Mark your services on the Services tab, or turn on Free titles or Price drops, to get alerts.";
         }
         TextView bodyView = tv(body, 12.5f, Ui.MUTED, false);
         bodyView.setLineSpacing(0, 1.15f);
         add(card, bodyView, MATCH, WRAP, 0, 5, 0, 0);
 
+        if (on) {
+            TextView checkedView = tv(lastCheckedText(WatchAlerts.lastChecked(activity)), 12f, Ui.DIM, false);
+            lastCheckedView = checkedView;
+            add(card, checkedView, MATCH, WRAP, 0, 5, 0, 0);
+        }
+
         LinearLayout row = new LinearLayout(activity);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        if (!on && services.isEmpty() && !freeOn) {
+        if (!on && services.isEmpty() && !freeOn && !priceOn) {
             TextView openServices = Ui.button(activity, "Open Services", 12, Ui.BTN_PRIMARY);
             openServices.setContentDescription("Open the Services tab to mark your services");
             openServices.setOnClickListener(v -> {
@@ -543,7 +554,76 @@ final class WatchListPane {
         freeToggle.setOnClickListener(v -> toggleFreeAlerts());
         freeRow.addView(freeToggle, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
         add(card, freeRow, MATCH, WRAP, 0, 8, 0, 0);
+
+        // Price drops on or off, for rent and buy offers on any service.
+        LinearLayout priceRow = new LinearLayout(activity);
+        priceRow.setOrientation(LinearLayout.HORIZONTAL);
+        priceRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView priceToggle = Ui.button(activity, priceOn ? "Price drops: On" : "Price drops: Off", 12,
+                priceOn ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+        priceToggle.setContentDescription(priceOn
+                ? "Alerts for price drops on. Tap to turn off alerts for price drops."
+                : "Alerts for price drops off. Tap to turn on alerts for price drops.");
+        priceToggle.setOnClickListener(v -> togglePriceAlerts());
+        priceRow.addView(priceToggle, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
+        add(card, priceRow, MATCH, WRAP, 0, 8, 0, 0);
         return card;
+    }
+
+    /** Joins alert conditions: "A", "A or B", "A, B, or C". */
+    private static String joinClauses(List<String> parts) {
+        if (parts.isEmpty()) {
+            return "";
+        }
+        if (parts.size() == 1) {
+            return parts.get(0);
+        }
+        StringBuilder builder = new StringBuilder();
+        for (int i = 0; i < parts.size(); i++) {
+            if (i > 0) {
+                if (i == parts.size() - 1) {
+                    builder.append(parts.size() == 2 ? " or " : ", or ");
+                } else {
+                    builder.append(", ");
+                }
+            }
+            builder.append(parts.get(i));
+        }
+        return builder.toString();
+    }
+
+    /** Text for the "Last checked" line in the alerts card. */
+    private String lastCheckedText(long when) {
+        if (when <= 0) {
+            return "Last checked: Not yet.";
+        }
+        Calendar now = Calendar.getInstance();
+        Calendar then = Calendar.getInstance();
+        then.setTimeInMillis(when);
+        boolean sameYear = now.get(Calendar.YEAR) == then.get(Calendar.YEAR);
+        int dayDiff = now.get(Calendar.DAY_OF_YEAR) - then.get(Calendar.DAY_OF_YEAR);
+        Date date = new Date(when);
+        String time = new SimpleDateFormat("h:mm a", Locale.getDefault()).format(date);
+        if (sameYear && dayDiff == 0) {
+            return "Last checked: Today, " + time;
+        }
+        if (sameYear && dayDiff == 1) {
+            return "Last checked: Yesterday, " + time;
+        }
+        String pattern = sameYear ? "MMM d, h:mm a" : "MMM d, yyyy, h:mm a";
+        return "Last checked: " + new SimpleDateFormat(pattern, Locale.getDefault()).format(date);
+    }
+
+    /** Turns the alerts for rent and buy price drops on or off. */
+    private void togglePriceAlerts() {
+        boolean wanted = !WatchAlerts.isPriceDropOn(activity);
+        WatchAlerts.setPriceDrop(activity, wanted);
+        render();
+        Toast.makeText(activity, wanted
+                ? "Price drop alerts on." : "Price drop alerts off.", Toast.LENGTH_SHORT).show();
+        if (wanted && WatchAlerts.isOn(activity)) {
+            checkAlertsNow();
+        }
     }
 
     /** Turns the alerts for free titles on or off. */
@@ -595,7 +675,20 @@ final class WatchListPane {
             }
         }
         try {
-            pool.execute(() -> WatchAlerts.checkNow(activity));
+            pool.execute(() -> {
+                try {
+                    WatchAlerts.checkNow(activity);
+                } catch (Exception ignored) {
+                    // The next Watch list load checks again.
+                }
+                // Update only the "Last checked" line, so typing in the search field is not lost.
+                main.post(() -> {
+                    TextView view = lastCheckedView;
+                    if (view != null && WatchAlerts.isOn(activity)) {
+                        view.setText(lastCheckedText(WatchAlerts.lastChecked(activity)));
+                    }
+                });
+            });
         } catch (Exception ignored) {
             // The next Watch list load checks again.
         }

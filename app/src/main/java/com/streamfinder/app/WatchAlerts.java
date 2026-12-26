@@ -38,6 +38,10 @@ final class WatchAlerts {
     static final String PREF_LANGUAGE = "watch_alerts_language";
     static final String PREF_SERVICES = "my_services";
     static final String PREF_FREE = "watch_alerts_free";
+    static final String PREF_PRICEDROP = "watch_alerts_pricedrop";
+    static final String PREF_LAST_CHECKED = "watch_alerts_last_checked";
+    static final String PREF_PRICES = "watch_alerts_prices";
+    static final String PREF_PRICES_COUNTRY = "watch_alerts_prices_country";
     static final String CHANNEL_ID = "watch_list_alerts";
     static final String ACTION_CHECK = "com.streamfinder.app.WATCH_ALERT_CHECK";
     static final String ACTION_OPEN_WATCH = "com.streamfinder.app.OPEN_WATCH_LIST";
@@ -72,6 +76,32 @@ final class WatchAlerts {
                 .putBoolean(PREF_FREE, on).apply();
     }
 
+    /** True when alerts also cover rent and buy price drops. On by default. */
+    static boolean isPriceDropOn(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_PRICEDROP, true);
+    }
+
+    static boolean priceDropsOn(SharedPreferences prefs) {
+        return prefs == null || prefs.getBoolean(PREF_PRICEDROP, true);
+    }
+
+    /** Turns the alerts for rent and buy price drops on or off. */
+    static void setPriceDrop(Context context, boolean on) {
+        Context app = appContext(context);
+        if (app == null) {
+            return;
+        }
+        app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(PREF_PRICEDROP, on).apply();
+    }
+
+    /** When the last Watch list check ran, in milliseconds. 0 when no check ran yet. */
+    static long lastChecked(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getLong(PREF_LAST_CHECKED, 0L);
+    }
+
     /** Keys of the services the user marked on the Services tab. */
     static Set<String> myServices(SharedPreferences prefs) {
         Set<String> keys = new LinkedHashSet<>();
@@ -101,7 +131,9 @@ final class WatchAlerts {
         if (!on) {
             clearPosted(app, prefs);
         }
-        prefs.edit().putBoolean(PREF_ON, on).remove(PREF_SENT).apply();
+        prefs.edit().putBoolean(PREF_ON, on)
+                .remove(PREF_SENT).remove(PREF_PRICES).remove(PREF_PRICES_COUNTRY)
+                .remove(PREF_LAST_CHECKED).apply();
         if (on) {
             setRegion(app, country, language);
             ensureScheduled(app);
@@ -217,6 +249,7 @@ final class WatchAlerts {
             return;
         }
         handleTitle(app, prefs, fav, match, myServices(prefs));
+        prefs.edit().putLong(PREF_LAST_CHECKED, System.currentTimeMillis()).apply();
     }
 
     /**
@@ -238,13 +271,14 @@ final class WatchAlerts {
             return;
         }
         Set<String> mine = myServices(prefs);
-        if (mine.isEmpty() && !freeOn(prefs)) {
+        if (mine.isEmpty() && !freeOn(prefs) && !priceDropsOn(prefs)) {
             return;
         }
         String country = prefs.getString(PREF_COUNTRY, "US");
         String language = prefs.getString(PREF_LANGUAGE, "en");
         List<Favorites.Title> titles = Favorites.loadWatchList(prefs);
         int posted = 0;
+        boolean checkedAny = false;
         long started = System.currentTimeMillis();
         for (Favorites.Title fav : titles) {
             if (posted >= MAX_PER_CHECK) {
@@ -264,6 +298,7 @@ final class WatchAlerts {
             try {
                 List<JustWatchClient.Title> results = JustWatchClient.search(
                         query, country, language, WatchListPane.lookupType(fav));
+                checkedAny = true;
                 JustWatchClient.Title match = WatchListPane.bestMatch(results, fav);
                 if (match != null && handleTitle(app, prefs, fav, match, mine)) {
                     posted++;
@@ -272,19 +307,24 @@ final class WatchAlerts {
                 // Try again on the next check.
             }
         }
+        if (checkedAny) {
+            prefs.edit().putLong(PREF_LAST_CHECKED, System.currentTimeMillis()).apply();
+        }
     }
 
     /**
      * Posts an alert for the offers that are new for this title: on a marked
-     * service, or free on any service. Returns true if posted.
+     * service, free on any service, or with a rent or buy price that went down.
+     * Returns true if posted.
      */
     private static boolean handleTitle(Context app, SharedPreferences prefs, Favorites.Title fav,
                                        JustWatchClient.Title match, Set<String> mine) {
         String key = fav.key();
         List<JustWatchClient.Offer> offers = offersToAlert(match, mine, freeOn(prefs));
+        boolean priceAlerts = priceDropsOn(prefs);
         // Two checks can run at once (the list and the 12-hour alarm), so read and write under one lock.
         synchronized (LOCK) {
-            JSONObject sent = loadSent(prefs);
+            JSONObject sent = loadJson(prefs, PREF_SENT);
             boolean changed = false;
             // Forget titles that left the Watch list, so a title added again can alert again.
             Set<String> onList = new HashSet<>();
@@ -299,16 +339,62 @@ final class WatchAlerts {
                     changed = true;
                 }
             }
+
+            // Remember the last rent and buy price for each service and rank. The
+            // first price seen is the starting point and does not alert. A lower
+            // price at a later check alerts when price drop alerts are on.
+            JSONObject prices = loadPrices(prefs);
+            boolean pricesChanged = false;
+            for (String savedKey : keySet(prices)) {
+                if (!onList.contains(savedKey)) {
+                    prices.remove(savedKey);
+                    pricesChanged = true;
+                }
+            }
+            JSONObject oldPrices = prices.optJSONObject(key);
+            if (oldPrices == null) {
+                oldPrices = new JSONObject();
+            }
+            JSONObject newPrices = new JSONObject();
+            List<PriceDrop> drops = new ArrayList<>();
+            for (JustWatchClient.Offer offer : paidOffers(match)) {
+                double nowPrice = JustWatchClient.parsePrice(offer.price);
+                if (nowPrice < 0) {
+                    continue;
+                }
+                String pricePart = part(offer);
+                String was = oldPrices.optString(pricePart, "");
+                double wasPrice = JustWatchClient.parsePrice(was);
+                if (priceAlerts && wasPrice >= 0 && nowPrice < wasPrice - 0.001) {
+                    drops.add(new PriceDrop(offer, was));
+                }
+                try {
+                    newPrices.put(pricePart, offer.price);
+                } catch (Exception ignored) {
+                    // Skip a price that cannot be saved.
+                }
+            }
+            if (newPrices.length() == 0) {
+                if (prices.has(key)) {
+                    prices.remove(key);
+                    pricesChanged = true;
+                }
+            } else if (!newPrices.toString().equals(oldPrices.toString())) {
+                try {
+                    prices.put(key, newPrices);
+                    pricesChanged = true;
+                } catch (Exception ignored) {
+                    // Keep the old prices.
+                }
+            }
+            if (pricesChanged) {
+                savePrices(prefs, prices);
+            }
+
             // A title with no offers to tell about now can alert again when an offer comes back.
-            if (offers.isEmpty()) {
-                if (sent.has(key)) {
-                    sent.remove(key);
-                    changed = true;
-                }
-                if (changed) {
-                    prefs.edit().putString(PREF_SENT, sent.toString()).apply();
-                }
-                return false;
+            if (offers.isEmpty() && sent.has(key)) {
+                sent.remove(key);
+                changed = true;
             }
             // Keep every offer already told about, so a new service alerts once
             // and a change of services or settings does not repeat an old alert.
@@ -328,13 +414,13 @@ final class WatchAlerts {
                     freshParts.add(p);
                 }
             }
-            if (fresh.isEmpty()) {
+            if (fresh.isEmpty() && drops.isEmpty()) {
                 if (changed) {
                     prefs.edit().putString(PREF_SENT, sent.toString()).apply();
                 }
                 return false;
             }
-            if (!postNotification(app, fav, fresh)) {
+            if (!postNotification(app, fav, fresh, drops)) {
                 if (changed) {
                     prefs.edit().putString(PREF_SENT, sent.toString()).apply();
                 }
@@ -351,6 +437,64 @@ final class WatchAlerts {
             prefs.edit().putString(PREF_SENT, sent.toString()).apply();
             return true;
         }
+    }
+
+    /** Rent and buy offers with a price, from any service. */
+    private static List<JustWatchClient.Offer> paidOffers(JustWatchClient.Title match) {
+        List<JustWatchClient.Offer> found = new ArrayList<>();
+        if (match == null || match.offers == null || match.offers.isEmpty()) {
+            return found;
+        }
+        List<JustWatchClient.Offer> sorted = new ArrayList<>(match.offers);
+        Collections.sort(sorted, (a, b) -> Integer.compare(a.rank, b.rank));
+        for (JustWatchClient.Offer offer : sorted) {
+            if (offer != null && offer.isPaid() && offer.price != null && !offer.price.isEmpty()) {
+                found.add(offer);
+            }
+        }
+        return found;
+    }
+
+    /** A rent or buy offer whose price is lower than at the last check. */
+    private static final class PriceDrop {
+        final JustWatchClient.Offer offer;
+        final String oldPrice;
+
+        PriceDrop(JustWatchClient.Offer offer, String oldPrice) {
+            this.offer = offer;
+            this.oldPrice = oldPrice;
+        }
+    }
+
+    private static String titleLabel(Favorites.Title fav) {
+        String name = fav.title == null || fav.title.isEmpty() ? "Watch list title" : fav.title;
+        if (fav.year > 0) {
+            name += " (" + fav.year + ")";
+        }
+        return name;
+    }
+
+    private static String dealName(JustWatchClient.Offer offer) {
+        return offer.rank == JustWatchClient.CAT_RENT ? "rent" : "buy";
+    }
+
+    /** One price drop as a sentence, for example "Dune (2021): rent on Apple TV is now $2.99 (was $5.99)." */
+    private static String dropLine(Favorites.Title fav, PriceDrop drop) {
+        return titleLabel(fav) + ": " + dealName(drop.offer) + " on "
+                + ServiceCatalog.shortName(drop.offer.service) + " is now "
+                + drop.offer.price + " (was " + drop.oldPrice + ").";
+    }
+
+    /** Short notification text for price drops. */
+    private static String dropShortText(List<PriceDrop> drops) {
+        if (drops.size() == 1) {
+            PriceDrop drop = drops.get(0);
+            String deal = dealName(drop.offer);
+            return Character.toUpperCase(deal.charAt(0)) + deal.substring(1)
+                    + " now " + drop.offer.price + " on "
+                    + ServiceCatalog.shortName(drop.offer.service);
+        }
+        return "Price drops on " + drops.size() + " services";
     }
 
     private static List<String> keySet(JSONObject object) {
@@ -373,7 +517,7 @@ final class WatchAlerts {
         if (manager == null) {
             return;
         }
-        for (String key : keySet(loadSent(prefs))) {
+        for (String key : keySet(loadJson(prefs, PREF_SENT))) {
             try {
                 manager.cancel(requestCode(key));
             } catch (Exception ignored) {
@@ -382,8 +526,8 @@ final class WatchAlerts {
         }
     }
 
-    private static JSONObject loadSent(SharedPreferences prefs) {
-        String raw = prefs.getString(PREF_SENT, "");
+    private static JSONObject loadJson(SharedPreferences prefs, String prefKey) {
+        String raw = prefs.getString(prefKey, "");
         if (raw == null || raw.isEmpty()) {
             return new JSONObject();
         }
@@ -392,6 +536,20 @@ final class WatchAlerts {
         } catch (Exception e) {
             return new JSONObject();
         }
+    }
+
+    /** Saved rent and buy prices. A region change starts them again, because the currency changes. */
+    private static JSONObject loadPrices(SharedPreferences prefs) {
+        String country = prefs.getString(PREF_COUNTRY, "US");
+        if (!country.equals(prefs.getString(PREF_PRICES_COUNTRY, ""))) {
+            return new JSONObject();
+        }
+        return loadJson(prefs, PREF_PRICES);
+    }
+
+    private static void savePrices(SharedPreferences prefs, JSONObject prices) {
+        prefs.edit().putString(PREF_PRICES, prices.toString())
+                .putString(PREF_PRICES_COUNTRY, prefs.getString(PREF_COUNTRY, "US")).apply();
     }
 
     // ---------------------------------------------------------------------
@@ -489,8 +647,11 @@ final class WatchAlerts {
     // ---------------------------------------------------------------------
 
     private static boolean postNotification(Context app, Favorites.Title fav,
-                                            List<JustWatchClient.Offer> offers) {
-        if (offers == null || offers.isEmpty()) {
+                                            List<JustWatchClient.Offer> offers,
+                                            List<PriceDrop> drops) {
+        boolean hasFresh = offers != null && !offers.isEmpty();
+        boolean hasDrops = drops != null && !drops.isEmpty();
+        if (!hasFresh && !hasDrops) {
             return false;
         }
         NotificationManager manager;
@@ -510,20 +671,33 @@ final class WatchAlerts {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
                     "Watch list alerts", NotificationManager.IMPORTANCE_DEFAULT);
-            channel.setDescription("Alerts when a Watch list title is on your services or becomes free");
+            channel.setDescription("Alerts when a Watch list title is on your services, becomes free, or a rent or buy price drops");
             manager.createNotificationChannel(channel);
         }
 
         String name = fav.title == null || fav.title.isEmpty() ? "Watch list title" : fav.title;
-        String services = servicesText(offers);
-        boolean freeOnly = allFree(offers);
-        String shortText = (freeOnly ? "Free on " : "On ") + services;
+        String services = hasFresh ? servicesText(offers) : "";
+        boolean freeOnly = hasFresh && allFree(offers);
+        String shortText;
         StringBuilder big = new StringBuilder();
-        big.append(name);
-        if (fav.year > 0) {
-            big.append(" (").append(fav.year).append(")");
+        if (hasDrops) {
+            shortText = dropShortText(drops);
+            for (PriceDrop drop : drops) {
+                if (big.length() > 0) {
+                    big.append('\n');
+                }
+                big.append(dropLine(fav, drop));
+            }
+            if (hasFresh) {
+                big.append('\n').append(titleLabel(fav));
+                big.append(freeOnly ? " is free on " : " is on ").append(services).append('.');
+            }
+        } else {
+            shortText = (freeOnly ? "Free on " : "On ") + services;
+            big.append(titleLabel(fav));
+            big.append(freeOnly ? " is free on " : " is on ").append(services).append('.');
         }
-        big.append(freeOnly ? " is free on " : " is on ").append(services).append(". Tap to open your Watch list.");
+        big.append(" Tap to open your Watch list.");
 
         int code = requestCode(fav.key());
         Intent open = new Intent(app, MainActivity.class);
@@ -545,7 +719,7 @@ final class WatchAlerts {
                 .setContentIntent(content);
 
         // The action opens the first matching service app, or its website.
-        final JustWatchClient.Offer first = offers.get(0);
+        final JustWatchClient.Offer first = hasDrops ? drops.get(0).offer : offers.get(0);
         String serviceKey = ServiceCatalog.keyFor(first.tech, first.service);
         String pkg = "";
         String web = first.url == null ? "" : first.url;

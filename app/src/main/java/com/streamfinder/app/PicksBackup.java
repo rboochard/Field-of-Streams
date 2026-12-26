@@ -29,7 +29,7 @@ final class PicksBackup {
             "recent",
             "game_reminders",
             "watch_alerts_on", "watch_alerts_country", "watch_alerts_language",
-            "watch_alerts_free"
+            "watch_alerts_free", "watch_alerts_pricedrop"
     };
 
     private PicksBackup() {}

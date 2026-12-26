@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.44.0.apk](dist/FieldOfStreams-1.44.0.apk).
+1. Download [FieldOfStreams-1.45.0.apk](dist/FieldOfStreams-1.45.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -31,12 +31,12 @@ The APK is signed for local sideloading. It is not on Google Play.
 - Local theaters with a showtimes link, such as Big Rapids Theater, show in a **Your theaters** card on movie detail screens with a **Showtimes** button that opens the theater's own showtimes page.
 - The **In theaters** chip shows movies with showtimes in your region, or searches only in-theater movies when you type a title. If JustWatch sends an empty list on a brief error, the app tries the search one more time.
 - Filter chips: **All**, **Movies**, **TV shows**, **In theaters**, and **Watch list**.
-- **Watch list** shows the movies and shows you want to watch. Streaming titles show buttons for the services where you can watch them; tap a button to open that service app or website. Plex items show **On your Plex** with an **Open** button, plus streaming offers from JustWatch for your region (Plex episodes use their show title). Every row has a **Remove** button. Use the search field inside the Watch list to add a title. Filter chips narrow the list to **All**, **Movies**, **TV shows**, **Episodes**, or **Plex**. Sort chips pick **Recently added**, **Watch now first**, **A to Z**, or **Z to A**. **Watch now first** puts titles you can watch now at the top. A card shows **On my services** when the title is on a subscription service you marked, or **Free** when a service offers it free; rent, buy, and in-theater offers get no label. Sort and filter stay on the phone. The **Watch list alerts** card sits below your titles and turns on phone alerts for titles that are on the services you marked on the Services tab, and for titles that become free on any service. **Free titles: On/Off** turns the free title alerts on or off; they are on by default. Alerts check when the list opens and every 12 hours in the background. Each alert names the new services and has an **Open** button for the first service app or website. Tap the notification to open the Watch list. Allow notifications when Android asks.
+- **Watch list** shows the movies and shows you want to watch. Streaming titles show buttons for the services where you can watch them; tap a button to open that service app or website. Plex items show **On your Plex** with an **Open** button, plus streaming offers from JustWatch for your region (Plex episodes use their show title). Every row has a **Remove** button. Use the search field inside the Watch list to add a title. Filter chips narrow the list to **All**, **Movies**, **TV shows**, **Episodes**, or **Plex**. Sort chips pick **Recently added**, **Watch now first**, **A to Z**, or **Z to A**. **Watch now first** puts titles you can watch now at the top. A card shows **On my services** when the title is on a subscription service you marked, or **Free** when a service offers it free; rent, buy, and in-theater offers get no label. Sort and filter stay on the phone. The **Watch list alerts** card sits below your titles and turns on phone alerts for titles that are on the services you marked on the Services tab, for titles that become free on any service, and for rent or buy price drops. **Free titles: On/Off** turns the free title alerts on or off, and **Price drops: On/Off** turns the rent and buy price drop alerts on or off; both are on by default. Price drop alerts cover rent and buy offers on any service. The app remembers the last price for each service and tells you when the price goes down, for example "Dune (2021): rent on Apple TV is now 2.99 (was 5.99)." Prices show as JustWatch sends them, the same as on title screens. The first price it sees is the starting point and does not alert. When alerts are on, the card shows a **Last checked** line with the time of the last completed check. Alerts check when the list opens and every 12 hours in the background. Each alert names the new services and has an **Open** button for the first service app or website. Tap the notification to open the Watch list. Allow notifications when Android asks.
 - **Plex library** opens your Plex library screen from the Plex tile on the Services tab: a poster grid, library chips, and Plex search. The screen has a **Back** button to return to the Services tab.
 - When your Plex server is connected, Search also shows matches from your Plex library in an "On your Plex" section. Tap a Plex result to open it in Plex.
 - Mark your services on the Services tab. Search and title details then show offers from those services only. With none marked, all services show.
 - Switch the availability region (for example, US or GB) in the **About** dialog. Tap the **i** button in the top bar of any tab.
-- **Back up and restore your picks** in the **About** dialog. **Back up my picks** saves your teams, favorites and theaters, Watch list, marked services, region, list sorts, and reminders to one JSON file. **Restore my picks** replaces them on this phone from that file. Plex sign-in, Plex progress, and alert history stay on the phone. Android backup also saves your picks; Plex sign-in, Plex playback positions, and saved Plex library data stay on the phone.
+- **Back up and restore your picks** in the **About** dialog. **Back up my picks** saves your teams, favorites and theaters, Watch list, marked services, region, list sorts, reminders, and Watch list alert settings (including the price drop setting) to one JSON file. **Restore my picks** replaces them on this phone from that file. Plex sign-in, Plex progress, and alert history stay on the phone. Android backup also saves your picks; Plex sign-in, Plex playback positions, and saved Plex library data stay on the phone.
 - **First-run setup.** On the first start, a **Welcome to Field of Streams** dialog asks for your region and offers to mark the service apps on your phone.
 - The bottom bar has five tabs: **Search**, **Sports**, **Favorites**, **For you**, and **Services**. Every tab has the same top bar: the tab name, a **Refresh** button, and the **i** (About) button.
 - Long-press the app icon on the home screen for two shortcuts: **Watch list** and **Sports**. Tap one to open that screen.
@@ -81,7 +81,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 
 ### Plex
 
-- Plex sign-in and server setup are on the **Services** tab, in the **Plex** section below the service grid. Open your Plex library from the **Plex** chip in Search, or with **Open Plex** on the Services tab.
+- Plex sign-in and server setup are on the **Services** tab, in the **Plex** section below the service grid. Open your Plex library from the Services tab: tap the **Plex** tile, then **Plex library**.
 - Sign in with Plex on plex.tv using a PIN. Field of Streams never sees your Plex password.
 - Finds your Plex Media Server, preferring a local connection first, then remote, then relay.
 - Local-only servers: the app keeps your saved server. When it is not reachable, it says the server may be local only and asks you to connect to your home Wi-Fi. With Plex sign-in, it also looks up the server again and tries remote and relay connections when you are away. Manual URL and token setup stays on that address and works at home only.
@@ -112,7 +112,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.44.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.45.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

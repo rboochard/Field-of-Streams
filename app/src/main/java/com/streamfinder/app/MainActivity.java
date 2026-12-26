@@ -1507,7 +1507,7 @@ public class MainActivity extends Activity {
         }
         if (items.size() > count) {
             TextView more = tv("Showing " + count + " of " + items.size()
-                            + " Plex matches. Tap the Plex chip above to search all.",
+                            + " Plex matches. Open the Plex library from Services to search all.",
                     11.5f, Ui.DIM, false);
             add(parent, more, MATCH, WRAP, 0, 0, 0, 8);
         }
@@ -2834,7 +2834,7 @@ public class MainActivity extends Activity {
 
         if (plexPane != null) {
             add(servicesBody, Ui.eyebrow(this, "PLEX"), MATCH, WRAP, 0, 20, 0, 0);
-            TextView plexIntro = tv("Connect your Plex account or a Plex server here. Then tap the Plex chip in Search to browse, search, and play your libraries.",
+            TextView plexIntro = tv("Connect your Plex account or a Plex server here. Then tap the Plex tile above, then Plex library, to browse, search, and play your libraries.",
                     12.5f, Ui.MUTED, false);
             plexIntro.setLineSpacing(0, 1.15f);
             add(servicesBody, plexIntro, MATCH, WRAP, 0, 6, 0, 0);

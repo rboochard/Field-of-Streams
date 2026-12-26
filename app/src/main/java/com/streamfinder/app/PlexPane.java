@@ -43,7 +43,8 @@ import java.util.concurrent.ExecutorService;
 
 /**
  * Plex screen: library browsing, search, show episodes, and direct-play launch.
- * It opens from the Plex chip in Search. Plex account sign-in, server setup, and
+ * It opens from the Plex library button in the Plex tile dialog on the Services tab.
+ * Plex account sign-in, server setup, and
  * sign-out are on the Services tab. The Plex token is kept in app-private
  * preferences and sent only to Plex hosts in headers.
  */

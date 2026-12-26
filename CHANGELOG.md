@@ -2,6 +2,21 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.45.0 — 2026-12-25
+
+### Added
+- **Price drop alerts on the Watch list.** Watch list alerts now tell you when a rent or buy price goes down for a title on your list, on any service. The alert says the title, the service, the new price, and the old price, for example "Dune (2021): rent on Apple TV is now 2.99 (was 5.99)." Prices show as JustWatch sends them, the same as on title screens. Its **Open** button opens the first service app or website. The app remembers the last rent and buy price for each service on the phone. The first price it sees is the starting point and does not alert, so you only hear about a real drop. The saved prices start again when alerts are turned back on or the region changes.
+- A **Price drops: On/Off** button on the **Watch list alerts** card turns these alerts on or off. Price drop alerts are on by default and work with no marked services. **Back up my picks** now includes the price drop setting.
+- A **Last checked** line on the **Watch list alerts** card shows when the last check finished, for example "Last checked: Today, 3:42 PM". It says "Last checked: Not yet." before the first check. A failed check does not update the time.
+
+### Changed
+- The **Watch list alerts** card text now names all three alert types: your marked services, free titles, and rent or buy price drops. The alerts card shows **Open Services** only when no alert type can show.
+- README fixes for 1.44.0: the Plex section now says to open your Plex library from the Services tab (**Plex** tile, then **Plex library**), not from a Plex chip in Search. The Services tab Plex note and the Plex search note in Search now match this too.
+
+### Note
+- Price drop alerts need an internet connection. They come from the rent and buy prices that JustWatch sends. A price that JustWatch does not send cannot be checked.
+- Version 1.45.0 (versionCode 54). APK output is `dist/FieldOfStreams-1.45.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.44.0 — 2026-12-25
 
 ### Added
