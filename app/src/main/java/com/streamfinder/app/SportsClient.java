@@ -428,6 +428,37 @@ public final class SportsClient {
                 events.add(event);
             }
             sortEvents(events);
+            // The team schedule has no scores and puts the game state inside
+            // the competition. Add live games from the league scoreboard,
+            // which has the live state and the scores.
+            try {
+                List<Event> scoreboard = fetchLeague(league);
+                List<Event> liveGames = new ArrayList<>();
+                Set<String> liveIds = new HashSet<>();
+                for (Event live : scoreboard) {
+                    if (live == null || !live.isLive()) {
+                        continue;
+                    }
+                    if (!teamId.equals(live.homeId) && !teamId.equals(live.awayId)) {
+                        continue;
+                    }
+                    liveIds.add(live.id);
+                    liveGames.add(live);
+                }
+                if (!liveIds.isEmpty()) {
+                    // Replace the schedule copy with the scoreboard copy, which has the scores.
+                    for (int i = events.size() - 1; i >= 0; i--) {
+                        Event event = events.get(i);
+                        if (event != null && liveIds.contains(event.id)) {
+                            events.remove(i);
+                        }
+                    }
+                    events.addAll(liveGames);
+                    sortEvents(events);
+                }
+            } catch (Exception ignored) {
+                // Upcoming games still show when the scoreboard fails.
+            }
             return events;
         } catch (JSONException e) {
             throw new IOException("Sports service sent an unexpected schedule.", e);
@@ -482,20 +513,25 @@ public final class SportsClient {
         event.id = raw.optString("id", "");
         event.startMillis = parseTime(raw.optString("date", ""));
 
+        JSONArray competitions = raw.optJSONArray("competitions");
+        JSONObject competition = competitions != null && competitions.length() > 0
+                ? competitions.optJSONObject(0) : null;
+        if (competition == null) {
+            return null;
+        }
+
+        // The scoreboard puts the state on the event; the team schedule puts it
+        // on the competition.
         JSONObject status = raw.optJSONObject("status");
+        if (status == null) {
+            status = competition.optJSONObject("status");
+        }
         JSONObject statusType = status != null ? status.optJSONObject("type") : null;
         if (statusType != null) {
             event.state = statusType.optString("state", "pre").toLowerCase(Locale.US);
             event.statusLabel = statusType.optString("description", "");
             event.shortDetail = statusType.optString("shortDetail",
                     statusType.optString("detail", ""));
-        }
-
-        JSONArray competitions = raw.optJSONArray("competitions");
-        JSONObject competition = competitions != null && competitions.length() > 0
-                ? competitions.optJSONObject(0) : null;
-        if (competition == null) {
-            return null;
         }
 
         JSONArray competitors = competition.optJSONArray("competitors");

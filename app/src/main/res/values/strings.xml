@@ -6,7 +6,7 @@
     <string name="shortcut_sports">Sports</string>
     <string name="shortcut_sports_long">Open Sports scores</string>
     <string name="widget_label">Field of Streams: Watch next</string>
-    <string name="widget_description">Next episode from History, or a title from your Watch list</string>
+    <string name="widget_description">Next episode from History, or your Watch list</string>
     <string name="sports_widget_label">Field of Streams: My Sports</string>
     <string name="sports_widget_description">Live scores and upcoming games for your favorite teams</string>
 </resources>

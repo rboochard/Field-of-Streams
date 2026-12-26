@@ -2,6 +2,17 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.51.0 — 2026-12-26
+
+### Fixed
+- **Live scores in My Sports.** Live games for NFL, NBA, NHL, MLB, and college teams were missing from the My Sports widget and from Sports > Team > My teams. The app read the team schedule, which has no scores and keeps the game state in a different place. The app now reads live games from the league scoreboard, so live games show first with scores and game status.
+
+### Changed
+- **Watch next widget: Watch list view.** When History has no tracked show, the widget now shows up to three titles from your Watch list instead of one title. It uses the same order as your Watch list (newest first, or A to Z / Z to A when that sort is saved), includes Plex items, and shows the type and year for each title. When the Watch list has more than three titles, the bottom line shows the total count and tapping the widget opens the full Watch list.
+
+### Note
+- Version 1.51.0 (versionCode 61). APK output is `dist/FieldOfStreams-1.51.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.50.0 — 2026-12-26
 
 ### Added
