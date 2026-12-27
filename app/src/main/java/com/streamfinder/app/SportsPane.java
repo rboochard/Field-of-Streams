@@ -497,6 +497,32 @@ final class SportsPane {
         chooseMyTeams();
     }
 
+    /** Opens one favorite team's games, used by a game row on the My Sports widget. */
+    void openTeamGames(String leaguePath, String leagueLabel, String teamId, String teamName) {
+        SportsClient.League league = leagueForPath(leaguePath == null ? "" : leaguePath);
+        if (league == null) {
+            league = leagueForLabel(leagueLabel == null ? "" : leagueLabel);
+        }
+        if (league == null || teamId == null || teamId.isEmpty()) {
+            chooseMyTeams();
+            return;
+        }
+        String name = teamName == null ? "" : teamName.trim();
+        if (name.isEmpty()) {
+            for (Favorites.Team team : Favorites.loadTeams(prefs)) {
+                if (team != null && teamId.equals(team.id)
+                        && (league.path.equals(team.leaguePath) || league.label.equals(team.leagueLabel))) {
+                    name = team.name == null ? "" : team.name.trim();
+                    break;
+                }
+            }
+        }
+        myTeamsView = false;
+        openMenu = MENU_NONE;
+        selectedLeague = league.label;
+        chooseTeam(league, teamId, name.isEmpty() ? league.label : name);
+    }
+
     /** Shows upcoming games for the favorite teams picked in Favorites. */
     private void chooseMyTeams() {
         openMenu = MENU_NONE;

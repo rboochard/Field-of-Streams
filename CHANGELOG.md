@@ -2,6 +2,16 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.53.0 — 2026-12-26
+
+### Changed
+- **Tap a game row on the My Sports widget to open that team's games.** Before, every tap opened **Sports > Team > My teams**. Now a tap on the live, final, or upcoming row opens that team's games. A tap on the header or footer still opens **My teams**.
+- **Final scores stay on the My Sports widget for 3 hours.** When a game ends, the row shows the score and `FINAL · NFL · NFL Net` (the league and TV channel) for 3 hours. Final scores show after live games and before upcoming games.
+- **Countdown for games that start soon.** A game that starts within 6 hours shows a countdown, for example `in 45 min · 8:15 PM · NFL · ESPN`. The countdown updates every 15 minutes while the game is within 6 hours.
+
+### Note
+- Version 1.53.0 (versionCode 63). APK output is `dist/FieldOfStreams-1.53.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.52.0 — 2026-12-26
 
 ### Changed

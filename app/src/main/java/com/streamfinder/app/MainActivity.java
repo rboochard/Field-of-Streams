@@ -303,6 +303,22 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        // A game row on the My Sports widget was tapped: show that team's games.
+        if (SportsWidgetProvider.ACTION_OPEN_TEAM.equals(action)) {
+            String teamId = intent.getStringExtra(SportsWidgetProvider.EXTRA_TEAM_ID);
+            String teamName = intent.getStringExtra(SportsWidgetProvider.EXTRA_TEAM_NAME);
+            String leaguePath = intent.getStringExtra(SportsWidgetProvider.EXTRA_LEAGUE_PATH);
+            String leagueLabel = intent.getStringExtra(SportsWidgetProvider.EXTRA_LEAGUE_LABEL);
+            showTab(TAB_SPORTS);
+            if (sportsPane != null) {
+                if (teamId != null && !teamId.isEmpty()) {
+                    sportsPane.openTeamGames(leaguePath, leagueLabel, teamId, teamName);
+                } else {
+                    sportsPane.openMyTeams();
+                }
+            }
+            return;
+        }
         String type = intent.getType() == null ? "" : intent.getType();
         if (Intent.ACTION_SEND.equals(action)) {
             Object streamExtra = intent.getParcelableExtra(Intent.EXTRA_STREAM);

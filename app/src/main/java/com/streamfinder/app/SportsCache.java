@@ -13,7 +13,9 @@ import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Saves the last Sports scores and games on this phone so the Sports tab can
@@ -46,8 +48,26 @@ final class SportsCache {
     }
 
     static void saveMyGames(Context context, String teamsKey, List<SportsClient.Event> games) {
-        if (teamsKey == null || teamsKey.isEmpty()) {
+        if (teamsKey == null || teamsKey.isEmpty() || games == null) {
             return;
+        }
+        // Keep recent final games when another screen saves the My teams list without them.
+        Saved previous = loadMyGames(context, teamsKey);
+        if (!previous.events.isEmpty()) {
+            List<SportsClient.Event> merged = new ArrayList<>(games);
+            Set<String> keys = new HashSet<>();
+            for (SportsClient.Event event : games) {
+                if (event != null) {
+                    keys.add(event.leaguePath + ":" + event.id);
+                }
+            }
+            for (SportsClient.Event old : previous.events) {
+                if (old != null && old.isFinal() && old.finalSeenMillis > 0
+                        && keys.add(old.leaguePath + ":" + old.id)) {
+                    merged.add(old);
+                }
+            }
+            games = merged;
         }
         saveList(context, "my_" + hashKey(teamsKey), games, MAX_MY_GAMES);
     }
@@ -151,6 +171,7 @@ final class SportsCache {
         object.put("awayLogo", event.awayLogo);
         object.put("homeWinner", event.homeWinner);
         object.put("awayWinner", event.awayWinner);
+        object.put("finalSeenMillis", event.finalSeenMillis);
         JSONArray broadcasts = new JSONArray();
         for (String label : event.broadcasts) {
             if (label != null && !label.isEmpty()) {
@@ -194,6 +215,7 @@ final class SportsCache {
         event.awayLogo = object.optString("awayLogo", "");
         event.homeWinner = object.optBoolean("homeWinner", false);
         event.awayWinner = object.optBoolean("awayWinner", false);
+        event.finalSeenMillis = object.optLong("finalSeenMillis", 0L);
         if (event.homeName.isEmpty() && event.awayName.isEmpty()) {
             return null;
         }

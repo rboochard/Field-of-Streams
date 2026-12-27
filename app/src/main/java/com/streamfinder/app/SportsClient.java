@@ -40,6 +40,8 @@ public final class SportsClient {
     private static final String USER_AGENT = "FieldOfStreams/" + PlexClient.VERSION + " (Android)";
     private static final long WINDOW_PAST_MS = 4L * 24 * 60 * 60 * 1000;
     private static final long WINDOW_FUTURE_MS = 8L * 24 * 60 * 60 * 1000;
+    /** Team schedules keep games that ended up to 6 hours ago, so the widget can show final scores. */
+    private static final long RECENT_FINAL_WINDOW_MS = 6L * 60 * 60 * 1000;
 
     public static final class League {
         public final String label;
@@ -116,6 +118,8 @@ public final class SportsClient {
         public String awayLogo = "";
         public boolean homeWinner;
         public boolean awayWinner;
+        /** When the widget first saw this game as final, for showing final scores for a few hours. */
+        public long finalSeenMillis;
         public final List<String> broadcasts = new ArrayList<>();
         public final List<ServiceCatalog.Service> watchServices = new ArrayList<>();
 
@@ -274,10 +278,14 @@ public final class SportsClient {
                         continue;
                     }
                     Event event = parseEvent(raw, league);
-                    if (event == null || event.isFinal() || !seen.add(event.id)) {
+                    if (event == null || !seen.add(event.id)) {
                         continue;
                     }
-                    if (!event.isLive() && (event.startMillis < now - 3L * 60 * 60 * 1000
+                    if (event.isFinal()) {
+                        if (event.startMillis < now - RECENT_FINAL_WINDOW_MS) {
+                            continue;
+                        }
+                    } else if (!event.isLive() && (event.startMillis < now - 3L * 60 * 60 * 1000
                             || event.startMillis > windowEnd)) {
                         continue;
                     }
@@ -417,11 +425,15 @@ public final class SportsClient {
                     continue;
                 }
                 Event event = parseEvent(raw, league);
-                if (event == null || event.isFinal()) {
+                if (event == null) {
                     continue;
                 }
                 boolean live = event.isLive();
-                if (!live && (event.startMillis < now - 3L * 60 * 60 * 1000
+                if (event.isFinal()) {
+                    if (event.startMillis < now - RECENT_FINAL_WINDOW_MS) {
+                        continue;
+                    }
+                } else if (!live && (event.startMillis < now - 3L * 60 * 60 * 1000
                         || event.startMillis > windowEnd)) {
                     continue;
                 }
@@ -549,7 +561,7 @@ public final class SportsClient {
                 String name = team.optString("displayName", team.optString("shortDisplayName", ""));
                 String abbr = team.optString("abbreviation", "");
                 String teamId = team.optString("id", "");
-                String score = competitor.optString("score", "");
+                String score = scoreText(competitor);
                 String logo = team.optString("logo", "");
                 if (logo.isEmpty()) {
                     JSONArray logos = team.optJSONArray("logos");
@@ -626,6 +638,23 @@ public final class SportsClient {
         }
         event.broadcasts.addAll(broadcastNames);
         return event;
+    }
+
+    /** Score text from a scoreboard value or a team schedule score object. */
+    private static String scoreText(JSONObject competitor) {
+        if (competitor == null) {
+            return "";
+        }
+        Object raw = competitor.opt("score");
+        if (raw instanceof JSONObject) {
+            JSONObject object = (JSONObject) raw;
+            String display = object.optString("displayValue", "").trim();
+            if (!display.isEmpty()) {
+                return display;
+            }
+            return object.optString("value", "").trim();
+        }
+        return competitor.optString("score", "").trim();
     }
 
     private static long parseTime(String value) {

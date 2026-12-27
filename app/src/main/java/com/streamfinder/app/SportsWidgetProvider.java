@@ -18,14 +18,17 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * "My Sports" home-screen widget. Shows live scores and upcoming games for the
- * favorite teams picked in Favorites, live games first. Tapping a game opens
+ * "My Sports" home-screen widget. Shows live scores, final scores for a few
+ * hours, and upcoming games for the favorite teams picked in Favorites.
+ * Tapping a game row opens that team's games. Tapping elsewhere opens
  * Sports > Team > My teams. The refresh button checks ESPN again. Data is saved
  * on the phone for offline use and refreshed every 30 minutes, when the Sports
  * tab loads My teams, and when favorite teams change.
@@ -34,15 +37,28 @@ public class SportsWidgetProvider extends AppWidgetProvider {
     static final String ACTION_REFRESH = "com.streamfinder.app.SPORTS_WIDGET_REFRESH";
     static final String ACTION_TICK = "com.streamfinder.app.SPORTS_WIDGET_TICK";
     static final String ACTION_OPEN_MY_TEAMS = "com.streamfinder.app.OPEN_MY_TEAMS";
+    static final String ACTION_OPEN_TEAM = "com.streamfinder.app.OPEN_TEAM";
+    static final String EXTRA_TEAM_ID = "sports_team_id";
+    static final String EXTRA_TEAM_NAME = "sports_team_name";
+    static final String EXTRA_LEAGUE_PATH = "sports_league_path";
+    static final String EXTRA_LEAGUE_LABEL = "sports_league_label";
     private static final long FETCH_TIMEOUT_MS = 8000L;
     private static final int MAX_STORED = 8;
     private static final int REFRESH_REQUEST = 0x5750;
     private static final int OPEN_REQUEST = 0x5751;
     private static final int TICK_REQUEST = 0x5752;
+    private static final int OPEN_ROW_REQUEST_BASE = 0x5760;
     /** How often the widget checks again while a live game is on screen. */
     private static final long LIVE_REFRESH_MS = 90_000L;
     /** Checks one minute after the next game start, to catch the start of a live game. */
     private static final long START_CHECK_DELAY_MS = 60_000L;
+    /** How long a final score stays on the widget after it is first seen. */
+    private static final long FINAL_KEEP_MS = 3L * 60 * 60 * 1000;
+    /** Games that start within 6 hours get a countdown, and the countdown updates every 15 minutes. */
+    private static final long SOON_WINDOW_MS = 6L * 60 * 60 * 1000;
+    private static final long COUNTDOWN_REFRESH_MS = 15L * 60 * 1000;
+    /** Used to estimate when a final game ended, when the widget has no earlier copy. */
+    private static final long ESTIMATED_GAME_MS = 3L * 60 * 60 * 1000;
     private static final int LIVE_COLOR = 0xFFFFC857;
 
     private static final int[] ROW_IDS = {
@@ -184,7 +200,10 @@ public class SportsWidgetProvider extends AppWidgetProvider {
                 if (found == null) {
                     return;
                 }
-                SportsCache.saveMyGames(app, key, selectGames(found));
+                SportsCache.Saved previous = SportsCache.loadMyGames(app, key);
+                long now = System.currentTimeMillis();
+                stampFinals(found, previous.events, now);
+                SportsCache.saveMyGames(app, key, selectGames(found, now));
             } catch (Exception ignored) {
                 // Keep the saved games.
             } finally {
@@ -205,9 +224,9 @@ public class SportsWidgetProvider extends AppWidgetProvider {
     /**
      * Sets the next check from the saved games, without using the network.
      * While a live game is shown, checks again in 90 seconds. With no live
-     * game, sets one check for one minute after the next game start, so the
-     * widget catches the start of a live game without checking all the time.
-     * With no widget on the home screen, cancels the check.
+     * game, sets checks for the next game start, for countdown updates when a
+     * game starts soon, and for the end of a final score's stay. With no
+     * widget on the home screen, cancels the check.
      */
     static void scheduleNext(Context context) {
         if (context == null) {
@@ -228,15 +247,16 @@ public class SportsWidgetProvider extends AppWidgetProvider {
                 cancelNext(app);
                 return;
             }
+            long now = System.currentTimeMillis();
             SportsCache.Saved saved = SportsCache.loadMyGames(app, teamsKey(teams));
-            List<SportsClient.Event> games = selectGames(saved.events);
+            List<SportsClient.Event> games = selectGames(saved.events, now);
             if (games.isEmpty()) {
                 cancelNext(app);
                 return;
             }
-            long now = System.currentTimeMillis();
             boolean live = false;
             long earliest = Long.MAX_VALUE;
+            long earliestExpiry = Long.MAX_VALUE;
             for (SportsClient.Event game : games) {
                 if (game == null) {
                     continue;
@@ -245,20 +265,42 @@ public class SportsWidgetProvider extends AppWidgetProvider {
                     live = true;
                     break;
                 }
+                if (game.isFinal()) {
+                    if (game.finalSeenMillis > 0) {
+                        long expiry = game.finalSeenMillis + FINAL_KEEP_MS;
+                        if (expiry < earliestExpiry) {
+                            earliestExpiry = expiry;
+                        }
+                    }
+                    continue;
+                }
                 if (game.startMillis > 0 && game.startMillis < earliest) {
                     earliest = game.startMillis;
                 }
             }
-            long trigger;
+            long trigger = Long.MAX_VALUE;
             if (live) {
                 trigger = now + LIVE_REFRESH_MS;
-            } else if (earliest != Long.MAX_VALUE) {
-                trigger = earliest + START_CHECK_DELAY_MS;
-                if (trigger < now + LIVE_REFRESH_MS) {
-                    // The start time has just passed, or is about to pass: check soon.
-                    trigger = now + LIVE_REFRESH_MS;
-                }
             } else {
+                if (earliest != Long.MAX_VALUE) {
+                    long startCheck = earliest + START_CHECK_DELAY_MS;
+                    if (startCheck < now + LIVE_REFRESH_MS) {
+                        // The start time has just passed, or is about to pass: check soon.
+                        startCheck = now + LIVE_REFRESH_MS;
+                    }
+                    trigger = Math.min(trigger, startCheck);
+                    if (earliest > now && earliest - now <= SOON_WINDOW_MS) {
+                        long countdownTick = now + COUNTDOWN_REFRESH_MS;
+                        if (countdownTick < trigger) {
+                            trigger = countdownTick;
+                        }
+                    }
+                }
+                if (earliestExpiry != Long.MAX_VALUE && earliestExpiry > now) {
+                    trigger = Math.min(trigger, earliestExpiry);
+                }
+            }
+            if (trigger == Long.MAX_VALUE) {
                 cancelNext(app);
                 return;
             }
@@ -331,20 +373,26 @@ public class SportsWidgetProvider extends AppWidgetProvider {
         return key.toString();
     }
 
-    /** Keeps live and upcoming games, without duplicates, live first then soonest. */
-    private static List<SportsClient.Event> selectGames(List<SportsClient.Event> events) {
-        long now = System.currentTimeMillis();
+    /**
+     * Keeps live games first, then final games from the last few hours, then
+     * upcoming games, without duplicates.
+     */
+    private static List<SportsClient.Event> selectGames(List<SportsClient.Event> events, long now) {
         Set<String> seen = new HashSet<>();
         List<SportsClient.Event> out = new ArrayList<>();
         for (SportsClient.Event event : events) {
-            if (event == null || event.isFinal()) {
+            if (event == null) {
                 continue;
             }
             String key = GameReminders.keyFor(event);
             if (!seen.add(key)) {
                 continue;
             }
-            if (!event.isLive() && event.startMillis < now - 15L * 60 * 1000) {
+            if (event.isFinal()) {
+                if (event.finalSeenMillis <= 0 || now - event.finalSeenMillis > FINAL_KEEP_MS) {
+                    continue;
+                }
+            } else if (!event.isLive() && event.startMillis < now - 15L * 60 * 1000) {
                 continue;
             }
             if (event.awayName == null || event.awayName.isEmpty()
@@ -356,10 +404,17 @@ public class SportsWidgetProvider extends AppWidgetProvider {
         Collections.sort(out, new Comparator<SportsClient.Event>() {
             @Override
             public int compare(SportsClient.Event a, SportsClient.Event b) {
-                int groupA = a.isLive() ? 0 : 1;
-                int groupB = b.isLive() ? 0 : 1;
+                int groupA = groupOf(a);
+                int groupB = groupOf(b);
                 if (groupA != groupB) {
                     return Integer.compare(groupA, groupB);
+                }
+                if (groupA == 1) {
+                    int bySeen = Long.compare(b.finalSeenMillis, a.finalSeenMillis);
+                    if (bySeen != 0) {
+                        return bySeen;
+                    }
+                    return Long.compare(b.startMillis, a.startMillis);
                 }
                 return Long.compare(a.startMillis, b.startMillis);
             }
@@ -368,6 +423,42 @@ public class SportsWidgetProvider extends AppWidgetProvider {
             return new ArrayList<>(out.subList(0, MAX_STORED));
         }
         return out;
+    }
+
+    private static int groupOf(SportsClient.Event event) {
+        if (event.isLive()) {
+            return 0;
+        }
+        return event.isFinal() ? 1 : 2;
+    }
+
+    /** Sets or keeps the time a final game was first seen, so it shows for a few hours. */
+    private static void stampFinals(List<SportsClient.Event> found, List<SportsClient.Event> previous, long now) {
+        Map<String, SportsClient.Event> oldFinals = new HashMap<>();
+        if (previous != null) {
+            for (SportsClient.Event old : previous) {
+                if (old != null && old.isFinal() && old.finalSeenMillis > 0) {
+                    oldFinals.put(GameReminders.keyFor(old), old);
+                }
+            }
+        }
+        for (SportsClient.Event event : found) {
+            if (event == null) {
+                continue;
+            }
+            if (!event.isFinal()) {
+                event.finalSeenMillis = 0L;
+                continue;
+            }
+            SportsClient.Event old = oldFinals.get(GameReminders.keyFor(event));
+            if (old != null) {
+                event.finalSeenMillis = old.finalSeenMillis;
+            } else if (event.startMillis > 0) {
+                event.finalSeenMillis = Math.min(now, event.startMillis + ESTIMATED_GAME_MS);
+            } else {
+                event.finalSeenMillis = now;
+            }
+        }
     }
 
     private static RemoteViews buildViews(Context context, int maxRows) {
@@ -383,8 +474,9 @@ public class SportsWidgetProvider extends AppWidgetProvider {
             hideRow(views, 2);
             desc.append("Add favorite teams in Favorites. Tap to open Sports.");
         } else {
+            long now = System.currentTimeMillis();
             SportsCache.Saved saved = SportsCache.loadMyGames(context, teamsKey(teams));
-            List<SportsClient.Event> games = selectGames(saved.events);
+            List<SportsClient.Event> games = selectGames(saved.events, now);
             if (saved.savedAt > 0) {
                 views.setTextViewText(R.id.sports_updated, "Updated " + timeOnly(saved.savedAt));
             } else {
@@ -405,14 +497,18 @@ public class SportsWidgetProvider extends AppWidgetProvider {
                 for (int i = 0; i < 3; i++) {
                     if (i < shown) {
                         SportsClient.Event event = games.get(i);
-                        String[] text = rowText(event);
+                        String[] text = rowText(event, now);
                         setRow(views, i, text[0], text[1], event.isLive());
+                        Favorites.Team team = favoriteFor(event, teams);
+                        if (team != null) {
+                            views.setOnClickPendingIntent(ROW_IDS[i], openTeamPending(context, i, team, event));
+                        }
                         desc.append(text[0]).append(", ").append(text[1]).append(". ");
                     } else {
                         hideRow(views, i);
                     }
                 }
-                desc.append("Tap to open My teams in Sports.");
+                desc.append("Tap a game to open that team's games. Tap the footer for My teams in Sports.");
             }
         }
         views.setContentDescription(R.id.sports_root, desc.toString());
@@ -466,36 +562,47 @@ public class SportsWidgetProvider extends AppWidgetProvider {
     }
 
     /** Main line and small line for one game. */
-    private static String[] rowText(SportsClient.Event event) {
+    private static String[] rowText(SportsClient.Event event, long now) {
         String away = teamName(event.awayName, event.awayAbbr);
         String home = teamName(event.homeName, event.homeAbbr);
+        if (event.isFinal()) {
+            String main = scoreLine(event, away, home);
+            StringBuilder meta = new StringBuilder("FINAL");
+            appendLeagueAndTv(meta, event);
+            return new String[]{main, meta.toString()};
+        }
         if (event.isLive()) {
-            String awayScore = event.awayScore == null ? "" : event.awayScore.trim();
-            String homeScore = event.homeScore == null ? "" : event.homeScore.trim();
-            String main;
-            if (!awayScore.isEmpty() && !homeScore.isEmpty()) {
-                main = away + " " + awayScore + " \u2013 " + home + " " + homeScore;
-            } else {
-                main = away + " at " + home;
-            }
+            String main = scoreLine(event, away, home);
             String status = event.shortDetail == null || event.shortDetail.trim().isEmpty()
                     ? (event.statusLabel == null || event.statusLabel.trim().isEmpty()
                     ? "Live" : event.statusLabel.trim())
                     : event.shortDetail.trim();
             StringBuilder meta = new StringBuilder("LIVE \u00B7 ").append(status);
-            if (event.leagueLabel != null && !event.leagueLabel.isEmpty()) {
-                meta.append(" \u00B7 ").append(event.leagueLabel);
-            }
-            if (event.broadcasts != null && !event.broadcasts.isEmpty()) {
-                String tv = event.broadcasts.get(0);
-                if (tv != null && !tv.isEmpty()) {
-                    meta.append(" \u00B7 ").append(tv);
-                }
-            }
+            appendLeagueAndTv(meta, event);
             return new String[]{main, meta.toString()};
         }
         String main = away + " at " + home;
-        StringBuilder meta = new StringBuilder(GameReminders.timeText(event.startMillis));
+        StringBuilder meta = new StringBuilder();
+        String countdown = countdownText(event.startMillis, now);
+        if (!countdown.isEmpty()) {
+            meta.append(countdown).append(" \u00B7 ").append(timeOnly(event.startMillis));
+        } else {
+            meta.append(GameReminders.timeText(event.startMillis));
+        }
+        appendLeagueAndTv(meta, event);
+        return new String[]{main, meta.toString()};
+    }
+
+    private static String scoreLine(SportsClient.Event event, String away, String home) {
+        String awayScore = event.awayScore == null ? "" : event.awayScore.trim();
+        String homeScore = event.homeScore == null ? "" : event.homeScore.trim();
+        if (!awayScore.isEmpty() && !homeScore.isEmpty()) {
+            return away + " " + awayScore + " \u2013 " + home + " " + homeScore;
+        }
+        return away + " at " + home;
+    }
+
+    private static void appendLeagueAndTv(StringBuilder meta, SportsClient.Event event) {
         if (event.leagueLabel != null && !event.leagueLabel.isEmpty()) {
             meta.append(" \u00B7 ").append(event.leagueLabel);
         }
@@ -505,7 +612,68 @@ public class SportsWidgetProvider extends AppWidgetProvider {
                 meta.append(" \u00B7 ").append(tv);
             }
         }
-        return new String[]{main, meta.toString()};
+    }
+
+    /** Countdown for games that start within 6 hours; empty for later games. */
+    private static String countdownText(long startMillis, long now) {
+        long diff = startMillis - now;
+        if (diff > SOON_WINDOW_MS) {
+            return "";
+        }
+        if (diff <= 0) {
+            return "starting now";
+        }
+        long minutes = (diff + 59_999L) / 60_000L;
+        if (minutes < 60) {
+            return "in " + minutes + " min";
+        }
+        long hours = minutes / 60;
+        long rest = minutes % 60;
+        if (rest == 0) {
+            return "in " + hours + (hours == 1 ? " hr" : " hrs");
+        }
+        return "in " + hours + " hr " + rest + " min";
+    }
+
+    /** The first favorite team in this game, so a row tap opens that team's games. */
+    private static Favorites.Team favoriteFor(SportsClient.Event event, List<Favorites.Team> teams) {
+        if (event == null || teams == null) {
+            return null;
+        }
+        Favorites.Team fallback = null;
+        for (Favorites.Team team : teams) {
+            if (team == null || team.id == null || team.id.isEmpty()) {
+                continue;
+            }
+            if (!team.id.equals(event.homeId) && !team.id.equals(event.awayId)) {
+                continue;
+            }
+            if (event.leaguePath != null && event.leaguePath.equals(team.leaguePath)) {
+                return team;
+            }
+            if (fallback == null) {
+                fallback = team;
+            }
+        }
+        return fallback;
+    }
+
+    private static PendingIntent openTeamPending(Context context, int row, Favorites.Team team,
+                                                 SportsClient.Event event) {
+        Intent open = new Intent(context, MainActivity.class);
+        open.setAction(ACTION_OPEN_TEAM);
+        open.putExtra(EXTRA_TEAM_ID, team.id == null ? "" : team.id);
+        open.putExtra(EXTRA_TEAM_NAME, team.name == null ? "" : team.name);
+        String path = team.leaguePath != null && !team.leaguePath.isEmpty()
+                ? team.leaguePath : (event.leaguePath == null ? "" : event.leaguePath);
+        String label = team.leagueLabel != null && !team.leagueLabel.isEmpty()
+                ? team.leagueLabel : (event.leagueLabel == null ? "" : event.leagueLabel);
+        open.putExtra(EXTRA_LEAGUE_PATH, path);
+        open.putExtra(EXTRA_LEAGUE_LABEL, label);
+        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(context, OPEN_ROW_REQUEST_BASE + row, open,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     private static String timeOnly(long millis) {
