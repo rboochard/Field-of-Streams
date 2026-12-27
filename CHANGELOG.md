@@ -2,6 +2,14 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.54.0 — 2026-12-27
+
+### Changed
+- **Plex chip in the Search filter row.** The Search filter row now has a **Plex** chip after **Watch list**. Tap it to open your Plex library. The Plex chip in the Watch list still narrows the Watch list to Plex items.
+
+### Note
+- Version 1.54.0 (versionCode 64). APK output is `dist/FieldOfStreams-1.54.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.53.0 — 2026-12-26
 
 ### Changed

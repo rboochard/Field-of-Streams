@@ -1019,6 +1019,7 @@ public class MainActivity extends Activity {
         addFilterChip(filterRow, "TV shows", "SHOW");
         addFilterChip(filterRow, "In theaters", "CINEMA");
         addFilterChip(filterRow, "Watch list", "WATCHLIST");
+        addPlexChip(filterRow);
         filterScroll = new HorizontalScrollView(this);
         filterScroll.setHorizontalScrollBarEnabled(false);
         filterScroll.setClipToPadding(false);
@@ -1062,9 +1063,26 @@ public class MainActivity extends Activity {
         chip.setTag(type);
         chip.setOnClickListener(v -> onFilterClicked((String) v.getTag()));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
-        params.rightMargin = dp(8);
+        params.rightMargin = dp(5);
         parent.addView(chip, params);
         filterChips.add(chip);
+    }
+
+    /** Chip look for the Search filter row, with tighter padding so all six chips fit. */
+    private void styleFilterChip(TextView chip, boolean selected) {
+        Ui.styleChip(chip, selected);
+        chip.setPadding(dp(8), 0, dp(8), 0);
+    }
+
+    /** Plex chip: opens the Plex library screen. It is a button, not a filter. */
+    private void addPlexChip(LinearLayout parent) {
+        TextView chip = tv("Plex", 12, Ui.MUTED, true);
+        chip.setContentDescription("Open your Plex library");
+        chip.setOnClickListener(v -> openPlex());
+        styleFilterChip(chip, false);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
+        params.rightMargin = dp(5);
+        parent.addView(chip, params);
     }
 
     private void updateFilterStyles() {
@@ -1072,7 +1090,7 @@ public class MainActivity extends Activity {
         for (TextView chip : filterChips) {
             Object tag = chip.getTag();
             boolean selected = typeFilter.equals(tag == null ? "" : tag.toString());
-            Ui.styleChip(chip, selected);
+            styleFilterChip(chip, selected);
             chip.setContentDescription(chip.getText() + (selected ? ", selected" : ""));
             if (selected) {
                 selectedChip = chip;
