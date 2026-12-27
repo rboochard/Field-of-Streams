@@ -363,6 +363,11 @@ final class PlexPane {
         }
     }
 
+    /** Plays a Plex search result in the app player. Loads the file first if the result has no part. */
+    void playFromSearch(PlexClient.Item item) {
+        playItem(item);
+    }
+
     private boolean hasAccount() {
         return !manualMode && !accountToken.isEmpty();
     }

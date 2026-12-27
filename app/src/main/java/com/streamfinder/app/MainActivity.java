@@ -1074,15 +1074,16 @@ public class MainActivity extends Activity {
         chip.setPadding(dp(8), 0, dp(8), 0);
     }
 
-    /** Plex chip: opens the Plex library screen. It is a button, not a filter. */
+    /** Plex chip: opens the Plex library when the search field is empty, or filters a search to your Plex library. */
     private void addPlexChip(LinearLayout parent) {
         TextView chip = tv("Plex", 12, Ui.MUTED, true);
-        chip.setContentDescription("Open your Plex library");
-        chip.setOnClickListener(v -> openPlex());
+        chip.setTag("PLEX");
+        chip.setOnClickListener(v -> onFilterClicked((String) v.getTag()));
         styleFilterChip(chip, false);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(WRAP, dp(Ui.CHIP_HEIGHT));
         params.rightMargin = dp(5);
         parent.addView(chip, params);
+        filterChips.add(chip);
     }
 
     private void updateFilterStyles() {
@@ -1091,7 +1092,12 @@ public class MainActivity extends Activity {
             Object tag = chip.getTag();
             boolean selected = typeFilter.equals(tag == null ? "" : tag.toString());
             styleFilterChip(chip, selected);
-            chip.setContentDescription(chip.getText() + (selected ? ", selected" : ""));
+            if ("PLEX".equals(tag)) {
+                chip.setContentDescription("Plex" + (selected ? ", selected" : "")
+                        + ". Empty search opens your Plex library. A typed title searches your Plex library.");
+            } else {
+                chip.setContentDescription(chip.getText() + (selected ? ", selected" : ""));
+            }
             if (selected) {
                 selectedChip = chip;
             }
@@ -1105,7 +1111,29 @@ public class MainActivity extends Activity {
 
     private void onFilterClicked(String type) {
         if ("PLEX".equals(type)) {
-            openPlex();
+            String typed = normalizedInput();
+            if (typed.isEmpty() || plexPane == null || !plexPane.isConnected()) {
+                // Leave a Plex-only search behind so the Search tab is not stuck on old matches.
+                if ("PLEX".equals(typeFilter)) {
+                    typeFilter = "";
+                    currentQuery = "";
+                    updateFilterStyles();
+                    showSearchMode();
+                    updateRecentChips();
+                    renderDiscover();
+                }
+                openPlex();
+                return;
+            }
+            if (searchLoading) {
+                searchSeq++;
+                searchLoading = false;
+            }
+            typeFilter = "PLEX";
+            updateFilterStyles();
+            showSearchMode();
+            updateRecentChips();
+            performSearch(typed, false);
             return;
         }
         if (searchLoading) {
@@ -1242,6 +1270,10 @@ public class MainActivity extends Activity {
     }
 
     private void performSearch(final String query, final boolean remember) {
+        if ("PLEX".equals(typeFilter)) {
+            performPlexSearch(query, remember);
+            return;
+        }
         currentQuery = query;
         final int sequence = ++searchSeq;
         searchLoading = true;
@@ -1281,6 +1313,107 @@ public class MainActivity extends Activity {
                 onSearchFinished(query, found, failure, remember, usedCountry, usedType);
             });
         });
+    }
+
+    /** Plex chip with a typed title: searches only the saved Plex server and shows the matches. */
+    private void performPlexSearch(final String query, final boolean remember) {
+        currentQuery = query;
+        final int sequence = ++searchSeq;
+        searchLoading = true;
+        hideKeyboard();
+        searchInput.clearFocus();
+        lastResults = null;
+        plexResults = null;
+        plexError = "";
+
+        resultsSummary.setVisibility(View.VISIBLE);
+        resultsSummary.setText("Searching your Plex server for \u201C" + query + "\u201D\u2026");
+        resultsContainer.removeAllViews();
+
+        if (plexPane == null || !plexPane.isConnected()) {
+            searchLoading = false;
+            renderPlexOnlyResults(query);
+            return;
+        }
+        showLoading();
+        plexPane.searchLibrary(query, (items, error) -> {
+            if (sequence != searchSeq) {
+                return;
+            }
+            searchLoading = false;
+            plexResults = items;
+            plexError = error == null ? "" : error;
+            if (remember && items != null && !items.isEmpty()) {
+                addRecent(query);
+                updateRecentChips();
+            }
+            renderPlexOnlyResults(query);
+        });
+    }
+
+    /** Draws the Plex-only results for a typed title: each movie or episode has a Play button. */
+    private void renderPlexOnlyResults(String query) {
+        if (resultsContainer == null) {
+            return;
+        }
+        resultsContainer.removeAllViews();
+        if (plexPane == null || !plexPane.isConnected()) {
+            resultsSummary.setVisibility(View.VISIBLE);
+            resultsSummary.setText("Plex is not connected");
+            addMessageCard("Can't search your Plex library",
+                    "Connect your Plex server on the Services tab, then search again.", "Open Plex");
+            return;
+        }
+        if (!plexError.isEmpty()) {
+            resultsSummary.setVisibility(View.VISIBLE);
+            resultsSummary.setText("Couldn't search your Plex server");
+            addMessageCard("Couldn't search your Plex server", plexError, "Try again");
+            return;
+        }
+        List<PlexClient.Item> items = plexResults == null
+                ? new ArrayList<PlexClient.Item>() : plexResults;
+        if (items.isEmpty()) {
+            String server = plexPane.serverDisplayName();
+            resultsSummary.setVisibility(View.VISIBLE);
+            resultsSummary.setText("No Plex matches for \u201C" + query + "\u201D");
+            addMessageCard("No matches on your Plex",
+                    "No movie, show, or episode on " + (server.isEmpty() ? "your Plex server" : server)
+                            + " matches \u201C" + query + "\u201D. Check the spelling or try a shorter title.",
+                    "Open Plex library");
+            return;
+        }
+        resultsSummary.setVisibility(View.VISIBLE);
+        resultsSummary.setText(items.size() + (items.size() == 1 ? " result" : " results")
+                + " for \u201C" + query + "\u201D on your Plex");
+        for (PlexClient.Item item : items) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(MATCH, WRAP);
+            params.bottomMargin = dp(9);
+            resultsContainer.addView(buildPlexResultRow(item), params);
+        }
+        add(resultsContainer, tv("Videos from your Plex server play inside this app.",
+                11.5f, Ui.DIM, false), MATCH, WRAP, 0, 4, 0, 10);
+    }
+
+    /** Card with a title, a message, and one button that opens Plex or tries the search again. */
+    private void addMessageCard(String title, String message, String buttonLabel) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(Ui.card());
+        card.setPadding(dp(16), dp(16), dp(16), dp(16));
+        card.addView(tv(title, 16, Ui.TEXT, true), new LinearLayout.LayoutParams(MATCH, WRAP));
+        TextView body = tv(message, 13, Ui.MUTED, false);
+        body.setLineSpacing(0, 1.15f);
+        add(card, body, MATCH, WRAP, 0, 6, 0, 0);
+        TextView button = Ui.button(this, buttonLabel, 12, Ui.BTN_PRIMARY);
+        button.setOnClickListener(v -> {
+            if ("Try again".equals(buttonLabel) && !currentQuery.isEmpty()) {
+                performPlexSearch(currentQuery, false);
+            } else {
+                openPlex();
+            }
+        });
+        add(card, button, WRAP, dp(Ui.BTN_HEIGHT), 0, 14, 0, 0);
+        resultsContainer.addView(card, new LinearLayout.LayoutParams(MATCH, WRAP));
     }
 
     private void loadTheaters() {
@@ -1643,8 +1776,15 @@ public class MainActivity extends Activity {
         add(column, tv(plexItemMeta(item), 11.5f, Ui.MUTED, false),
                 MATCH, WRAP, 0, 3, 0, 0);
 
-        TextView open = Ui.button(this, item.isShow() ? "Episodes" : "Open", 11.5f, Ui.BTN_PRIMARY);
-        open.setOnClickListener(v -> openPlexSearchResult(item));
+        boolean playable = !item.isShow();
+        TextView open = Ui.button(this, playable ? "Play" : "Episodes", 11.5f, Ui.BTN_PRIMARY);
+        if (playable) {
+            open.setContentDescription("Play " + displayName + " in the app player");
+            open.setOnClickListener(v -> playPlexSearchResult(item));
+        } else {
+            open.setContentDescription("Open episodes of " + displayName);
+            open.setOnClickListener(v -> openPlexSearchResult(item));
+        }
         LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(WRAP, dp(38));
         openParams.leftMargin = dp(8);
         row.addView(open, openParams);
@@ -1656,6 +1796,15 @@ public class MainActivity extends Activity {
         if (plexPane != null) {
             plexPane.openFromSearch(item);
         }
+    }
+
+    /** Plays a movie or episode from Search in the app player, without opening the Plex screen. */
+    private void playPlexSearchResult(PlexClient.Item item) {
+        if (plexPane == null) {
+            return;
+        }
+        hideKeyboard();
+        plexPane.playFromSearch(item);
     }
 
     private String plexItemMeta(PlexClient.Item item) {

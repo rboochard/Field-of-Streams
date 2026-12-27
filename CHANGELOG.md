@@ -2,6 +2,14 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.55.0 — 2026-12-27
+
+### Changed
+- **The Plex chip in the Search filter row now filters a search.** With an empty search field, the chip still opens your Plex library. When you type a movie or show name and tap **Plex**, the app shows only matches from your Plex library. Each movie and episode has a **Play** button that starts the video in the app player. Each TV show has an **Episodes** button that opens the show in the Plex screen. If your Plex server is not connected, the chip still opens the Plex screen. If nothing matches, the app says so and offers **Open Plex library**. When you clear the search field and tap **Plex**, the Search tab goes back to **All** and the Plex library opens.
+
+### Note
+- Version 1.55.0 (versionCode 65). APK output is `dist/FieldOfStreams-1.55.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.54.0 — 2026-12-27
 
 ### Changed
