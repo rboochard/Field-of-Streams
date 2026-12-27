@@ -2,6 +2,15 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.52.0 — 2026-12-26
+
+### Changed
+- **My Sports updates live scores more often.** While a live game is shown, the widget checks ESPN again every 90 seconds and shows the new score and game clock. When no game is live, the widget sets one check for one minute after the next game's start time instead of checking all the time. It also still updates every 30 minutes, when you tap **↻**, and when the Sports tab loads **My teams**. If Android does not allow exact alarms for the app, Android can delay the check by a few minutes.
+- **TV channel on live games.** The live line now shows the TV channel after the league, for example "LIVE · 5:24 - 3rd · NFL · NFL Net".
+
+### Note
+- Version 1.52.0 (versionCode 62). APK output is `dist/FieldOfStreams-1.52.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.51.0 — 2026-12-26
 
 ### Fixed

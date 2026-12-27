@@ -10,7 +10,7 @@ Paid streaming services still play in their official app or site. Field of Strea
 
 ## Install
 
-1. Download [FieldOfStreams-1.51.0.apk](dist/FieldOfStreams-1.51.0.apk).
+1. Download [FieldOfStreams-1.52.0.apk](dist/FieldOfStreams-1.52.0.apk).
 2. Open the file on an Android phone or tablet (Android 8.0 or newer).
 3. Allow install from this source if Android asks.
 
@@ -43,7 +43,7 @@ The APK is signed for local sideloading. It is not on Google Play.
 - **Update from GitHub.** In the **About** dialog, tap **Check for updates**. The app reads the latest release from the Field of Streams page on GitHub. When a newer version is out, it shows the version and release notes, with an **Update** button that downloads the release APK and opens the phone's install screen, and a **GitHub page** button. On Android 8.0 and newer, allow installs from Field of Streams the first time. The download starts when you return to the app. Your picks and settings stay after the update.
 - **Back up and restore your picks** in the **About** dialog. **Back up my picks** saves your teams, favorites and theaters, Watch list, watched history, marked services, region, list sorts, reminders, the team game alert setting, the new episode alert setting, and Watch list alert settings (including the price drop setting) to one JSON file. **Restore my picks** replaces them on this phone from that file. Plex sign-in, Plex progress, and alert history stay on the phone. Android backup also saves your picks; Plex sign-in, Plex playback positions, and saved Plex library data stay on the phone.
 - **First-run setup.** On the first start, a **Welcome to Field of Streams** dialog asks for your region and offers to mark the service apps on your phone.
-- **Home-screen widgets.** Long-press the home screen, then **Widgets**, and pick **Field of Streams: Watch next** or **Field of Streams: My Sports**. **Watch next** shows the next episode from your History with the show title, episode code and title, and air date, or **All caught up**. With no tracked show it shows up to three titles from your Watch list, in your saved Watch list order, with type and year. Tap it to open History (or the Watch list). **My Sports** shows live scores first, then upcoming games for your favorite teams, with time, league, and TV channel. Tap it to open Sports under **My teams**. It has a **↻** refresh button and updates every 30 minutes and when the Sports tab loads My teams.
+- **Home-screen widgets.** Long-press the home screen, then **Widgets**, and pick **Field of Streams: Watch next** or **Field of Streams: My Sports**. **Watch next** shows the next episode from your History with the show title, episode code and title, and air date, or **All caught up**. With no tracked show it shows up to three titles from your Watch list, in your saved Watch list order, with type and year. Tap it to open History (or the Watch list). **My Sports** shows live scores first (with the game clock and TV channel), then upcoming games for your favorite teams, with time, league, and TV channel. Tap it to open Sports under **My teams**. It has a **↻** refresh button and updates every 30 minutes and when the Sports tab loads My teams. While a live game is shown, it checks every 90 seconds. When no game is live, it sets one check for one minute after the next game's start time.
 - The bottom bar has five tabs: **Search**, **Sports**, **Favorites**, **For you**, and **Services**. Every tab has the same top bar: the tab name, a **Refresh** button, and the **i** (About) button.
 - Long-press the app icon on the home screen for two shortcuts: **Watch list** and **Sports**. Tap one to open that screen.
 - Open official service apps and websites from the Services tab.
@@ -120,7 +120,7 @@ Needs JDK 17 or 21, Android SDK Platform 36, and Android SDK Build-Tools 36.0.0.
 bash build-apk.sh
 ```
 
-The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.51.0.apk` and a copy at `dist/FieldOfStreams.apk`.
+The script compiles resources, Java, and dex files, then aligns and signs the APK. Output: `dist/FieldOfStreams-1.52.0.apk` and a copy at `dist/FieldOfStreams.apk`.
 
 `signing/streamfinder.keystore` is not in the repository. The build script creates a local key when it is missing. Keep that key to install later builds as updates.
 

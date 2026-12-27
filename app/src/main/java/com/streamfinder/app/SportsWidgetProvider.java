@@ -1,5 +1,6 @@
 package com.streamfinder.app;
 
+import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
@@ -7,6 +8,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.RemoteViews;
@@ -30,11 +32,17 @@ import java.util.Set;
  */
 public class SportsWidgetProvider extends AppWidgetProvider {
     static final String ACTION_REFRESH = "com.streamfinder.app.SPORTS_WIDGET_REFRESH";
+    static final String ACTION_TICK = "com.streamfinder.app.SPORTS_WIDGET_TICK";
     static final String ACTION_OPEN_MY_TEAMS = "com.streamfinder.app.OPEN_MY_TEAMS";
     private static final long FETCH_TIMEOUT_MS = 8000L;
     private static final int MAX_STORED = 8;
     private static final int REFRESH_REQUEST = 0x5750;
     private static final int OPEN_REQUEST = 0x5751;
+    private static final int TICK_REQUEST = 0x5752;
+    /** How often the widget checks again while a live game is on screen. */
+    private static final long LIVE_REFRESH_MS = 90_000L;
+    /** Checks one minute after the next game start, to catch the start of a live game. */
+    private static final long START_CHECK_DELAY_MS = 60_000L;
     private static final int LIVE_COLOR = 0xFFFFC857;
 
     private static final int[] ROW_IDS = {
@@ -54,6 +62,19 @@ public class SportsWidgetProvider extends AppWidgetProvider {
         }
         updateAll(context);
         fetchAsync(context);
+        scheduleNext(context);
+    }
+
+    @Override
+    public void onDeleted(Context context, int[] appWidgetIds) {
+        super.onDeleted(context, appWidgetIds);
+        scheduleNext(context);
+    }
+
+    @Override
+    public void onDisabled(Context context) {
+        super.onDisabled(context);
+        cancelNext(context);
     }
 
     @Override
@@ -71,7 +92,8 @@ public class SportsWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        if (context != null && intent != null && ACTION_REFRESH.equals(intent.getAction())) {
+        if (context != null && intent != null
+                && (ACTION_REFRESH.equals(intent.getAction()) || ACTION_TICK.equals(intent.getAction()))) {
             updateAll(context);
             fetchAsync(context);
             return;
@@ -82,6 +104,7 @@ public class SportsWidgetProvider extends AppWidgetProvider {
     /** Draws the widget again from saved data, without using the network. */
     static void refresh(Context context) {
         updateAll(context);
+        scheduleNext(context);
     }
 
     /** Asks the widget to check ESPN again when it is placed on a home screen. */
@@ -166,6 +189,7 @@ public class SportsWidgetProvider extends AppWidgetProvider {
                 // Keep the saved games.
             } finally {
                 updateAll(app);
+                scheduleNext(app);
                 try {
                     if (result != null) {
                         result.finish();
@@ -176,6 +200,125 @@ public class SportsWidgetProvider extends AppWidgetProvider {
             }
         }, "sports-widget-fetch");
         thread.start();
+    }
+
+    /**
+     * Sets the next check from the saved games, without using the network.
+     * While a live game is shown, checks again in 90 seconds. With no live
+     * game, sets one check for one minute after the next game start, so the
+     * widget catches the start of a live game without checking all the time.
+     * With no widget on the home screen, cancels the check.
+     */
+    static void scheduleNext(Context context) {
+        if (context == null) {
+            return;
+        }
+        Context app = context.getApplicationContext() == null ? context : context.getApplicationContext();
+        try {
+            AppWidgetManager manager = AppWidgetManager.getInstance(app);
+            int[] ids = manager == null ? null
+                    : manager.getAppWidgetIds(new ComponentName(app, SportsWidgetProvider.class));
+            if (ids == null || ids.length == 0) {
+                cancelNext(app);
+                return;
+            }
+            SharedPreferences prefs = app.getSharedPreferences(WidgetProvider.PREFS, Context.MODE_PRIVATE);
+            List<Favorites.Team> teams = Favorites.loadTeams(prefs);
+            if (teams.isEmpty()) {
+                cancelNext(app);
+                return;
+            }
+            SportsCache.Saved saved = SportsCache.loadMyGames(app, teamsKey(teams));
+            List<SportsClient.Event> games = selectGames(saved.events);
+            if (games.isEmpty()) {
+                cancelNext(app);
+                return;
+            }
+            long now = System.currentTimeMillis();
+            boolean live = false;
+            long earliest = Long.MAX_VALUE;
+            for (SportsClient.Event game : games) {
+                if (game == null) {
+                    continue;
+                }
+                if (game.isLive()) {
+                    live = true;
+                    break;
+                }
+                if (game.startMillis > 0 && game.startMillis < earliest) {
+                    earliest = game.startMillis;
+                }
+            }
+            long trigger;
+            if (live) {
+                trigger = now + LIVE_REFRESH_MS;
+            } else if (earliest != Long.MAX_VALUE) {
+                trigger = earliest + START_CHECK_DELAY_MS;
+                if (trigger < now + LIVE_REFRESH_MS) {
+                    // The start time has just passed, or is about to pass: check soon.
+                    trigger = now + LIVE_REFRESH_MS;
+                }
+            } else {
+                cancelNext(app);
+                return;
+            }
+            setAlarm(app, trigger);
+        } catch (Exception ignored) {
+            // The normal 30-minute widget update still runs.
+        }
+    }
+
+    private static PendingIntent tickIntent(Context app) {
+        Intent tick = new Intent(app, SportsWidgetProvider.class);
+        tick.setAction(ACTION_TICK);
+        return PendingIntent.getBroadcast(app, TICK_REQUEST, tick,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private static void setAlarm(Context app, long triggerAt) {
+        AlarmManager manager;
+        try {
+            manager = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
+        } catch (Exception e) {
+            return;
+        }
+        if (manager == null) {
+            return;
+        }
+        PendingIntent pending = tickIntent(app);
+        try {
+            manager.cancel(pending);
+        } catch (Exception ignored) {
+            // No old check to replace.
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 31 && manager.canScheduleExactAlarms()) {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+            } else {
+                // Without the exact alarm permission, Android can delay this check a few minutes.
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending);
+            }
+        } catch (Exception ignored) {
+            // The normal 30-minute widget update still runs.
+        }
+    }
+
+    private static void cancelNext(Context context) {
+        if (context == null) {
+            return;
+        }
+        Context app = context.getApplicationContext() == null ? context : context.getApplicationContext();
+        try {
+            AlarmManager manager = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
+            if (manager == null) {
+                return;
+            }
+            PendingIntent pending = tickIntent(app);
+            manager.cancel(pending);
+            pending.cancel();
+        } catch (Exception ignored) {
+            // Nothing to cancel.
+        }
     }
 
     private static String teamsKey(List<Favorites.Team> teams) {
@@ -342,6 +485,12 @@ public class SportsWidgetProvider extends AppWidgetProvider {
             StringBuilder meta = new StringBuilder("LIVE \u00B7 ").append(status);
             if (event.leagueLabel != null && !event.leagueLabel.isEmpty()) {
                 meta.append(" \u00B7 ").append(event.leagueLabel);
+            }
+            if (event.broadcasts != null && !event.broadcasts.isEmpty()) {
+                String tv = event.broadcasts.get(0);
+                if (tv != null && !tv.isEmpty()) {
+                    meta.append(" \u00B7 ").append(tv);
+                }
             }
             return new String[]{main, meta.toString()};
         }
