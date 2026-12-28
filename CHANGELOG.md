@@ -2,6 +2,25 @@
 
 What changed in each version of Field of Streams. The app is for Android 8.0 or newer.
 
+## 1.57.0 — 2026-12-28
+
+### Changed
+- **The Watch list alerts card uses less space.** **Free titles** and **Price drops** now sit side by side on one row with dark buttons. Only the main **Turn on alerts** button is white.
+
+### Note
+- Version 1.57.0 (versionCode 67). APK output is `dist/FieldOfStreams-1.57.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
+## 1.56.0 — 2026-12-27
+
+### Added
+- **The Plex player remembers your audio and subtitle tracks.** When you tap an audio track or a subtitle in **Tracks**, the app saves that choice on the phone for the show (or for the movie). The next episode of the show starts with the same subtitle and the same audio track. For a movie, the choice applies the next time you play it. Subtitles **Off** is saved too. When the next file has no matching track, the player uses the Plex default.
+- **Watch next widget: Plex shows.** When your History has a watched episode of a Plex show, the **Field of Streams: Watch next** widget shows the show, the next episode code and title, and **On your Plex**. It uses the episodes saved on the phone the last time you opened that show in the Plex screen.
+
+### Note
+- Saved track choices stay on the phone.
+- The widget shows a Plex show after you open its episodes in the Plex screen on this phone, so the episode list is saved.
+- Version 1.56.0 (versionCode 66). APK output is `dist/FieldOfStreams-1.56.0.apk`, with a copy at `dist/FieldOfStreams.apk`.
+
 ## 1.55.0 — 2026-12-27
 
 ### Changed

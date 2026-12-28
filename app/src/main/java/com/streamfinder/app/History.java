@@ -36,6 +36,10 @@ final class History {
         public String title = "";
         /** Show title for an episode. */
         public String show = "";
+        /** Plex server key for a Plex entry, used to find saved episodes for the widget. */
+        public String server = "";
+        /** Plex show rating key for a Plex episode, or empty. */
+        public String showKey = "";
         public int season = -1;
         public int episode = -1;
         public int year = 0;
@@ -206,6 +210,7 @@ final class History {
         entry.type = item.isEpisode() ? "EPISODE" : "MOVIE";
         entry.title = item.title == null ? "" : item.title;
         entry.show = item.isEpisode() && item.showTitle != null ? item.showTitle : "";
+        entry.showKey = item.isEpisode() && item.showKey != null ? item.showKey : "";
         entry.season = item.isEpisode() ? item.seasonIndex : -1;
         entry.episode = item.isEpisode() ? item.episodeIndex : -1;
         entry.year = parseYear(item.year);
@@ -252,6 +257,8 @@ final class History {
                 entry.type = object.optString("type", "MOVIE");
                 entry.title = object.optString("title", "");
                 entry.show = object.optString("show", "");
+                entry.server = object.optString("server", "");
+                entry.showKey = object.optString("showKey", "");
                 entry.season = object.optInt("season", -1);
                 entry.episode = object.optInt("episode", -1);
                 entry.year = object.optInt("year", 0);
@@ -286,6 +293,8 @@ final class History {
                 object.put("type", entry.type);
                 object.put("title", entry.title);
                 object.put("show", entry.show);
+                object.put("server", entry.server);
+                object.put("showKey", entry.showKey);
                 object.put("season", entry.season);
                 object.put("episode", entry.episode);
                 object.put("year", entry.year);

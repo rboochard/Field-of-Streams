@@ -116,6 +116,8 @@ public final class PlexClient {
         public String type = "";
         public String title = "";
         public String showTitle = "";
+        /** Rating key of the show for an episode, or empty. */
+        public String showKey = "";
         public String parentTitle = "";
         public String summary = "";
         public String thumb = "";
@@ -713,6 +715,7 @@ public final class PlexClient {
         item.type = raw.optString("type", "").toLowerCase(Locale.US);
         item.title = raw.optString("title", "");
         item.showTitle = raw.optString("grandparentTitle", "");
+        item.showKey = raw.optString("grandparentRatingKey", "");
         item.parentTitle = raw.optString("parentTitle", "");
         item.summary = raw.optString("summary", "");
         item.thumb = raw.optString("thumb", "");

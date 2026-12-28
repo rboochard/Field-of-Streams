@@ -542,31 +542,31 @@ final class WatchListPane {
         }
         add(card, row, MATCH, WRAP, 0, 10, 0, 0);
 
-        // Free titles on or off. Free offers count on any service, not only the marked ones.
-        LinearLayout freeRow = new LinearLayout(activity);
-        freeRow.setOrientation(LinearLayout.HORIZONTAL);
-        freeRow.setGravity(Gravity.CENTER_VERTICAL);
+        // Free titles and price drops: two dark toggles on one row. Free offers count on any
+        // service, not only the marked ones. Price drops are for rent and buy offers.
+        LinearLayout options = new LinearLayout(activity);
+        options.setOrientation(LinearLayout.HORIZONTAL);
+        options.setGravity(Gravity.CENTER_VERTICAL);
         TextView freeToggle = Ui.button(activity, freeOn ? "Free titles: On" : "Free titles: Off", 12,
-                freeOn ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+                Ui.BTN_SECONDARY);
         freeToggle.setContentDescription(freeOn
                 ? "Alerts for free titles on. Tap to turn off alerts for free titles."
                 : "Alerts for free titles off. Tap to turn on alerts for free titles.");
         freeToggle.setOnClickListener(v -> toggleFreeAlerts());
-        freeRow.addView(freeToggle, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
-        add(card, freeRow, MATCH, WRAP, 0, 8, 0, 0);
+        LinearLayout.LayoutParams freeParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
+        freeParams.rightMargin = dp(4);
+        options.addView(freeToggle, freeParams);
 
-        // Price drops on or off, for rent and buy offers on any service.
-        LinearLayout priceRow = new LinearLayout(activity);
-        priceRow.setOrientation(LinearLayout.HORIZONTAL);
-        priceRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView priceToggle = Ui.button(activity, priceOn ? "Price drops: On" : "Price drops: Off", 12,
-                priceOn ? Ui.BTN_PRIMARY : Ui.BTN_SECONDARY);
+                Ui.BTN_SECONDARY);
         priceToggle.setContentDescription(priceOn
                 ? "Alerts for price drops on. Tap to turn off alerts for price drops."
                 : "Alerts for price drops off. Tap to turn on alerts for price drops.");
         priceToggle.setOnClickListener(v -> togglePriceAlerts());
-        priceRow.addView(priceToggle, new LinearLayout.LayoutParams(WRAP, dp(Ui.BTN_HEIGHT)));
-        add(card, priceRow, MATCH, WRAP, 0, 8, 0, 0);
+        LinearLayout.LayoutParams priceParams = new LinearLayout.LayoutParams(0, dp(Ui.BTN_HEIGHT), 1f);
+        priceParams.leftMargin = dp(4);
+        options.addView(priceToggle, priceParams);
+        add(card, options, MATCH, WRAP, 0, 8, 0, 0);
         return card;
     }
 

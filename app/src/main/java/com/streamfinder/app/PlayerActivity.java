@@ -141,6 +141,10 @@ public class PlayerActivity extends Activity {
     private int selectedSubtitle = -1;
     private boolean tracksLoading = false;
     private boolean tracksError = false;
+    /** Where the audio and subtitle choice is saved: one key for a show, one for a movie. */
+    private String trackKey = "";
+    /** True while Plex defaults are applied, so they are not saved as a user choice. */
+    private boolean autoChoosingTrack = false;
     private List<Cue> cues = null;
     private String cueText = "";
     private String subtitleError = "";
@@ -834,12 +838,100 @@ public class PlayerActivity extends Activity {
         return sep >= 0 ? key.substring(sep + 1).trim() : "";
     }
 
+    /** The server part of a playback key, which looks like server|ratingKey. */
+    private static String serverKeyFromKey(String key) {
+        if (key == null) {
+            return "";
+        }
+        int sep = key.lastIndexOf('|');
+        return sep >= 0 ? key.substring(0, sep).trim() : "";
+    }
+
+    /**
+     * Key for the saved audio and subtitle choice. Episodes of one show share
+     * the show key, so the next episode uses the same tracks. A movie keeps its
+     * own key.
+     */
+    private String trackScopeKey(PlexClient.Item item) {
+        if (item == null) {
+            return "";
+        }
+        String server = serverKeyFromKey(videoKey);
+        if (item.isEpisode()) {
+            String show = item.showKey == null ? "" : item.showKey.trim();
+            if (show.isEmpty()) {
+                String name = item.showTitle.isEmpty() ? item.parentTitle : item.showTitle;
+                show = name == null ? "" : name.trim().toLowerCase(Locale.US);
+            }
+            if (show.isEmpty()) {
+                show = item.ratingKey;
+            }
+            return server + "|show|" + show;
+        }
+        return server + "|item|" + item.ratingKey;
+    }
+
+    /** A short text that names the same track in another file of the same show. */
+    private static String streamSignature(PlexClient.Stream stream) {
+        if (stream == null) {
+            return "";
+        }
+        String language = stream.languageCode == null ? "" : stream.languageCode.trim().toLowerCase(Locale.US);
+        String name = stream.title == null ? "" : stream.title.trim().toLowerCase(Locale.US);
+        if (name.isEmpty() && stream.displayTitle != null) {
+            name = stream.displayTitle.trim().toLowerCase(Locale.US);
+        }
+        String codec = stream.codec == null ? "" : stream.codec.trim().toLowerCase(Locale.US);
+        return language + "|" + name + "|" + codec + "|" + (stream.forced ? "f" : "");
+    }
+
+    /** Position of the stream that matches a saved choice, or -1. Language alone is the fallback. */
+    private static int savedStreamPosition(List<PlexClient.Stream> streams, String saved, boolean subtitles) {
+        if (saved == null || saved.isEmpty() || streams == null) {
+            return -1;
+        }
+        for (int i = 0; i < streams.size(); i++) {
+            PlexClient.Stream stream = streams.get(i);
+            if (subtitles && stream.isImageSubtitle()) {
+                continue;
+            }
+            if (streamSignature(stream).equals(saved)) {
+                return i;
+            }
+        }
+        int bar = saved.indexOf('|');
+        String language = bar < 0 ? saved : saved.substring(0, bar);
+        if (language.isEmpty()) {
+            return -1;
+        }
+        for (int i = 0; i < streams.size(); i++) {
+            PlexClient.Stream stream = streams.get(i);
+            if (subtitles && stream.isImageSubtitle()) {
+                continue;
+            }
+            String code = stream.languageCode == null ? "" : stream.languageCode.trim().toLowerCase(Locale.US);
+            if (language.equals(code)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /** Saves the audio or subtitle choice for this show or movie on the phone. */
+    private void saveTrackChoice(String prefix, String value) {
+        if (trackKey.isEmpty() || value == null || value.isEmpty()) {
+            return;
+        }
+        playbackPrefs().edit().putString(prefix + trackKey, value).apply();
+    }
+
     /** Reads audio and subtitle streams for the video that is playing now. */
     private void loadTracksForCurrent() {
         audioStreams.clear();
         subtitleStreams.clear();
         selectedAudio = -1;
         selectedSubtitle = -1;
+        trackKey = "";
         cues = null;
         cueText = "";
         subtitleError = "";
@@ -887,13 +979,34 @@ public class PlayerActivity extends Activity {
                 }
                 sortByIndex(audioStreams);
                 sortByIndex(subtitleStreams);
-                selectedAudio = defaultAudioPosition();
-                if (prepared && selectedAudio >= 0) {
-                    applyAudioSelection();
+                trackKey = trackScopeKey(result);
+                String savedAudio = playbackPrefs().getString("aud_" + trackKey, "");
+                int savedAudioPosition = savedStreamPosition(audioStreams, savedAudio, false);
+                selectedAudio = savedAudioPosition >= 0 ? savedAudioPosition : defaultAudioPosition();
+                if (prepared && selectedAudio >= 0 && !applyAudioSelection() && savedAudioPosition >= 0) {
+                    // The chosen audio track could not play in this file. Use the Plex default.
+                    int fallback = defaultAudioPosition();
+                    if (fallback >= 0 && fallback != selectedAudio) {
+                        selectedAudio = fallback;
+                        applyAudioSelection();
+                    }
                 }
-                int defaultSubtitle = defaultSubtitlePosition();
-                if (defaultSubtitle >= 0) {
-                    chooseSubtitle(defaultSubtitle);
+                autoChoosingTrack = true;
+                try {
+                    String savedSubtitle = playbackPrefs().getString("sub_" + trackKey, "");
+                    if ("off".equals(savedSubtitle)) {
+                        selectedSubtitle = -1;
+                    } else {
+                        int subtitlePosition = savedStreamPosition(subtitleStreams, savedSubtitle, true);
+                        if (subtitlePosition < 0) {
+                            subtitlePosition = defaultSubtitlePosition();
+                        }
+                        if (subtitlePosition >= 0) {
+                            chooseSubtitle(subtitlePosition);
+                        }
+                    }
+                } finally {
+                    autoChoosingTrack = false;
                 }
                 if (tracksPanel != null && tracksPanel.getVisibility() == View.VISIBLE) {
                     renderTracksPanel();
@@ -986,6 +1099,8 @@ public class PlayerActivity extends Activity {
         if (prepared && mediaPlayer != null && !applyAudioSelection()) {
             selectedAudio = previous;
             Toast.makeText(this, "This phone could not switch the audio track.", Toast.LENGTH_SHORT).show();
+        } else {
+            saveTrackChoice("aud_", streamSignature(audioStreams.get(position)));
         }
         renderTracksPanel();
     }
@@ -1004,12 +1119,18 @@ public class PlayerActivity extends Activity {
         cues = null;
         if (position < 0 || position >= subtitleStreams.size()) {
             selectedSubtitle = -1;
+            if (!autoChoosingTrack) {
+                saveTrackChoice("sub_", "off");
+            }
             updateCaption(currentPosition());
             renderTracksPanel();
             return;
         }
         PlexClient.Stream stream = subtitleStreams.get(position);
         selectedSubtitle = position;
+        if (!autoChoosingTrack) {
+            saveTrackChoice("sub_", streamSignature(stream));
+        }
         updateCaption(currentPosition());
         final String cacheKey = stream.id.isEmpty() ? String.valueOf(position) : stream.id;
         List<Cue> cached = subtitleCache.get(cacheKey);
@@ -1760,6 +1881,7 @@ public class PlayerActivity extends Activity {
             return;
         }
         final String ratingKey = ratingKeyFromKey(videoKey);
+        final String playedServerKey = serverKeyFromKey(videoKey);
         final String usedServer = serverUrl;
         final String usedToken = tokenValue;
         final String usedClient = clientId;
@@ -1775,7 +1897,10 @@ public class PlayerActivity extends Activity {
                         usedClient, ratingKey);
                 History.Entry entry = History.fromPlex(finished);
                 if (entry != null) {
+                    entry.server = playedServerKey;
                     History.markWatched(getSharedPreferences(History.PREFS, MODE_PRIVATE), entry);
+                    final android.content.Context appContext = getApplicationContext();
+                    runOnUiThread(() -> WidgetProvider.refresh(appContext));
                 }
             } catch (Exception ignored) {
                 // The watched history keeps the entries already saved.

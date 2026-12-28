@@ -69,6 +69,8 @@ public class WidgetProvider extends AppWidgetProvider {
         String show = "";
         TvMaze.Episode episode;
         boolean caughtUp;
+        /** True when the next episode comes from the Plex library. */
+        boolean plex;
     }
 
     private static final int MAX_WATCH_ROWS = 3;
@@ -86,7 +88,7 @@ public class WidgetProvider extends AppWidgetProvider {
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget);
 
-        NextInfo next = findNextUp(prefs);
+        NextInfo next = findNextUp(context, prefs);
         List<Favorites.Title> watchList = Favorites.loadWatchList(prefs);
         int watchCount = watchList.size();
 
@@ -103,7 +105,7 @@ public class WidgetProvider extends AppWidgetProvider {
                 detail += " \u00B7 " + next.episode.title;
             }
             String air = airDateText(next.episode.airdate);
-            String footer = air.isEmpty() ? "Next episode" : air;
+            String footer = air.isEmpty() ? (next.plex ? "On your Plex" : "Next episode") : air;
             hint = watchCount > 0
                     ? "Watch list: " + watchCount + (watchCount == 1 ? " title" : " titles") + " \u00B7 Tap to open History"
                     : "Tap to open History";
@@ -238,12 +240,23 @@ public class WidgetProvider extends AppWidgetProvider {
         return "Movie";
     }
 
-    /** Finds the next unwatched episode for the first show in History that has saved TVmaze data. */
-    private static NextInfo findNextUp(SharedPreferences prefs) {
+    /**
+     * Finds the next unwatched episode for the first show in History that has
+     * saved episode data: TVmaze data for a streaming show, or saved Plex
+     * episodes for a Plex show.
+     */
+    private static NextInfo findNextUp(Context context, SharedPreferences prefs) {
         List<History.Entry> history = History.load(prefs);
         Set<String> seenShows = new HashSet<>();
         for (History.Entry entry : history) {
-            if (entry == null || !entry.isEpisode() || entry.isPlex()) {
+            if (entry == null || !entry.isEpisode()) {
+                continue;
+            }
+            if (entry.isPlex()) {
+                NextInfo plexInfo = plexNextUp(context, history, entry, seenShows);
+                if (plexInfo != null) {
+                    return plexInfo;
+                }
                 continue;
             }
             String show = entry.show == null ? "" : entry.show.trim();
@@ -292,6 +305,75 @@ public class WidgetProvider extends AppWidgetProvider {
             return info;
         }
         return null;
+    }
+
+    /**
+     * Next episode for a Plex show in History. It uses the episodes saved on
+     * the phone for that show. Returns null when they are not saved.
+     */
+    private static NextInfo plexNextUp(Context context, List<History.Entry> history,
+                                       History.Entry entry, Set<String> seenShows) {
+        if (context == null || entry == null || entry.showKey == null || entry.showKey.isEmpty()
+                || entry.server == null || entry.server.isEmpty()) {
+            return null;
+        }
+        String show = entry.show == null ? "" : entry.show.trim();
+        if (show.isEmpty()) {
+            return null;
+        }
+        if (!seenShows.add("plex|" + entry.server + "|" + entry.showKey)) {
+            return null;
+        }
+        List<PlexClient.Item> episodes = PlexCache.loadEpisodes(context, entry.server, entry.showKey);
+        if (episodes == null || episodes.isEmpty()) {
+            return null;
+        }
+        int lastSeason = -1;
+        int lastNumber = -1;
+        boolean hasWatched = false;
+        for (History.Entry other : history) {
+            if (other == null || !other.isEpisode() || !other.isPlex()) {
+                continue;
+            }
+            if (!entry.showKey.equals(other.showKey) || !entry.server.equals(other.server)) {
+                continue;
+            }
+            if (!hasWatched || other.season > lastSeason
+                    || (other.season == lastSeason && other.episode > lastNumber)) {
+                lastSeason = other.season;
+                lastNumber = other.episode;
+                hasWatched = true;
+            }
+        }
+        PlexClient.Item next = null;
+        for (PlexClient.Item episode : episodes) {
+            if (episode == null || episode.seasonIndex <= 0 || episode.episodeIndex <= 0) {
+                continue;
+            }
+            boolean afterLast = !hasWatched || episode.seasonIndex > lastSeason
+                    || (episode.seasonIndex == lastSeason && episode.episodeIndex > lastNumber);
+            if (!afterLast) {
+                continue;
+            }
+            if (next == null || episode.seasonIndex < next.seasonIndex
+                    || (episode.seasonIndex == next.seasonIndex
+                    && episode.episodeIndex < next.episodeIndex)) {
+                next = episode;
+            }
+        }
+        NextInfo info = new NextInfo();
+        info.show = show;
+        info.plex = true;
+        if (next == null) {
+            info.caughtUp = true;
+        } else {
+            TvMaze.Episode episode = new TvMaze.Episode();
+            episode.season = next.seasonIndex;
+            episode.number = next.episodeIndex;
+            episode.title = next.title == null ? "" : next.title;
+            info.episode = episode;
+        }
+        return info;
     }
 
     /** "Airs today", "Airs Sat, Jan 2", or "Aired Feb 18, 2022" from a TVmaze date (yyyy-MM-dd). */

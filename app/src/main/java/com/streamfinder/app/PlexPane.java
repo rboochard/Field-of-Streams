@@ -2471,6 +2471,7 @@ final class PlexPane {
                             applyWatched(item.ratingKey, target);
                             History.Entry entry = History.fromPlex(item);
                             if (entry != null) {
+                                entry.server = serverKey();
                                 if (target) {
                                     History.markWatched(prefs, entry);
                                 } else {
